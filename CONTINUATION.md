@@ -200,3 +200,16 @@ Starting SHA: `d8bd10d3f2ce58781de15d705b8bebbf72d49bf6`.
 - SEMANTIC LIMIT: `semanticAuthorityEligible` is false. `DeterministicAssessmentProducer` remains fail-closed and `DeterministicCoverageEvaluator` remains fail-closed. No semantic-authority bridge is implemented.
 - TESTS ADDED: deterministic exact-identity authorisation, package/version/digest substitution rejection, separate-instance predecessor retention, no publisher/local-import authenticity elevation, and semantic fail-closed after successful policy evaluation.
 - CONFIDENCE: IMPLEMENTED in builder context. Exact-SHA CI and later retrospective Sol audit remain required before downstream semantic-authority work is trusted.
+
+
+## Semantic-authority bridge — builder slice
+
+Starting SHA: `b341f88912f71bcb9f8679bb37f39cf33d6394c2` (CI #82 passed).
+
+- IMPLEMENTED: a private-construction `SemanticAuthorityRuleset` can be minted only by `SemanticAuthorityPolicy` from the exact `PolicyAuthorizedRuleset` predecessor. It copies no caller-supplied rules or identity; rules come from the retained lifecycle predecessor.
+- ASSESSMENT BINDING: authoritative assessment production requires the semantic capability and matches proposition ID, evidence ID, and exact `SourceRef`. Ambiguous evidence IDs are excluded.
+- COVERAGE BINDING: authoritative coverage requires assessments privately minted for the exact same semantic authority instance. Detached or cross-instance assessments fail closed.
+- LEGACY FAIL-CLOSED PATHS: caller-constructible `AvailableRuleset` still produces zero assessments. The existing two-argument coverage evaluator still returns NOT_APPLICABLE for present evidence regardless of caller-created assessments.
+- AUTHENTICITY LIMIT: this bridge does not add publisher/authorship authenticity. It consumes only the previously established integrity-bound policy capability.
+- TESTS ADDED: exact authority produces SUPPORTS/SUPPORTED; detached rules/assessments remain fail-closed; SourceRef replacement cannot borrow evidence identity; cross-instance authority swapping is rejected; ambiguous evidence IDs fail closed.
+- RETROSPECTIVE AUDIT: this Instant-built slice remains inside the later Sol audit range beginning at `d8bd10d3f2ce58781de15d705b8bebbf72d49bf6`.
