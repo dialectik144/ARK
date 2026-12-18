@@ -3,6 +3,7 @@ package org.dialectik.ark
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.ExecutionException
 
 data class SynthesisRuntimeLimits(val maxPromptChars:Int=120_000,val maxOutputChars:Int=16_000,val timeoutMillis:Long=60_000) {
  init { require(maxPromptChars>0 && maxOutputChars>0 && timeoutMillis>0) }
@@ -36,6 +37,10 @@ class ManagedRuntimeAdapter(
    if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
    require(output.length<=limits.maxOutputChars) { "Synthesis output exceeds runtime limit." }
    return output
+  } catch(e:ExecutionException) {
+   val cause=e.cause
+   if(cause is RuntimeException) throw cause
+   throw IllegalStateException("Synthesis backend failed.",cause)
   } catch(_:TimeoutException) {
    future.cancel(true)
    throw IllegalStateException("Synthesis exceeded its runtime deadline.")
