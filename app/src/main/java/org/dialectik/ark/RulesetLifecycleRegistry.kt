@@ -21,6 +21,8 @@ class IntegrityCheckedRuleset private constructor(
    )
  }
 
+ internal fun rulesForTrustedCapability():List<SemanticEvidenceRule> = registered.rules
+
  fun trust(
   manifest:PackageManifest,
   assessment:RulesetTrustAssessment
@@ -34,38 +36,51 @@ class IntegrityCheckedRuleset private constructor(
    return RulesetTrustResult.Rejected("RULESET trust assessment did not accept the package.")
   if(!PackageLifecycle.allows(PackageState.INTEGRITY_CHECKED,PackageState.TRUST_ASSESSED))
    return RulesetTrustResult.Rejected("RULESET trust transition is unavailable.")
-  return RulesetTrustResult.Trusted(
-   TrustAssessedRuleset(packageId,packageVersion,payloadSha256,registered,assessment.policyId)
-  )
+  return TrustAssessedRuleset.fromChecked(this,assessment.policyId)
  }
 }
 
-class TrustAssessedRuleset internal constructor(
- val packageId:String,
- val packageVersion:String,
- val payloadSha256:String,
- private val registered:IntegrityRegisteredRuleset,
+class TrustAssessedRuleset private constructor(
+ private val integrityChecked:IntegrityCheckedRuleset,
  val trustPolicyId:String
 ) {
+ val packageId:String get()=integrityChecked.packageId
+ val packageVersion:String get()=integrityChecked.packageVersion
+ val payloadSha256:String get()=integrityChecked.payloadSha256
+
  init { require(trustPolicyId.isNotBlank()) }
+
+ companion object {
+  fun fromChecked(
+   integrityChecked:IntegrityCheckedRuleset,
+   trustPolicyId:String
+  ):RulesetTrustResult =
+   RulesetTrustResult.Trusted(TrustAssessedRuleset(integrityChecked,trustPolicyId))
+ }
 
  fun register():RulesetLifecycleResult {
   if(!PackageLifecycle.allows(PackageState.TRUST_ASSESSED,PackageState.REGISTERED))
    return RulesetLifecycleResult.Rejected("RULESET registration transition is unavailable.")
-  return RulesetLifecycleResult.Registered(
-   LifecycleRegisteredRuleset(packageId,packageVersion,payloadSha256,registered,trustPolicyId)
-  )
+  return LifecycleRegisteredRuleset.fromTrusted(this)
  }
+
+ internal fun rulesForRegisteredCapability():List<SemanticEvidenceRule> =
+  integrityChecked.rulesForTrustedCapability()
 }
 
-class LifecycleRegisteredRuleset internal constructor(
- val packageId:String,
- val packageVersion:String,
- val payloadSha256:String,
- private val registered:IntegrityRegisteredRuleset,
- val trustPolicyId:String
+class LifecycleRegisteredRuleset private constructor(
+ private val trustAssessed:TrustAssessedRuleset
 ) {
- val rules:List<SemanticEvidenceRule> get()=registered.rules
+ val packageId:String get()=trustAssessed.packageId
+ val packageVersion:String get()=trustAssessed.packageVersion
+ val payloadSha256:String get()=trustAssessed.payloadSha256
+ val trustPolicyId:String get()=trustAssessed.trustPolicyId
+ val rules:List<SemanticEvidenceRule> get()=trustAssessed.rulesForRegisteredCapability()
+
+ companion object {
+  fun fromTrusted(trustAssessed:TrustAssessedRuleset):RulesetLifecycleResult =
+   RulesetLifecycleResult.Registered(LifecycleRegisteredRuleset(trustAssessed))
+ }
 }
 
 /**
