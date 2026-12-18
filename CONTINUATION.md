@@ -70,3 +70,16 @@ Audit target: `c74839fd4ae34bfe916973eab165ad9e485c0150`. CI #67 passed successf
 - REGRESSION COVERAGE: focused tests exercise detached AVAILABLE rulesets, caller-controlled semantic support, detached assessment support values, foreign/duplicate/incomplete assessment shapes and ambiguous evidence identity. CI #67 passed the committed suite.
 - SCOPE: bounded semantic-authority re-audit only; no repository-wide audit and no physical-device claim.
 - NEXT: do not treat this PASS as permission to skip audit of the future RULESET parsing/registration authority path. Any implementation that enables semantic assessments or semantic coverage promotion reopens this HIGH-risk trust boundary.
+
+
+## RULESET exact-byte integrity root — builder slice
+
+Starting HEAD: `03ecd959ed86ed86a804a9659ad4e93811641292`.
+
+- IMPLEMENTED: exact RULESET payload integrity verification now requires a valid RULESET manifest, non-empty payload, exact declared byte length and SHA-256 over the exact bytes. Successful verification binds package ID, package version, digest and a defensive copy of the verified bytes.
+- AUTHORITY LIMIT: the verified payload is an integrity fact only. It is not PackageLifecycle trust/registration/availability and cannot produce semantic assessments or promote coverage.
+- FAIL-CLOSED COVERAGE: one-byte mutation, wrong digest, non-RULESET type, invalid manifest, empty/size-mismatched payload and byte-different equivalent-looking payloads are rejected in focused regression coverage.
+- SEMANTIC BOUNDARY: caller-created AvailableRuleset, SemanticEvidenceRule and EvidenceAssessment values remain unable to grant SUPPORTS / CONFLICTS / IRRELEVANT authority.
+- RULESET PARSING/REGISTRATION: NOT IMPLEMENTED in this slice.
+- PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED; compressed-ZIM device gate remains separate and outstanding.
+- CONFIDENCE: IMPLEMENTED in builder context. TESTED/SELF-VERIFIED require CI on the final commit. INDEPENDENTLY AUDITED: NO; fresh independent audit required before this root is trusted downstream.
