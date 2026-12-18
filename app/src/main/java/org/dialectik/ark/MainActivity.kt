@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
      }
     }
    })
-   runOnUiThread { if(!isDestroyed) {
+   val semantic=DeterministicQueryOrchestrator.evaluate(null,selection,RulesetCatalogue.loadAuthorities(filesDir))\n    runOnUiThread { if(!isDestroyed) {
     busy=false
     val matches=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Match>()
     val unavailable=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Unavailable>()
@@ -146,8 +146,8 @@ class MainActivity : AppCompatActivity() {
     status.text=when {
      selection.outcomes.isEmpty() -> "No local archives registered."
      unavailable.isNotEmpty() -> "Exact evidence selection incomplete: "+matches.size+" read, "+misses.size+" no match, "+unavailable.size+" unavailable."
-     matches.isEmpty() -> "No exact match reported by the local indexes. Semantic coverage was not evaluated."
-     else -> "Selected "+selection.bundle.evidence.size+" provenance-bearing evidence item"+if(selection.bundle.evidence.size==1) ". Semantic coverage was not evaluated." else "s. Semantic coverage was not evaluated."
+     matches.isEmpty() -> "No exact match reported by the local indexes. "+semanticStatus(semantic)
+     else -> "Selected "+selection.bundle.evidence.size+" provenance-bearing evidence item"+if(selection.bundle.evidence.size==1) ". "+semanticStatus(semantic) else "s. "+semanticStatus(semantic)
     }
    } }
   }
