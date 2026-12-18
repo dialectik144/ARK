@@ -52,10 +52,10 @@ sealed interface SemanticAuthorityResult {
  * trust levels or caller-provided package identity.
  */
 object SemanticAuthorityPolicy {
- const val policyId:String="ark.semantic.integrity-bound-rules.v1"
+ const val policyId:String="ark.semantic.exact-user-approved-rules.v1"
 
  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult {
-  if(!policyAuthorized.semanticAuthorityEligible)\n   return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")\n  if(policyAuthorized.basis!=RulesetTrustBasis.INTEGRITY_BOUND_IDENTITY)
+  if(!policyAuthorized.semanticAuthorityEligible)\n   return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")\n  if(policyAuthorized.basis!=RulesetTrustBasis.EXACT_USER_APPROVAL)
    return SemanticAuthorityResult.Rejected("RULESET trust basis is unsupported for semantic authority.")
   if(policyAuthorized.publisherAuthenticityEstablished)
    return SemanticAuthorityResult.Rejected("Unexpected publisher-authenticity claim is not supported by this policy.")

@@ -29,7 +29,7 @@ class RulesetApproval private constructor(
   private fun sha256(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
   const val USER_APPROVAL_POLICY="ark.user-exact-ruleset-approval.v1"
  }
- internal fun matches(manifest:PackageManifest)=packageId==manifest.id && packageVersion==manifest.version && payloadSha256==manifest.sha256.lowercase()
+ internal fun matches(manifest:PackageManifest)=matchesIdentity(manifest.id,manifest.version,manifest.sha256)\n internal fun matchesIdentity(id:String,version:String,sha:String)=packageId==id && packageVersion==version && payloadSha256==sha.lowercase()
 }
 
 /**
