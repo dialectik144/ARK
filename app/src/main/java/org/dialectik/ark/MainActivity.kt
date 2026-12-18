@@ -241,7 +241,9 @@ class MainActivity : AppCompatActivity() {
   }
   line("Model downloads are not configured in this build. Nothing is downloaded, and this screen sends no device or personal information anywhere.")
   action("Review assistant context") {
-   val packet=AssistantContextBuilder.build(profile,archives)
+   val packet=AssistantContextBuilder.build(profile,archives.map {
+    AssistantArchiveCandidate(it.optString("name","Knowledge archive"),it.optString("packageId").takeIf(String::isNotBlank),it.optString("integrity"))
+   })
    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Local assistant context")
     .setMessage(packet.displayText()).setPositiveButton("Close",null).show()
   }

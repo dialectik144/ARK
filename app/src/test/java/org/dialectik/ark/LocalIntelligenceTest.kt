@@ -1,6 +1,5 @@
 package org.dialectik.ark
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -19,8 +18,10 @@ class LocalIntelligenceTest {
     }
 
     @Test fun contextReferencesNeverExposeArchiveUri() {
-        val archive=JSONObject().put("name","Reference").put("uri","content://private/archive.zim").put("packageId","kiwix.wikipedia.en")
-        val packet=AssistantContextBuilder.build(ReadinessCatalog.profile("general"),listOf(archive))
+        val packet=AssistantContextBuilder.build(
+            ReadinessCatalog.profile("general"),
+            listOf(AssistantArchiveCandidate("Reference","kiwix.wikipedia.en","unverified"))
+        )
         assertFalse(packet.displayText().contains("content://"))
     }
 }

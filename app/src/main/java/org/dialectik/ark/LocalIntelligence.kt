@@ -40,7 +40,7 @@ object LocalModelPlanner {
         val compatible=LocalModelTier.entries.filter { tier ->
             val ram=device.totalMemoryBytes
             val storage=device.availableStorageBytes
-            (ram==null || ram>=tier.minimumRamBytes) && (storage==null || storage>=tier.downloadBytes*2)
+            (ram==null || ram>=tier.minimumRamBytes) && (storage==null || storage>=tier.downloadBytes+500_000_000L)
         }
         return LocalModelPlan(compatible.maxByOrNull { it.downloadBytes },compatible,LocalModelTier.entries.filter { it !in compatible })
     }
@@ -57,6 +57,8 @@ object DeviceProfileCollector {
 
 data class AssistantArchiveReference(val name:String,val packageId:String?,val integrity:String)
 
+data class AssistantArchiveCandidate(val name:String,val packageId:String?,val integrityState:String)
+
 data class AssistantContextPacket(
     val situation:String,
     val archives:List<AssistantArchiveReference>
@@ -70,12 +72,12 @@ data class AssistantContextPacket(
 }
 
 object AssistantContextBuilder {
-    fun build(profile:ScenarioProfile, archives:List<org.json.JSONObject>):AssistantContextPacket =
+    fun build(profile:ScenarioProfile, archives:List<AssistantArchiveCandidate>):AssistantContextPacket =
         AssistantContextPacket(profile.title,archives.map {
             AssistantArchiveReference(
-                it.optString("name","Knowledge archive"),
-                it.optString("packageId").takeIf(String::isNotBlank),
-                when(it.optString("integrity")) {
+                it.name,
+                it.packageId,
+                when(it.integrityState) {
                     "publisher-verified" -> "publisher verified"
                     "publisher-hash-unavailable" -> "publisher hash unavailable"
                     else -> "not verified"
