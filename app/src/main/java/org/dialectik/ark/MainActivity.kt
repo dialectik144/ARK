@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity() {
   val installedModel=ModelStore.active(filesDir)
   line(if(installedModel==null) "No local synthesis model installed." else "Installed local model: "+installedModel.originalName+" • "+formatBytes(installedModel.bytes))
   action("Import .litertlm model") { if(!busy) modelPicker.launch(arrayOf("application/octet-stream","*/*")) }
-  action("Import and approve RULESET") { if(!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) }
+  action("Import or replace approved RULESET") { if(!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) }
   val rulesetState=RulesetCatalogue.load(filesDir)
   line(when(rulesetState) {
    is RulesetCatalogueResult.Loaded -> "Installed RULESETs: "+rulesetState.entries.size
@@ -363,7 +363,10 @@ class MainActivity : AppCompatActivity() {
     var name="Imported RULESET"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
     val sha=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
-    val manifest=PackageManifest("local.ruleset."+sha.take(16),"1",name,"User-approved local import","https://local.invalid/ruleset","json",bytes.size.toLong(),sha,"user-supplied",false,listOf("und"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
+    val existing=(RulesetCatalogue.load(filesDir) as? RulesetCatalogueResult.Loaded)?.entries?.singleOrNull()?.manifest
+    val stableId=existing?.id ?: ("local.ruleset."+sha.take(16))
+    val nextVersion=existing?.let { (it.version.toIntOrNull()?.plus(1) ?: 2).toString() } ?: "1"
+    val manifest=PackageManifest(stableId,nextVersion,name,"User-approved local import","https://local.invalid/ruleset","json",bytes.size.toLong(),sha,"user-supplied",false,listOf("und"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
     when(val verified=RulesetIntegrityVerifier.verify(manifest,bytes)) {
      is RulesetIntegrityResult.Rejected -> error(verified.reason)
      is RulesetIntegrityResult.Verified -> Unit
@@ -401,6 +404,8 @@ class MainActivity : AppCompatActivity() {
 
  private fun askLocalAssistant(question:String,answer:TextView) {
   if(busy) return
+  answer.setOnClickListener(null)
+  if(!assistantScope().includeKnowledgeReferences) { answer.text="Assistant knowledge access is disabled."; return }
   val model=ModelStore.active(filesDir) ?: run { answer.text="Install a local .litertlm model first."; return }
   if(question.isBlank()) { answer.text="Enter a question."; return }
   busy=true; status.text="Selecting exact local evidence…"
@@ -428,6 +433,7 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
+    answer.setOnClickListener(null)
     answer.text=result.fold(
      { run -> when(run) {
        is SynthesisRunResult.Completed -> {
@@ -444,10 +450,12 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun showSynthesisSources(run:SynthesisRunResult.Completed) {
-  val message=run.packet.evidence.joinToString("\n\n") { e ->
-   "["+e.citationId+"] "+e.source.packageId+" → "+e.source.documentId+" → "+e.source.revision+" → "+(e.source.spanId ?: "")+"\n"+e.text
+  val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(24,8,24,8) }
+  run.packet.evidence.forEach { e ->
+   box.addView(TextView(this).apply { text=e.citationId+" • "+(e.support?.name ?: "UNASSESSED")+"\n"+e.source.packageId+" → "+e.source.documentId+" → "+e.source.revision+" → "+(e.source.spanId ?: "");setPadding(0,12,0,4) })
+   box.addView(TextView(this).apply { text=e.text;setTextIsSelectable(true);setPadding(0,0,0,12) })
   }
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Exact synthesis sources").setMessage(message.ifBlank { "No cited sources." }).setPositiveButton("Close",null).show()
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Exact synthesis sources").setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Close",null).show()
  }
 
  private fun modelPreference():ModelPreference? =

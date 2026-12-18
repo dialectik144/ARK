@@ -35,9 +35,9 @@ object SynthesisOutputValidator {
    return SynthesisValidationResult.Rejected(listOf("Synthesis selection contains evidence without an authoritative support assessment."))
 
   val lines=mutableListOf<ValidatedSynthesisLine>()
-  selected.forEach { e -> lines += ValidatedSynthesisLine(e.text+" ["+e.citationId+"]",listOf(e)) }
+  selected.forEach { e -> lines += ValidatedSynthesisLine(e.text,listOf(e)) }
   if(packet.conflicts.isNotEmpty())
-   lines += ValidatedSynthesisLine("Evidence conflict: "+packet.conflicts.joinToString("; "),emptyList())
+   lines += ValidatedSynthesisLine("Conflicting evidence is present; inspect the cited source cards.",packet.evidence.filter { it.evidenceId in packet.conflicts })
   if(packet.uncertaintyFlags.isNotEmpty())
    lines += ValidatedSynthesisLine("Evidence uncertainty: "+packet.uncertaintyFlags.joinToString("; "),emptyList())
   return SynthesisValidationResult.Accepted(
