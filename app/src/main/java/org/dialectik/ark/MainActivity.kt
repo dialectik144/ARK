@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
   root.addView(TextView(this).apply { text = "ARK"; textSize = 30f; setPadding(24,16,24,8) })
   val nav = HorizontalScrollView(this)
   val buttons = LinearLayout(this)
-  listOf("Emergency","Search","Library","Acquire","Share").forEach { name ->
+  listOf("Emergency","Search","Library","Acquire","Assistant","Share").forEach { name ->
    buttons.addView(Button(this).apply { text = name; setOnClickListener { page=name; render() } })
   }
   nav.addView(buttons); root.addView(nav)
@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
   when(page) {
    "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceInventory(); resourceCalculator() }
    "Acquire" -> { line("Import an existing local ZIM archive without copying it. You can also send a compatible file here from another app, such as a knowledge reader."); action("Find Wikipedia options") { if(!busy) fetchWikipediaOptions() }; action("Open from another app") { picker.launch(arrayOf("application/x-zim", "application/octet-stream", "*/*")) }; line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
+   "Assistant" -> assistantPanel()
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
     line("Search saved archive names and knowledge source descriptions. Article search is not implemented.")
@@ -223,6 +224,31 @@ class MainActivity : AppCompatActivity() {
      null -> "Verification failed: "+(result.exceptionOrNull()?.message ?: "Unknown error")
     }
    } }
+  }
+ }
+ private fun assistantPanel() {
+  val device=DeviceProfileCollector.collect(this)
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  val plan=LocalModelPlanner.plan(device)
+  line("Optional offline assistant")
+  line("ARK works without an AI model. A future assistant can help organise and explain your locally available information, but it cannot replace the readiness plan, source material or emergency advice.")
+  line(device.summary())
+  val recommendation=plan.recommended
+  if(recommendation==null) {
+   line("No local model tier is recommended with the space and memory currently available. This does not affect the rest of ARK.")
+  } else {
+   line("Best fit for this device: "+recommendation.title+"\nAbout "+formatBytes(recommendation.downloadBytes)+" storage. "+recommendation.description)
+  }
+  line("Model downloads are not configured in this build. Nothing is downloaded, and this screen sends no device or personal information anywhere.")
+  action("Review assistant context") {
+   val packet=AssistantContextBuilder.build(profile,archives)
+   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Local assistant context")
+    .setMessage(packet.displayText()).setPositiveButton("Close",null).show()
+  }
+  action("How local intelligence stays bounded") {
+   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("How it works")
+    .setMessage("You choose whether to install a model. Before an assistant can use information, ARK will show what is included. It will receive the selected situation, confirmed resources and relevant local material—not private file locations. It must show sources and uncertainty, and it cannot silently change the readiness plan.")
+    .setPositiveButton("Close",null).show()
   }
  }
  private fun resourceInventory() {
