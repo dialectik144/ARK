@@ -1,0 +1,3 @@
+# Library preview
+
+Phase 1B run 50339442433 passed; founder screenshot confirms launch, not archive reading. This batch introduces five navigation destinations, persistent SAF read grants, local archive metadata registry, duplicate URI replacement, removal without deleting source, metadata search and bounded header recheck. No native libzim, article search, emergency corpus, relay or download engine yet. CI and physical tests pending. Debug signing remains unresolved; do not store important data until upgrade continuity is verified. Existing XML retained unused. No archive bytes copied. Next: native seekable ZIM reader and secure article rendering, fixture tests and device validation.
