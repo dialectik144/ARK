@@ -28,4 +28,9 @@ class PropositionResolverTest {
  @Test fun missingAuthorityFailsClosed() {
   assertTrue(PropositionResolver.resolve(selection(),emptyList()) is PropositionResolution.Unavailable)
  }
+ @Test fun checkedReadyImplementationIsNotPubliclyConstructible() {
+  val ready=DeterministicQueryOrchestrator::class.java.declaredClasses.single { it.simpleName=="Ready" }
+  assertTrue(java.lang.reflect.Modifier.isPrivate(ready.modifiers))
+ }
 }
+

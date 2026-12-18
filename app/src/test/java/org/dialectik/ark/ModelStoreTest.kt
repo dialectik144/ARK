@@ -17,4 +17,11 @@ class ModelStoreTest {
   val root=Files.createTempDirectory("ark-model").toFile()
   ModelStore.install(root,"fixture.gguf",ByteArrayInputStream(byteArrayOf(1)))
  }
+ @Test fun sameLengthTamperingFailsReload() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray()))
+  installed.file.writeBytes("tampr-bytes".toByteArray())
+  assertNull(ModelStore.active(root))
+ }
 }
+

@@ -61,4 +61,12 @@ class SemanticAuthorityBridgeTest {
   assertTrue(production.assessments.isEmpty())
   assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(ambiguous,production.assessments,authority).coverage)
  }
+ @Test fun assessmentCannotReplayAgainstChangedTextWithSameIdAndSource() {
+  val authority=authority()
+  val original=bundle()
+  val assessments=DeterministicAssessmentProducer.produce("p1",original,authority).assessments
+  val changed=original.copy(evidence=listOf(original.evidence.single().copy(text="changed text")))
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(changed,assessments,authority).coverage)
+ }
 }
+
