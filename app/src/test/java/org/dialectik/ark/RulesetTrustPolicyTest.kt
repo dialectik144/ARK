@@ -44,7 +44,7 @@ class RulesetTrustPolicyTest {
   val registered=lifecycleRegistered()
   assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(id="other.pack"),approval()) is RulesetTrustPolicyResult.Rejected)
   assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(version="2"),approval()) is RulesetTrustPolicyResult.Rejected)
-  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(sha="a".repeat(64),approval())) is RulesetTrustPolicyResult.Rejected)
+  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(sha="a".repeat(64)),approval()) is RulesetTrustPolicyResult.Rejected)
  }
 
  @Test fun policyCapabilityCannotBeReusedAcrossRulesetInstances() {
