@@ -153,3 +153,17 @@ Audit finding remediated from target `1825759469dbf56ffb1d930cf3ee2186b9efe4fb`.
 - TRUST LIMIT: accepted `RulesetTrustAssessment` remains explicit caller-supplied policy evidence, not publisher/signature trust.
 - SEMANTIC LIMIT: lifecycle registration remains non-semantic; assessment production and semantic coverage promotion remain fail-closed.
 - CONFIDENCE: IMPLEMENTED remediation; exact-SHA CI and fresh independent re-audit required.
+
+
+## RULESET lifecycle capability constructor-forgery remediation
+
+Starting SHA: `8c20f546597e124c39e8274746c78b1200a820f6`.
+
+- AUDIT FINDING: fresh independent re-audit found that `TrustAssessedRuleset` and `LifecycleRegisteredRuleset` used Kotlin `internal` constructors, allowing ordinary production code in the app module to manufacture lifecycle capabilities without traversing the exact instance-bound `INTEGRITY_CHECKED → TRUST_ASSESSED → REGISTERED` chain.
+- FILES CHANGED: `app/src/main/java/org/dialectik/ark/RulesetLifecycleRegistry.kt` and this relevant `CONTINUATION.md` handover section only.
+- REMEDIATION: both privileged capability constructors are now private. `TrustAssessedRuleset` retains the exact preceding `IntegrityCheckedRuleset` capability and can be created only by the checked trust transition, which validates the matching RULESET manifest identity, accepted trust assessment and lifecycle legality. `LifecycleRegisteredRuleset` retains the exact preceding `TrustAssessedRuleset` capability and can be created only from that capability after the TRUST_ASSESSED → REGISTERED legality check. Package ID, version, payload digest and exposed rules therefore flow through the retained predecessor objects rather than caller-supplied replacement fields.
+- TRUST LIMIT: `RulesetTrustAssessment` remains caller-supplied deterministic policy evidence only. No publisher/signature trust engine is claimed.
+- SEMANTIC LIMIT: this remediation grants no semantic authority. `DeterministicAssessmentProducer` remains fail-closed and semantic coverage promotion remains fail-closed.
+- REGRESSION/VERIFICATION: existing focused lifecycle regressions exercise accepted same-instance traversal, rejected trust, package/version/digest substitution and the semantic fail-closed boundary. On remediation implementation SHA `7d5938818056b4e73c5fdd92fa38abd54ebf847c`, GitHub Actions workflow #78 completed successfully running `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon`.
+- FINAL REMEDIATION IMPLEMENTATION SHA: `7d5938818056b4e73c5fdd92fa38abd54ebf847c`. The following documentation-only handover commit records this result.
+- CONFIDENCE: IMPLEMENTED and TESTED. FRESH INDEPENDENT RE-AUDIT IS STILL REQUIRED. Do not call this slice GREEN and do not proceed to the trust-policy/semantic-authority NEXT slice until that re-audit passes.
