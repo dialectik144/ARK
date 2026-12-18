@@ -17,7 +17,7 @@ class RealZimIntegrationTest {
         }
         val report=ZimArchiveProbe.probe(source,bytes.size.toLong())
         assertTrue(report.offsetsInRange)
-        val entries=ZimDirectory.preview(source,report.header,minOf(report.header.entries,256).toInt())
+        val entries=ZimDirectory.preview(source,report.header,minOf(report.header.entries,5000).toInt())
         val reads=entries.asSequence()
             .filter { it.kind==ZimEntryKind.CONTENT }
             .mapNotNull { runCatching { ZimCluster.readBlobWithProvenance(source,report.header,it,"test.openzim",report.header.archiveId) }.getOrNull() }
