@@ -85,14 +85,9 @@ object DeterministicAssessmentProducer {
  ):AssessmentProduction {
   val evidenceById=bundle.evidence.groupBy { it.id }
   val ambiguous=evidenceById.filterValues { it.size!=1 }.keys
-  val assessments=authority.rulesForAssessment().asSequence()
-   .filter { it.propositionId==propositionId }
-   .filter { it.evidenceId !in ambiguous }
-   .filter { rule ->
-    val item=evidenceById[rule.evidenceId]?.singleOrNull()
-    item!=null && item.source==rule.source
-   }
-   .map { EvidenceAssessment.authorized(it.evidenceId,it.support,authority) }
+  val assessments=bundle.evidence.asSequence()
+   .filter { it.id !in ambiguous }
+   .mapNotNull { EvidenceAssessment.checked(propositionId,it,authority) }
    .toList()
   val uncertainty=buildList {
    if(ambiguous.isNotEmpty()) add("Ambiguous evidence identities were excluded from semantic assessment.")

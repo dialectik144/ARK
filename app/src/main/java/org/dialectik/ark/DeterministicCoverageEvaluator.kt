@@ -6,6 +6,29 @@ enum class EvidenceSupport { SUPPORTS, CONFLICTS, IRRELEVANT, UNKNOWN }
  * Public constructor remains a detached, non-authoritative assessment shape.
  * Only the private authority field created by [authorized] can affect coverage.
  */
+class EvidenceAssessment private constructor(
+ val evidenceId:String,val support:EvidenceSupport,private val source:SourceRef?,private val textDigest:String?,private val authority:SemanticAuthorityRuleset?
+) {
+ constructor(evidenceId:String,support:EvidenceSupport):this(evidenceId,support,null,null,null)
+ init { require(evidenceId.isNotBlank()) }
+ internal fun isAuthorizedFor(item:EvidenceItem,authority:SemanticAuthorityRuleset):Boolean =
+  this.authority===authority && source==item.source && textDigest==digest(item.text)
+ companion object {
+  internal fun checked(propositionId:String,item:EvidenceItem,authority:SemanticAuthorityRuleset):EvidenceAssessment? {
+   val matches=authority.rulesForAssessment().filter { it.propositionId==propositionId && it.evidenceId==item.id && it.source==item.source }
+   if(matches.size!=1) return null
+   return EvidenceAssessment(item.id,matches.single().support,item.source,digest(item.text),authority)
+  }
+  private fun digest(text:String)=java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString(""){"%02x".format(it)}
+ }
+}ackage org.dialectik.ark
+
+enum class EvidenceSupport { SUPPORTS, CONFLICTS, IRRELEVANT, UNKNOWN }
+
+/**
+ * Public constructor remains a detached, non-authoritative assessment shape.
+ * Only the private authority field created by [authorized] can affect coverage.
+ */
 class EvidenceAssessment(
  val evidenceId:String,
  val support:EvidenceSupport,
@@ -61,7 +84,7 @@ object DeterministicCoverageEvaluator {
   if(counts.any { it.value!=1 }) return CoverageEvaluation(
    CoverageState.NOT_APPLICABLE,emptyList(),listOf("Ambiguous evidence identity prevents authoritative semantic coverage.")
   )
-  if(assessments.any { !it.isAuthorizedBy(authority) || counts[it.evidenceId]!=1 }) return CoverageEvaluation(
+  if(assessments.any { assessment ->\n   val item=bundle.evidence.singleOrNull { it.id==assessment.evidenceId }\n   item==null || !assessment.isAuthorizedFor(item,authority)\n  }) return CoverageEvaluation(
    CoverageState.NOT_APPLICABLE,emptyList(),listOf("Detached or foreign semantic assessment was rejected.")
   )
   if(assessments.isEmpty()) return CoverageEvaluation(
