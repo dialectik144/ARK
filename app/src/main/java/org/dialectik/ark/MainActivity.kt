@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
   body.removeAllViews()
   line(page)
   when(page) {
-   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available.") }
+   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist() }
    "Acquire" -> { line("Import an existing local ZIM archive without copying it. Downloads and verification are not implemented."); line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
@@ -87,6 +87,21 @@ class MainActivity : AppCompatActivity() {
      }
     }
    }
+  }
+ }
+ private fun preparednessChecklist() {
+  line("Personal preparedness checklist — planning aid, not emergency instructions.")
+  val items=listOf("Emergency contacts recorded","Household meeting plan recorded","Essential medication list available","Drinking water supplies checked","Food supplies checked","Lighting and batteries checked","Important documents accessible","Offline knowledge files available")
+  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
+  items.forEachIndexed { index,item ->
+   body.addView(CheckBox(this).apply {
+    text=item
+    isChecked=checks.getBoolean("v1_item_"+index,false)
+    setOnCheckedChangeListener { _,checked -> checks.edit().putBoolean("v1_item_"+index,checked).apply() }
+   })
+  }
+  action("Reset checklist") {
+   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Reset preparedness checklist?").setNegativeButton("Cancel",null).setPositiveButton("Reset") { _,_ -> checks.edit().clear().apply(); render() }.show()
   }
  }
  private fun openSource(url:String) {
