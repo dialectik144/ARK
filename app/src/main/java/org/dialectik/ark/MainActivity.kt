@@ -21,6 +21,7 @@ class MainActivity : AppCompatActivity() {
  private lateinit var status: TextView
  private var page = "Library"
  private var busy = false
+ @Volatile private var cancelVerification = false
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
      val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission }
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
+     action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
        archives.remove(a); save()
@@ -82,6 +84,40 @@ class MainActivity : AppCompatActivity() {
        render()
       }
      }
+    }
+   }
+  }
+ }
+ private fun verificationDialog(uri:Uri) {
+  val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,8) }
+  val size=EditText(this).apply { hint="Expected size in bytes"; inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+  val hash=EditText(this).apply { hint="Expected SHA-256"; setSingleLine(true) }
+  fields.addView(size); fields.addView(hash)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Verify archive").setMessage("Use size and SHA-256 from a trusted publisher. Matching values do not establish authenticity. Large archives may take a long time.").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Verify") { _,_ ->
+   val bytes=size.text.toString().toLongOrNull()
+   val expected=hash.text.toString().trim()
+   if(bytes==null || bytes<=0 || !expected.matches(Regex("[a-fA-F0-9]{64}"))) status.text="Enter a valid byte count and SHA-256."
+   else verifyArchive(uri,bytes,expected)
+  }.show()
+ }
+ private fun verifyArchive(uri:Uri,bytes:Long,hash:String) {
+  if(busy) return
+  busy=true; cancelVerification=false
+  status.text="Verifying archive; no file is copied."
+  val dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Checking archive integrity").setMessage("Reading archive in bounded chunks.").setCancelable(false).setNegativeButton("Cancel") { _,_ -> cancelVerification=true; status.text="Cancellation requested…" }.create()
+  dialog.show()
+  worker.execute {
+   val result=runCatching { contentResolver.openInputStream(uri)?.use { PackageIntegrity.verify(it,bytes,hash) { cancelVerification || Thread.currentThread().isInterrupted } } ?: error("Cannot open archive") }
+   runOnUiThread {
+    if(!isDestroyed) {
+     dialog.dismiss(); busy=false
+     status.text=result.fold({ when(it) {
+      IntegrityResult.MATCH -> "Matches supplied size and SHA-256. Publisher trust not established."
+      IntegrityResult.SIZE_MISMATCH -> "Verification failed: size mismatch."
+      IntegrityResult.HASH_MISMATCH -> "Verification failed: SHA-256 mismatch."
+      IntegrityResult.CANCELLED -> "Verification cancelled."
+      IntegrityResult.INVALID_EXPECTATION -> "Invalid expected size or hash."
+     } }, { "Verification failed: "+(it.message ?: "Read error") })
     }
    }
   }
@@ -113,5 +149,5 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
+ override fun onDestroy() { cancelVerification=true; worker.shutdownNow(); super.onDestroy() }
 }
