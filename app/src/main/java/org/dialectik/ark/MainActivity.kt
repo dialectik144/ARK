@@ -17,6 +17,7 @@ class MainActivity : AppCompatActivity() {
  private val worker = Executors.newSingleThreadExecutor()
  private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
  private val readinessPrefs by lazy { getSharedPreferences("readiness", MODE_PRIVATE) }
+ private val downloadQueue by lazy { KiwixDownloadQueue(this) }
  private val archives = mutableListOf<JSONObject>()
  private lateinit var body: LinearLayout
  private lateinit var status: TextView
@@ -71,7 +72,7 @@ class MainActivity : AppCompatActivity() {
   line(page)
   when(page) {
    "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceInventory(); resourceCalculator() }
-   "Acquire" -> { line("Import an existing local ZIM archive without copying it. You can also send a compatible file here from another app, such as a knowledge reader."); action("Open from another app") { picker.launch(arrayOf("application/x-zim", "application/octet-stream", "*/*")) }; line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
+   "Acquire" -> { line("Import an existing local ZIM archive without copying it. You can also send a compatible file here from another app, such as a knowledge reader."); action("Find Wikipedia options") { if(!busy) fetchWikipediaOptions() }; action("Open from another app") { picker.launch(arrayOf("application/x-zim", "application/octet-stream", "*/*")) }; line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
     line("Search saved archive names and knowledge source descriptions. Article search is not implemented.")
@@ -84,11 +85,12 @@ class MainActivity : AppCompatActivity() {
     line("Preserve knowledge. Empower humanity. Eliminate barriers.")
     line(BuildConfig.VERSION_NAME+" • "+archives.size+" registered archives")
     readinessPanel()
+    downloadPanel()
     action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) }
     if(archives.isEmpty()) line("No archives registered.")
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
-     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission }
+     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("managed",false)
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
@@ -131,6 +133,60 @@ class MainActivity : AppCompatActivity() {
    .setNegativeButton("Close",null).setPositiveButton("Save plan") { _,_ ->
     readinessPrefs.edit().putString("saved_plan",profile.id).apply(); status.text="Preparation plan saved locally."
    }.show()
+ }
+ private fun fetchWikipediaOptions() {
+  busy=true; status.text="Checking the Kiwix catalogue…"
+  worker.execute {
+   val result=runCatching { KiwixCatalogClient.wikipediaEnglish() }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { entries ->
+     if(entries.isEmpty()) status.text="No English Wikipedia options were returned by the catalogue."
+     else chooseWikipediaOption(entries)
+    }.onFailure { status.text="Could not load the Kiwix catalogue: "+(it.message ?: "Network error") }
+   } }
+  }
+ }
+ private fun chooseWikipediaOption(entries:List<KiwixCatalogEntry>) {
+  val shown=entries.take(12)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose Wikipedia")
+   .setItems(shown.map { it.title+" • "+formatBytes(it.bytes) }.toTypedArray()) { _,which -> confirmWikipediaDownload(shown[which]) }
+   .setNegativeButton("Cancel",null).show()
+ }
+ private fun confirmWikipediaDownload(entry:KiwixCatalogEntry) {
+  val available=availableDownloadBytes()
+  val enough=entry.bytes==null || available==null || available>entry.bytes
+  val message=entry.summary+"\n\nSource: "+entry.downloadUrl+"\nSize: "+formatBytes(entry.bytes)+
+   "\nAvailable app storage: "+formatBytes(available)+"\n\nDownloads require internet and can use substantial data. ARK will not start until you confirm."+
+   if(enough) "" else "\n\nNot enough app storage is currently available."
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title).setMessage(message)
+   .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
+    if(enough) runCatching { downloadQueue.enqueue(entry) }.onSuccess { status.text="Download queued. It will appear in your library when complete." }
+     .onFailure { status.text="Could not queue download: "+(it.message ?: "Unknown error") }
+   }.show()
+ }
+ private fun availableDownloadBytes():Long? = runCatching {
+  val path=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.path ?: return null
+  android.os.StatFs(path).availableBytes
+ }.getOrNull()
+ private fun formatBytes(bytes:Long?):String {
+  if(bytes==null) return "Not provided"
+  val gb=bytes/1_000_000_000.0
+  return if(gb>=1) java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=1 }.format(gb)+" GB"
+   else java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=0 }.format(bytes/1_000_000.0)+" MB"
+ }
+ private fun downloadPanel() {
+  val tasks=downloadQueue.tasks()
+  if(tasks.isEmpty()) return
+  line("Downloads")
+  tasks.forEach { task ->
+   val progress=downloadQueue.progress(task)
+   line(task.title+"\n"+progress.label)
+   if(progress.complete) action("Add "+task.title+" to library") {
+    downloadQueue.completedUri(task)?.let { inspect(it,persistRequested=false,managed=true,packageId=task.packageId) }
+     ?: run { status.text="Completed file is not available; try downloading again." }
+   }
+  }
  }
  private fun resourceInventory() {
   line("Resource inventory — stored only on this device.")
@@ -279,7 +335,7 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- private fun inspect(uri:Uri, persistRequested:Boolean=true) {
+ private fun inspect(uri:Uri, persistRequested:Boolean=true, managed:Boolean=false, packageId:String?=null) {
   busy=true; status.text="Checking archive header…"
   worker.execute {
    val result=runCatching {
@@ -290,7 +346,7 @@ class MainActivity : AppCompatActivity() {
     val header=report.header
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries)
+    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: "")
    }
    runOnUiThread {
     if(!isDestroyed) {
