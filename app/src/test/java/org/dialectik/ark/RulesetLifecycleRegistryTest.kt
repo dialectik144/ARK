@@ -11,33 +11,36 @@ class RulesetLifecycleRegistryTest {
  private fun manifest(id:String="rules.pack",version:String="1",sha:String=digest)=PackageManifest(
   id,version,"Rules","Fixture","https://example.org/rules.json","json",bytes.size.toLong(),sha,
   "test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
- private fun registered():IntegrityRegisteredRuleset {
+ private fun integrityRegistered():IntegrityRegisteredRuleset {
   val verified=(RulesetIntegrityVerifier.verify(manifest(),bytes) as RulesetIntegrityResult.Verified).payload
   return (RulesetRegistry.register(verified) as RulesetRegistrationResult.Registered).ruleset
  }
+ private fun integrityChecked()=RulesetLifecycleRegistry.integrityChecked(integrityRegistered())
 
- @Test fun exactIdentityAndAcceptedTrustCanTraverseLifecycleGate() {
-  val out=RulesetLifecycleRegistry.register(registered(),manifest(),RulesetTrustAssessment(true,"test-policy-v1"))
+ @Test fun sameInstanceCapabilityTraversesIntegrityTrustAndRegistration() {
+  val trusted=RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(true,"test-policy-v1"))
+  assertTrue(trusted is RulesetTrustResult.Trusted)
+  val out=RulesetLifecycleRegistry.register((trusted as RulesetTrustResult.Trusted).ruleset)
   assertTrue(out is RulesetLifecycleResult.Registered)
   val cap=(out as RulesetLifecycleResult.Registered).ruleset
   assertEquals("rules.pack",cap.packageId); assertEquals("1",cap.packageVersion); assertEquals(digest,cap.payloadSha256)
-  assertEquals("r1",cap.rules.single().ruleId)
+  assertEquals("test-policy-v1",cap.trustPolicyId); assertEquals("r1",cap.rules.single().ruleId)
  }
 
- @Test fun rejectedTrustFailsClosed() {
-  assertTrue(RulesetLifecycleRegistry.register(registered(),manifest(),RulesetTrustAssessment(false,"test-policy-v1")) is RulesetLifecycleResult.Rejected)
+ @Test fun rejectedTrustCannotAdvanceInstance() {
+  assertTrue(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(false,"test-policy-v1")) is RulesetTrustResult.Rejected)
  }
 
- @Test fun packageVersionAndDigestSubstitutionFailClosed() {
-  val reg=registered()
-  assertTrue(RulesetLifecycleRegistry.register(reg,manifest(id="other.pack"),RulesetTrustAssessment(true,"p")) is RulesetLifecycleResult.Rejected)
-  assertTrue(RulesetLifecycleRegistry.register(reg,manifest(version="2"),RulesetTrustAssessment(true,"p")) is RulesetLifecycleResult.Rejected)
-  assertTrue(RulesetLifecycleRegistry.register(reg,manifest(sha="a".repeat(64)),RulesetTrustAssessment(true,"p")) is RulesetLifecycleResult.Rejected)
+ @Test fun packageVersionAndDigestSubstitutionFailAtTrustTransition() {
+  val checked=integrityChecked()
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(id="other.pack"),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(version="2"),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(sha="a".repeat(64)),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
  }
 
  @Test fun lifecycleCapabilityStillDoesNotGrantSemanticAuthority() {
-  val cap=(RulesetLifecycleRegistry.register(registered(),manifest(),RulesetTrustAssessment(true,"p")) as RulesetLifecycleResult.Registered).ruleset
-  assertEquals(1,cap.rules.size)
+  val trusted=(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(true,"p")) as RulesetTrustResult.Trusted).ruleset
+  val cap=(RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
   val source=SourceRef("k","d","r",null)
   val bundle=EvidenceBundle("test",emptyList(),listOf(EvidenceItem("e1","text",source,1.0,"fixture")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())
   val detached=AvailableRuleset(manifest(),PackageState.AVAILABLE,cap.rules)

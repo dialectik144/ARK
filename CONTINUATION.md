@@ -141,3 +141,15 @@ Starting HEAD: `9cb7c574e46246afeb4f3eb15a3033f9202a4dde`.
 - SEMANTIC LIMIT: `DeterministicAssessmentProducer` remains disabled; detached assessments still cannot promote coverage.
 - NEXT: independently audit this lifecycle-registration gate, then define the minimum separately justified trust policy required before connecting it to semantic assessment authority.
 - CONFIDENCE: IMPLEMENTED in builder context; exact-SHA CI and fresh independent audit still required.
+
+
+## RULESET lifecycle-registration remediation — builder slice
+
+Audit finding remediated from target `1825759469dbf56ffb1d930cf3ee2186b9efe4fb`.
+
+- FIX: removed the shortcut that inferred package-instance traversal merely from global `PackageLifecycle.allows(...)` checks plus caller inputs.
+- INSTANCE BINDING: an `IntegrityRegisteredRuleset` now creates the `IntegrityCheckedRuleset` capability for its exact package/version/digest. Accepted trust advances that same capability to `TrustAssessedRuleset`; only that capability can advance to `LifecycleRegisteredRuleset`.
+- IDENTITY: manifest package ID/version/digest are rechecked at the trust transition; substitution fails closed.
+- TRUST LIMIT: accepted `RulesetTrustAssessment` remains explicit caller-supplied policy evidence, not publisher/signature trust.
+- SEMANTIC LIMIT: lifecycle registration remains non-semantic; assessment production and semantic coverage promotion remain fail-closed.
+- CONFIDENCE: IMPLEMENTED remediation; exact-SHA CI and fresh independent re-audit required.
