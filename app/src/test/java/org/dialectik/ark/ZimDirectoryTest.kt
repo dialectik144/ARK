@@ -48,6 +48,18 @@ class ZimDirectoryTest {
         assertEquals(4L,resolved.cluster)
     }
 
+
+    @Test fun findsExactPathAndTitleDeterministically() {
+        val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.putLong(80,256); b.putLong(88,384)
+        b.putInt(96,0); b.putInt(100,1)
+        putEntry(256,0,"alpha","Alpha")
+        putEntry(384,0,"zeta","Zeta")
+        assertEquals("zeta",ZimDirectory.findByPath(source(),header(),"zeta")?.path)
+        assertEquals("Alpha",ZimDirectory.findByTitle(source(),header(),"Alpha")?.title)
+        assertEquals(null,ZimDirectory.findExact(source(),header(),"missing"))
+    }
+
     @Test(expected=IllegalArgumentException::class) fun rejectsEntryOutsideIndex() {
         ZimDirectory.readEntry(source(),header(),2)
     }
