@@ -4,64 +4,73 @@ import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Properties
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class InstalledSynthesisModel(val file:File,val originalName:String,val bytes:Long,val sha256:String)
 
 object ModelStore {
  private const val MAX_MODEL_BYTES=8L*1024*1024*1024
- private const val DIR="models"
- private const val MODEL="active.litertlm"
- private const val META="active.properties"
+ private const val DIR="models"; private const val MODEL="active.litertlm"; private const val META="active.properties"
 
  fun install(root:File,originalName:String,input:InputStream):InstalledSynthesisModel {
-  require(originalName.endsWith(".litertlm",ignoreCase=true)) { "A .litertlm model bundle is required." }
-  val dir=File(root,DIR).apply { mkdirs() }
-  val tmp=File(dir,MODEL+".tmp")
-  val target=File(dir,MODEL)
-  val digest=MessageDigest.getInstance("SHA-256")
-  var total=0L
+  require(originalName.endsWith(".litertlm",true)) { "A .litertlm model bundle is required." }
+  val dir=File(root,DIR).apply { require(exists() || mkdirs()) { "Model storage could not be created." } }
+  val candidate=File(dir,MODEL+".candidate"); val target=File(dir,MODEL)
+  val meta=File(dir,META); val metaCandidate=File(dir,META+".candidate")
+  val digest=MessageDigest.getInstance("SHA-256"); var total=0L
   try {
-   tmp.outputStream().buffered().use { out ->
+   java.io.FileOutputStream(candidate).use { out ->
     val buffer=ByteArray(1024*1024)
     while(true) {
-     val n=input.read(buffer)
-     if(n<0) break
-     total+=n
-     require(total<=MAX_MODEL_BYTES) { "Model exceeds the 8 GiB import limit." }
+     val n=input.read(buffer); if(n<0) break
+     total+=n; require(total<=MAX_MODEL_BYTES) { "Model exceeds the 8 GiB import limit." }
      digest.update(buffer,0,n); out.write(buffer,0,n)
     }
-    out.flush()
+    out.fd.sync()
    }
    require(total>0) { "Model file is empty." }
-   val sha=digest.digest().joinToString("") { "%02x".format(it) }
-   if(target.exists()&&!target.delete()) error("Existing model could not be replaced.")
-   if(!tmp.renameTo(target)) error("Model could not be committed to app storage.")
-   val meta=Properties().apply {
-    setProperty("originalName",originalName)
-    setProperty("bytes",total.toString())
-    setProperty("sha256",sha)
+   val sha=digest.digest().joinToString(""){"%02x".format(it)}
+   require(candidate.length()==total && digestFile(candidate)==sha) { "Persisted model candidate failed integrity verification." }
+   val p=Properties().apply { setProperty("originalName",originalName);setProperty("bytes",total.toString());setProperty("sha256",sha) }
+   java.io.FileOutputStream(metaCandidate).use { p.store(it,"ARK local synthesis model");it.fd.sync() }
+
+   val oldModel=File(dir,MODEL+".previous"); val oldMeta=File(dir,META+".previous")
+   oldModel.delete();oldMeta.delete()
+   if(target.exists()) Files.move(target.toPath(),oldModel.toPath(),StandardCopyOption.REPLACE_EXISTING)
+   if(meta.exists()) Files.move(meta.toPath(),oldMeta.toPath(),StandardCopyOption.REPLACE_EXISTING)
+   try {
+    Files.move(candidate.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+    Files.move(metaCandidate.toPath(),meta.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+    require(active(root)?.sha256==sha) { "Published model failed integrity verification." }
+    oldModel.delete();oldMeta.delete()
+   } catch(t:Throwable) {
+    target.delete();meta.delete()
+    if(oldModel.exists()) Files.move(oldModel.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING)
+    if(oldMeta.exists()) Files.move(oldMeta.toPath(),meta.toPath(),StandardCopyOption.REPLACE_EXISTING)
+    throw t
    }
-   val metaFile=File(dir,META); val metaTmp=File(dir,META+".tmp")
-   metaTmp.outputStream().use { meta.store(it,"ARK local synthesis model") }
-   if(metaFile.exists()&&!metaFile.delete()) error("Existing model metadata could not be replaced.")
-   if(!metaTmp.renameTo(metaFile)) error("Model metadata could not be committed.")
    return InstalledSynthesisModel(target,originalName,total,sha)
-  } catch(t:Throwable) {
-   tmp.delete()
-   throw t
-  }
+  } finally { candidate.delete();metaCandidate.delete() }
  }
 
  fun active(root:File):InstalledSynthesisModel? {
-  val dir=File(root,DIR); val file=File(dir,MODEL); val metaFile=File(dir,META)
-  if(!file.isFile||!metaFile.isFile) return null
+  val dir=File(root,DIR); val file=File(dir,MODEL); val meta=File(dir,META)
+  if(!file.isFile||!meta.isFile) return null
   return runCatching {
-   val p=Properties().also { metaFile.inputStream().use(it::load) }
+   val p=Properties().also { meta.inputStream().use(it::load) }
    val name=p.getProperty("originalName") ?: error("Missing model name.")
    val bytes=p.getProperty("bytes")?.toLongOrNull() ?: error("Invalid model size.")
    val sha=p.getProperty("sha256") ?: error("Missing model digest.")
-   require(name.endsWith(".litertlm",true)&&bytes>0&&file.length()==bytes&&sha.matches(Regex("[a-f0-9]{64}")))
+   require(name.endsWith(".litertlm",true)&&bytes in 1..MAX_MODEL_BYTES&&file.length()==bytes&&sha.matches(Regex("[a-f0-9]{64}")))
+   require(digestFile(file)==sha) { "Stored model digest mismatch." }
    InstalledSynthesisModel(file,name,bytes,sha)
   }.getOrNull()
+ }
+
+ private fun digestFile(file:File):String {
+  val md=MessageDigest.getInstance("SHA-256")
+  file.inputStream().buffered().use { input -> val b=ByteArray(1024*1024);while(true){val n=input.read(b);if(n<0)break;md.update(b,0,n)} }
+  return md.digest().joinToString(""){"%02x".format(it)}
  }
 }
