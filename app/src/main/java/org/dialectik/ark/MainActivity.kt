@@ -160,7 +160,8 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
- private fun semanticStatus(result:QueryOrchestrationResult):String =\n  (result as? QueryOrchestrationResult.Unavailable)?.reason ?: "Semantic coverage evaluated by checked authority."
+ private fun semanticStatus(result:QueryOrchestrationResult):String =
+  (result as? QueryOrchestrationResult.Unavailable)?.reason ?: "Semantic coverage evaluated by checked authority."
 
  private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 matched at registration."
@@ -429,7 +430,10 @@ class MainActivity : AppCompatActivity() {
     busy=false
     answer.text=result.fold(
      { run -> when(run) {
-       is SynthesisRunResult.Completed -> {\n        answer.setOnClickListener { showSynthesisSources(run) }\n        run.output.text+"\\n\\nTap this answer to inspect exact cited source spans."\n       }
+       is SynthesisRunResult.Completed -> {
+        answer.setOnClickListener { showSynthesisSources(run) }
+        run.output.text+"\n\nTap this answer to inspect exact cited source spans."
+       }
        is SynthesisRunResult.Refused -> "No validated answer: "+run.reasons.joinToString("; ")
       } },
      { "No validated answer: "+(it.message ?: "Local synthesis failed.") }
