@@ -13,4 +13,5 @@ dependencies {
  implementation("org.tukaani:xz:1.13")
  implementation("com.qyntrax:unzstd:0.1.0")
  implementation("com.google.android.material:material:1.12.0")
+ implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
 }
