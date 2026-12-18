@@ -160,10 +160,7 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
- private fun semanticStatus(result:QueryOrchestrationResult):String = when(result) {
-  is QueryOrchestrationResult.Ready -> "Semantic coverage: "+result.evaluation.bundle.coverage.name+"."
-  is QueryOrchestrationResult.Unavailable -> result.reason
- }
+ private fun semanticStatus(result:QueryOrchestrationResult):String =\n  (result as? QueryOrchestrationResult.Unavailable)?.reason ?: "Semantic coverage evaluated by checked authority."
 
  private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 matched at registration."
