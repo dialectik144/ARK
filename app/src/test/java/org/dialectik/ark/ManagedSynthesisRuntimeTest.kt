@@ -68,4 +68,12 @@ class ManagedSynthesisRuntimeTest {
   }
   assertEquals("answer [E1]",ManagedRuntimeAdapter(runtime).generate("bounded"))
  }
+ @Test fun backendExceptionPropagatesToFailClosedOrchestratorBoundary() {
+  val runtime=object:ManagedSynthesisRuntime {
+   override val state=SynthesisRuntimeState.READY
+   override fun generate(boundedPrompt:String,limits:SynthesisRuntimeLimits,cancelled:()->Boolean):String =
+    throw IllegalStateException("backend crash")
+  }
+  assertThrows(IllegalStateException::class.java) { ManagedRuntimeAdapter(runtime).generate("bounded") }
+ }
 }

@@ -27,6 +27,9 @@ sealed interface SynthesisValidationResult {
  */
 object SynthesisOutputValidator {
  private val citation=Regex("""\[E([1-9][0-9]*)]""")
+ private val words=Regex("""[\p{L}\p{N}]+""")
+ private val acknowledgementWords=setOf("conflict","conflicting","uncertain","uncertainty","limited","incomplete")
+ private fun tokens(text:String)=words.findAll(text.lowercase()).map { it.value }.filter { it.length>2 }.toSet()
 
  fun validate(packet:BoundedSynthesisPacket,modelText:String):SynthesisValidationResult {
   val text=modelText.trim()
@@ -43,7 +46,15 @@ object SynthesisOutputValidator {
    val unknown=ids.filter { it !in evidenceByCitation }.distinct()
    if(unknown.isNotEmpty()) reasons += "Line "+(index+1)+" contains unknown citations: "+unknown.joinToString(", ")+"."
    if(ids.isEmpty()) reasons += "Line "+(index+1)+" has no evidence citation."
-   lines += ValidatedSynthesisLine(line,ids.distinct().mapNotNull { evidenceByCitation[it] })
+   val cited=ids.distinct().mapNotNull { evidenceByCitation[it] }
+   val claimText=citation.replace(line,"").trim()
+   val claimTokens=tokens(claimText)-acknowledgementWords
+   if(cited.isNotEmpty() && claimTokens.isNotEmpty()) {
+    val evidenceTokens=cited.flatMap { tokens(it.text) }.toSet()
+    val unsupported=claimTokens-evidenceTokens
+    if(unsupported.isNotEmpty()) reasons += "Line "+(index+1)+" contains terms not present in its cited evidence."
+   }
+   lines += ValidatedSynthesisLine(line,cited)
   }
 
   if(packet.conflicts.isNotEmpty() && !text.contains("conflict",ignoreCase=true))
