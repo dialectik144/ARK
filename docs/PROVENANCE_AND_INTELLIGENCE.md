@@ -77,3 +77,8 @@ Current model tiers are planning placeholders, not benchmarked model packages. R
 A model has no authority to mutate installed source contents, authoritative provenance, user parameters, deterministic rules, compatibility facts, package integrity state or source-selection records. Future model-enabled actions require explicit permission plus deterministic validation.
 
 Architectural test: a hallucinating, incompetent or adversarial model must be unable to corrupt what ARK knows.
+
+
+### Minimum RULESET trust policy
+
+A lifecycle-registered RULESET may now be evaluated by a deterministic minimum trust policy. The resulting private-construction capability is bound to the exact lifecycle predecessor and exact package ID/version/payload digest. The only claim currently justified is **integrity-bound identity**. ARK does not currently possess a RULESET publisher-signature/authorship proof, so the capability explicitly does not establish publisher authenticity and is not eligible for semantic authority. Caller-supplied acceptance flags, policy identifiers, trust levels, local-import claims, or publisher claims are not inputs to this policy evaluator. The semantic assessment producer and coverage evaluator remain fail-closed.

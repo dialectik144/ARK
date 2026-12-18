@@ -186,3 +186,17 @@ Starting SHA: `44d5ec2a162001e0aa80b636f5d06edd99dc994c`. The fresh independent 
 - SELF-VERIFIED: checked concurrent RULESET snapshot consistency, same-URI/same-size/same-header replacement, mutation after archive open, valid ASCII escapes, invalid non-ASCII escape digits, and the depth boundary for both container types. Lifecycle predecessor binding and semantic fail-closed behavior are covered by their existing regressions.
 - LIMITS: existing unbound entries require re-import. Legacy download verification flags require checksum verification again. Reads scan the full archive without retaining a second archive copy. Physical Android SAF behavior and large-archive latency remain unverified.
 - CONFIDENCE: a fresh independent re-audit of the implementation and final remote HEAD is required. Leave the green audit designation and the trust-policy and semantic-authority slices pending.
+
+
+## Minimum deterministic RULESET trust-policy boundary — builder slice
+
+Starting SHA: `d8bd10d3f2ce58781de15d705b8bebbf72d49bf6`.
+
+- IMPLEMENTED: a deterministic `RulesetTrustPolicy` evaluates an exact `LifecycleRegisteredRuleset` plus its matching valid RULESET manifest and can issue a private-construction `PolicyAuthorizedRuleset` retaining that exact lifecycle predecessor.
+- POLICY CLAIM: current repository evidence justifies only `INTEGRITY_BOUND_IDENTITY`. The capability exposes the exact package ID/version/payload digest and fixed policy ID derived by the evaluator.
+- FAIL CLOSED: manifest/package/version/digest substitution is rejected. The evaluator accepts no caller-supplied acceptance flag, policy ID, trust level, local-import claim, publisher claim, or replacement predecessor.
+- AUTHENTICITY LIMIT: SHA-256/integrity does not establish publisher or authorship authenticity. Current RULESET flow has no signature/PKI publisher proof, so `publisherAuthenticityEstablished` is false and stronger trust remains unavailable.
+- INSTANCE BINDING: the policy capability has a private constructor and retains the exact `LifecycleRegisteredRuleset`; authorisations are therefore instance-specific rather than transferable caller data.
+- SEMANTIC LIMIT: `semanticAuthorityEligible` is false. `DeterministicAssessmentProducer` remains fail-closed and `DeterministicCoverageEvaluator` remains fail-closed. No semantic-authority bridge is implemented.
+- TESTS ADDED: deterministic exact-identity authorisation, package/version/digest substitution rejection, separate-instance predecessor retention, no publisher/local-import authenticity elevation, and semantic fail-closed after successful policy evaluation.
+- CONFIDENCE: IMPLEMENTED in builder context. Exact-SHA CI and later retrospective Sol audit remain required before downstream semantic-authority work is trusted.
