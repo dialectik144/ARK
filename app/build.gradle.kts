@@ -4,7 +4,7 @@ android {
  compileSdk = 35
  defaultConfig { applicationId = "org.dialectik.ark"; minSdk = 26; targetSdk = 35; versionCode = 7; versionName = "0.3.4-local-intelligence-foundation" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
- kotlinOptions { jvmTarget = "17" }
+ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
  buildFeatures { buildConfig = true }
 }
 dependencies {
