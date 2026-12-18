@@ -1,0 +1,529 @@
+ARK v0.2 — Consolidated Engineering Foundation and Project Handover
+
+Status: proposed foundation, 19 December 2026. Australian English. This is a consolidated AI-readable handover, not a verbatim transcript or evidence of implementation. The latest DeepSeek revision and final ChatGPT corrections take precedence over earlier research. No new repository inspection or device testing was performed for this file.
+
+Project history and current state
+
+ARK is Matthew’s flagship humanitarian project; AETHERIUM, ÆARTH and PixelValue AU are paused. Founder is a solo developer with limited funds, working primarily from a Motorola Edge 60 Fusion Android phone with 12 GB RAM. Kiwix is installed; an approximately 127 GB illustrated English Wikipedia ZIM was being downloaded, completion not confirmed. Initial free storage was reported as 179 GB. GitHub repository dialectik144/ARK is public, default branch main as last known. Initial README commit previously verified: 0336a13cffffc29e92e377434af13bdbe852f079 (ARK v0.1 — establish mission and foundational requirements). Current remote HEAD is not verified. No consolidated commit, APK, application implementation or device benchmark is verified. Codespaces and Qwen Code were tried; phone interface and inference access were limiting. Qwen Deep Research produced a 20-page report with six documents and 47 references. DeepSeek consolidated seven documents, then incorporated ChatGPT’s engineering expansion. DeepSeek reported only reading pages 1–16; the original report is included below for historical context. Subjective assessments progressed from 7.8/10 to 8.8/10 to 9.4/10; these are not benchmarks. Exact software licence remains a founder decision. Avoid further general planning cycles; proceed to bounded experiments after foundation approval.
+
+CHARTER.md — Governing principles
+
+Mission: Preserve knowledge. Empower humanity. Eliminate barriers. Build the intelligence shell once. Expand its knowledge indefinitely. ARK is a free, open-source, decentralised, connectivity-aware, offline-first human resilience and knowledge intelligence system, enabling individuals and communities to survive, adapt, learn and remain independent when electricity, internet and conventional services fail. It is not merely an encyclopedia, handbook, document manager, chatbot or download collection. It turns accessible knowledge into practical, interconnected, contextually relevant guidance.
+
+1.  Free forever; permissive open-source licence intended but not yet selected. No subscriptions, paywalls or premium knowledge tiers.
+2.  Independently maintainable with open tools and sufficient documentation.
+3.  No mandatory accounts, authentication, personal information, tracking, telemetry or profiling.
+4.  Offline-first, not offline-only; connectivity enhances acquisition and updates, never essential access.
+5.  Immediate emergency guidance without onboarding, downloads or AI inference.
+6.  Accessibility for inexperienced, disabled, frightened, exhausted, injured or cognitively overloaded users: plain language, screen readers, scalable text, high contrast, large targets.
+7.  Prioritise low-end hardware, scarce storage, memory, electricity and intermittent connectivity.
+8.  Complexity belongs to software, not users; progressive disclosure.
+9.  Privacy and sovereignty; no silent installation, arbitrary received code execution or private data export; transparent consent.
+10. Voluntary lawful decentralised redistribution.
+11. Information integrity: distinguish expert-reviewed guidance, authoritative references, general and community knowledge, AI synthesis; expose provenance, dates, limitations, context and uncertainty; show credible disagreements; appropriate expert review before representing safety-critical content as validated.
+12. Respect third-party licences and redistribution restrictions.
+13. AI strictly optional; useful guidance without inference.
+14. No mandatory cloud or centralised infrastructure.
+15. Declarative packages only; new executable capabilities require reviewed app updates.
+16. Proportionate security against malformed manifests, malicious archives, unsafe embedded content, path traversal, resource exhaustion, decompression attacks, dependency conflicts, unauthorised capabilities and compromised sources.
+17. Graceful degradation; failures affect specific functions, not the whole library; communicate gaps rather than invent answers.
+18. Shared adaptive resource policies, not separate apps; conditions may coexist.
+19. Continuous safety, accessibility, security and efficiency verification; empirical baselines before thresholds.
+20. Avoid premature complexity, speculative infrastructure and duplicate functionality. Charter prevails over conflicting proposals. Deviations require explicit founder review and recorded justification.
+
+AGENTS.md — Workflow
+
+Read Charter, AGENTS, relevant Architecture/Roadmap and current Continuation. Inspect actual branch, HEAD, working tree and relevant CI where available; preserve unrelated changes and stop if unsafe to proceed. Do not assume existing work verified. Select one bounded task, specify measurable acceptance criteria (device, measurement method and failure conditions where relevant), implement smallest coherent solution, run targeted tests and broader regression tests when risk warrants. Record changes, actual tests/results, limitations, blockers, unverified items, safety/accessibility/security/resource/degradation status and next bounded task. Include continuation update in coherent checkpoint; no self-referential SHA requirement. Commit/push only as authorised; report actual SHA. Never fabricate evidence, repository state, licence, benchmarks or functionality. No broad audits, unnecessary rebuilds, arbitrary toolchain/model requirements or massive archive commits. Read only relevant documentation. No repackaging solely to add metadata. Planned specifications are introduced when needed, not invented as verified contracts.
+
+ARCHITECTURE.md — Operational architecture
+
+One modular Android application; six logical responsibilities, not services. Stable destinations Emergency, Search, Library, Acquire, Share; settings/configuration remain readily accessible. Package metadata dynamically affects categories, search scope, recommendations, coverage and supported capabilities, not essential navigation. - Core: lifecycle, accessibility, resource policy, connectivity, capability registry, navigation and emergency entry. - Configure: optional revocable manual context: location, language, climate, season, household, resources, skills, equipment, infrastructure; no GPS required. - Acquire: original source links, storage estimates, guided import, consent-based resumable downloads, integrity checks, existing archive reuse; no uncontrolled background downloads. - Vault: unified registry, manifest validation, archive adapters, search/read, bookmarks, provenance, archive health, external metadata. - Intelligence: intent, retrieval orchestration, contextual ranking, prerequisites, passage extraction, authority, caching and optional synthesis. - Relay: lawful selective local distribution, browser access via Wi-Fi/hotspot, signed APK sharing, removable storage, resumable verified transfers; evaluate Bluetooth/Wi-Fi Direct; no silent installs or private data exposure. Data flow: Core supplies lifecycle/resource/accessibility/capability state; Configure supplies optional context; Acquire submits candidates/results to Vault, which validates and assesses trust/licence before registration; Vault supplies metadata/indexes/adapters/health to Intelligence and Library; Intelligence returns ranked passages, guides, checklists, provenance and uncertainty; Relay receives read-only permitted resources and reports transfer outcomes to Core. Isolate format-specific behaviour. No premature service interfaces.
+
+Operational conditions: Normal, Emergency, Blackout, Intermittent connectivity, Storage constrained, Low memory, Distribution, Degraded. Conditions can coexist; resolve conflicts through shared resource policies prioritising emergency access, safety, user consent and preservation of data. Reversible transitions where feasible. Blackout minimises rendering/background activity; low memory reduces concurrency and optional AI first; storage constrained avoids duplication; intermittent connectivity prioritises approved essential downloads. Never silently disable emergency guidance.
+
+Intelligence pipeline: query -> intent -> optional context -> available indexes -> evidence ranking by authority, applicability and freshness -> prerequisite discovery -> safety/uncertainty -> deterministic passages/guides/checklists OR optional source-grounded synthesis. Select methods dynamically by query, hardware and indexes. Require traceable evidence for factual synthesis; abstain when evidence insufficient. Example: survival without electricity in Malaysia should surface tropical food preservation, monsoons, sanitation, water and relevant environmental constraints without exact terminology. Keep original archives untouched; separate raw knowledge, metadata, indexes, concept relationships, context, trust, presentation and optional synthesis. Reuse existing indexes; no mandatory full-corpus embeddings or continuous inference. Lightweight semantic indexing of priority survival content, caching, context compression, progressive relationships, hardware-aware execution. Evaluate local GGUF/llama.cpp models only after core; no arbitrary size requirements. Prior 3B model experience was slow; not a benchmark.
+
+Emergency: bundled compact authoritative starter corpus with documented provenance and appropriate review before distribution; immediately available offline without onboarding, downloads or AI. Crisis-oriented low cognitive load, plain language and large controls. Establish review process before distributing safety-critical guidance; never claim unreviewed content validated.
+
+Manifest fields: schema version, stable package ID, version, name/description, publisher, original source URLs and alternatives, format and approved reader/adapter, size/storage requirements, hashes, authenticity/trust metadata, licence/redistribution permissions, dependencies, language, geographic/environmental relevance, categories/topics/semantic tags, publication/review/freshness dates, predefined capabilities, prerequisites and compatibility. External metadata for existing archives; no mandatory repackaging. Validate schema and capabilities; no executable plugins. Distinguish checksum integrity from publisher authenticity; design proportionate trusted signing mechanism before public package distribution. Lifecycle: discovered -> selected -> acquiring -> integrity checked -> trust/licence assessed -> registered -> available. Alternative states interrupted, unavailable, incompatible, outdated, quarantined, removed. Partial files never appear verified; isolate failures. Updates verified; handle dependencies and compatibility. Knowledge tiers (illustrative, no fixed sizes or prerequisites): Seed emergency; Survival water/food/shelter/first aid; Regional climate/agriculture/preparedness; Core technical/educational/practical; Universal encyclopedias/specialist. Recommend by consent, coverage gaps, relevance and resources. Coverage must distinguish quantity, quality, relevance and completeness; never equate article count with preparedness. Domains include medical, water/sanitation, food/nutrition, agriculture, shelter, energy, engineering/repair, navigation, community, education, psychological resilience and universal knowledge.
+
+Storage: SAF-first direct reuse before broader permissions; investigate native seekable descriptors, random access, persistent URI grants, large-file compatibility, existing ZIM indexes, relocation/revocation, corrupt/partial/unavailable archives. No whole-archive extraction, mass copying or unnecessary index regeneration. Test small then representative >100 GB archive if lawfully available; small success is not large proof. No mandatory all-files permission. Connectivity: resumable acquisition, storage/bandwidth preflight, verified updates, user-approved priorities during brief connectivity, offline operation during failures. Utilities: inventory, deterministic calculators/conversions, checklists, regional calendars, bookmarks, printable guides, archive integrity, optional private document vault, offline translation where feasible; optional consent-based community skills deferred. Stage by value and cost. Safety: separate expert-reviewed guidance, authoritative references, general reference, community content and AI synthesis. Expose sources, dates, context, uncertainty, disagreement and review status. Do not diagnose or fabricate. Protect against archive parsing and unsafe embedded web content. Graceful degradation: internet loss preserves local access; AI failure preserves deterministic retrieval; missing archive leaves others usable; missing index offers supported fallback; full storage preserves existing reading; interrupted downloads resume where supported; low memory reduces optional work; skipped context permits general guidance; insufficient knowledge explicitly reported.
+
+ROADMAP.md — Ordered milestones
+
+Continuous priorities: safety/reliability, offline, accessibility, efficiency, practical survival, contextual relevance, sharing, expansion, optional AI, visuals. Safety/security/accessibility/degradation/resource checks at every checkpoint. 0: seven governing documents, approval, actual repo synchronisation; no code. 1A: minimal Android project, justified supported toolchain, clean build and launch on physical target; record versions/results. No ZIM work in same checkpoint. 1B: small lawful ZIM via SAF-first approach, metadata and basic reading, corrupt file failure handled. 1C: persistent URI access across restart/reboot where supported, relocation/revocation detected, reauthorisation/recovery. 1D: representative large archive direct random-access reading without whole duplication/extraction; record memory and limitations; if unavailable use largest lawful available and record gap. 1E: baseline storage duplication, peak memory, open/search latency, failure recovery; record device/storage/method; recommend Phase 2. 2: emergency corpus and adaptive shell; immediate offline emergency access, stable navigation, valid/invalid manifests, external metadata, package categories/capabilities/coverage alter discovery. Review safety content before distribution. 3: Vault registry, offline reader, provenance/dates/limitations, bookmarks, archive health and graceful missing archive handling. 4: offline search across installed packages, snippets, ranking, passages, caching, index fallback, resource measurement, explicit knowledge gaps. 5: connectivity-aware acquisition, storage preflight, resume, integrity/trust/licence checks, reuse, approved priority queue; offline functionality unaffected by failures. 6: contextual configuration, regional/seasonal coverage, prerequisite discovery; realistic scenario evaluation, ranking changes verifiable, skipped configuration works. 7: resilience utilities and blackout mode; deterministic offline calculations and measurable reduction in nonessential activity. 8: Relay local browser access without install, selective permitted bundles, signed installer sharing, resumable integrity-verified transfers, removable storage; no private data leakage. 9: release readiness independent of AI; accessibility/crisis usability, security, performance, licensing, safety review, failure scenarios, distribution readiness (F-Droid where applicable). Unresolved critical security vulnerabilities block release; safety-critical content requires appropriate review. No AI requirement. 10: optional local AI and expansion; opt-in, source-grounded synthesis, measured performance, deterministic fallback, no degradation of core or mandatory cloud.
+
+CONTINUATION.md — Current state and exact next task
+
+Phase 0 consolidation proposed, not committed. No code, verified toolchain, archive access or empirical baselines. Founder approval and licence decision pending; repository synchronisation required. Identify lawful test corpora; establish trust model and safety review process before relevant distribution. First approve and commit seven docs as ARK v0.2 — Consolidated Engineering Foundation, preserving existing README history. Then Phase 1A only: inspect actual repo, select justified supported Android toolchain, minimal build, launch on Motorola Edge 60 Fusion, record actual evidence and next task in checkpoint. If physical testing unavailable, report blocker; do not claim launch. Do not start Phase 1B in same checkpoint.
+
+README.md — Public overview
+
+ARK: Preserve knowledge. Empower humanity. Eliminate barriers. Planned free open-source offline-first adaptive resilience system for Android. Planned features: immediate emergency access, modular knowledge, context-aware retrieval, accessibility, graceful degradation, decentralised sharing, optional AI, no mandatory accounts/tracking/cloud. Current status: specification only until actual implementation verified; exact licence pending. Primary test device Motorola Edge 60 Fusion 12 GB, not minimum specification. Next focus minimal Android build then progressive direct ZIM feasibility. Documentation: Charter, Agents, Architecture, Roadmap, Continuation, Research, README. Update status against actual repository before publishing.
+
+RESEARCH.md — Evidence and verification
+
+Original Qwen report is historical evidence of proposals, not independently verified technical facts. DeepSeek did not access pages 17–20. Primary-source research remains outstanding: official Android SAF/NDK, Kiwix Android, libzim/libkiwix, OpenZIM, llama.cpp, F-Droid, accessibility standards, SPDX/licensing. Investigate actual mechanisms, distinguish facts/inferences/proposals/experiments. Questions: native FD interoperability; persistent permissions and relocation; large archive memory/storage/latency; corrupt/partial handling; existing index reuse; publisher trust; lawful corpora; accessibility/crisis usability; distribution rules; optional local AI; failure recovery; external metadata; review process. Tradeoffs: SAF friction vs broad permissions; direct access vs native interoperability; declarative packages vs arbitrary extensions; deterministic retrieval vs fluent synthesis; consent vs automation; external metadata vs repackaging. No compatibility or benchmark claims. Evaluation scenarios: inexperienced emergency user, extended blackout, limited storage, intermittent connectivity, imprecise terminology, corrupted archive, recipient without ARK, insufficient knowledge. Measure relevance, accessibility, resource use, failure recovery and integrity. Empirical baselines precede thresholds. Planned specialist docs: MANIFEST_SPEC.md (formal schema, compatibility, lifecycle); VERIFICATION.md (scenarios, acceptance, baselines); SAFETY.md (review, provenance, trust, risk). Introduce before relevant implementation/distribution, not speculative contracts.
+
+Final instructions to next AI
+
+Preserve all requirements above. Do not repeat broad research or rewrite the project unnecessarily. Resolve conflicts in favour of this consolidated foundation and Charter, not historical appendix. Confirm licence with founder. Verify repository state before claiming changes. Produce seven separate Markdown documents if requested; then proceed one bounded checkpoint at a time. Research thoroughly. Build simply. Verify rigorously.
+
+Historical appendix A — ChatGPT engineering expansion (original text)
+
+ARK v0.2 — ENGINEERING FOUNDATION EXPANSION
+
+DIRECTIVE FOR DEEPSEEK Read this alongside your previous seven consolidated ARK documents. Preserve their valuable contents and integrate the following additions. Resolve contradictions in favour of the CHARTER. Do not restart research, implement software, invent tests or claim repository access. Produce complete revised documents in Australian English, in sequential batches if necessary. Distinguish proposed architecture from verified behaviour.
+
+1.  OPERATIONAL ARCHITECTURE Use one modular Android application, not distributed services. The adaptive interface provides stable Emergency, Search, Library, Acquire and Share destinations. Core coordinates lifecycle, resource policy and capability registry. Configure supplies optional environmental context. Intelligence orchestrates retrieval and ranking. Acquire manages acquisition. Vault provides a unified knowledge registry and archive adapters for ZIM, structured guides and other supported formats. Relay enables lawful distribution. Define interfaces and data flow between these logical responsibilities without premature abstraction.
+
+2.  ADAPTIVE OPERATIONAL MODES Normal: full available functionality. Emergency: immediate reviewed guidance. Blackout: minimise rendering, background activity and computation. Intermittent connectivity: prioritise approved essential downloads. Storage constrained: reuse archives and recommend smaller resources. Low memory: reduce concurrency and expensive optional processing. Distribution: facilitate local sharing. Degraded: preserve essential functions when optional components fail. Implement these through shared resource policies, not separate applications.
+
+3.  INTELLIGENCE PIPELINE User query -> intent recognition -> optional context resolution -> retrieval using available indexes -> evidence ranking by authority, applicability and freshness -> prerequisite discovery -> safety and uncertainty checks -> deterministic presentation of passages, guides and checklists OR optional source-grounded AI synthesis. The sequence is conceptual; select and combine retrieval methods according to the query and hardware. Example: food preservation without electricity should account for climate, equipment and resources. AI must never be necessary for useful guidance.
+
+4.  SEPARATE KNOWLEDGE FROM INTELLIGENCE Layers: original knowledge; metadata (source, language, region, licence, subject); retrieval indexes; concept and prerequisite relationships; user context; trust and review status; accessible presentation; optional synthesis. Keep original archives untouched wherever possible. Maintain lightweight supplementary metadata and intelligence layers. Avoid mandatory full-corpus embeddings, extraction or index regeneration. The intended 127 GB Wikipedia archive must not be duplicated unnecessarily; feasibility remains unverified.
+
+5.  PROGRESSIVE KNOWLEDGE ACQUISITION Illustrative tiers: Seed (bundled emergency guidance); Survival (water, food, shelter, first aid); Regional (local climate, agriculture and preparedness); Core (broader practical, technical and educational knowledge); Universal (large encyclopedias and specialist collections). These are not mandatory sequential downloads or fixed storage budgets. Recommend packages based on practical value, existing coverage, user consent and available resources.
+
+6.  PACKAGE LIFECYCLE Discovered -> selected -> acquiring -> integrity checked -> trust and licence assessed -> registered -> available for retrieval. Alternative states: interrupted, unavailable, incompatible, outdated, quarantined, removed. A failed package must not compromise the library. Partial downloads must not appear verified. Distinguish integrity from authenticity; checksums alone do not authenticate publishers. Preserve support for external metadata on existing archives. Packages are declarative data, never arbitrary executable plugins.
+
+7.  SAFETY ARCHITECTURE Distinguish appropriately expert-reviewed guidance, authoritative references (not necessarily independently validated by ARK), general knowledge, community knowledge and AI synthesis. Expose provenance, dates, limitations, uncertainty and applicable context. Show material disagreements between credible sources rather than manufacturing certainty. Establish a content review process before distributing safety-critical guidance. Apply safety, accessibility and security checks throughout development, not just before release.
+
+8.  GRACEFUL DEGRADATION — PERMANENT PRINCIPLE Internet failure: local knowledge remains available. AI failure: deterministic retrieval remains available. Missing archive: other packages remain accessible. Missing index: supported alternative retrieval where feasible. Full storage: existing content remains usable. Interrupted download: resume where supported. Low memory: reduce optional processing. Skipped configuration: general guidance remains accessible. Insufficient knowledge: communicate gaps rather than invent answers. ARK should lose capabilities progressively, never collapse unnecessarily.
+
+9.  CONTINUOUS VERIFICATION Create an evolving evaluation suite: inexperienced emergency user; extended blackout; limited storage; intermittent connectivity; imprecise search terminology; corrupted archive; sharing with a recipient without ARK; insufficient installed knowledge. Measure retrieval relevance, accessibility, resource consumption, failure recovery and information integrity. Establish performance thresholds from empirical baselines. Include large-archive direct access, persistent permissions, revocation, restart, search latency, peak memory and storage duplication. Do not treat small archive success as large archive proof.
+
+10. REFINED ROADMAP Phase 0: permanent governance and architecture. Phase 1A: minimal Android build. Phase 1B: small ZIM archive access. Phase 1C: persistent SAF access. Phase 1D: representative large-archive access. Phase 1E: resource measurements and failure handling. Phase 2: emergency corpus and adaptive shell. Phase 3: Vault and offline reading. Phase 4: offline retrieval. Phase 5: connectivity-aware acquisition. Phase 6: contextual and coverage intelligence. Phase 7: resilience utilities. Phase 8: decentralised distribution. Phase 9: verification and public release. Phase 10: optional advanced AI and continued expansion. ARK must be releasable without AI. Each checkpoint has bounded measurable acceptance criteria. Safety, security and accessibility are continuous requirements. Preserve earlier requirements for lawful sharing, signed installers, local browser access, no mandatory accounts/cloud/AI, and resource efficiency.
+
+11. ENGINEERING SPECIFICATIONS Retain the seven existing documents: CHARTER.md, AGENTS.md, ARCHITECTURE.md, ROADMAP.md, CONTINUATION.md, README.md, RESEARCH.md. Introduce MANIFEST_SPEC.md (formal schema, compatibility and lifecycle), VERIFICATION.md (scenarios, acceptance criteria and measured baselines), and SAFETY.md (content review, provenance, trust and risk management) as relevant implementation milestones approach. Record these planned specifications now; do not invent verified technical contracts or unnecessarily expand Phase 0.
+
+12. FINAL CONSOLIDATION Integrate these additions into the seven complete governing documents. Correct README claims about repository contents: no consolidated commit has been verified. Record the licence as awaiting founder confirmation. DeepSeek previously reported access only to PDF pages 1–16; do not claim the remaining pages or references were reviewed. Primary-source technical research and device tests remain outstanding. Preserve all established constraints. The next bounded implementation task is Phase 1A after repository synchronisation and foundation approval. Provide actual Markdown files or complete sequential text blocks, not another research essay.
+
+Mission: Preserve knowledge. Empower humanity. Eliminate barriers. Build the intelligence shell once. Expand its knowledge indefinitely. Research thoroughly. Build simply. Verify rigorously.
+
+Historical appendix B — Qwen original report (superseded proposals; references not independently verified)
+
+Crafting the Ark: A Blueprint for Foundational Governance and Technical Architecture CHARTER.md: Founding Philosophy and Non- Negotiable Principles This document establishes the fundamental purpose, values, and unyielding principles that govern the ARK project. It serves as the North Star for all development, ensuring every design choice and implementation detail aligns with the project’s humanitarian mission 34 . The principles herein are not suggestions but non-negotiable constraints that form the basis of our acceptance criteria for all features and contributions.
+
+Project Identity
+
+      • Name: ARK
+      • Repository: dialectik144/ARK
+      • Mission: Preserve knowledge. Empower humanity. Eliminate barriers.
+      • Core Purpose: ARK is a free, open-source, decentralised, connectivity-aware,
+        offline-first human resilience and knowledge intelligence system. Its primary
+        function is to enable individuals and communities to survive, adapt, learn, and
+        remain independent when conventional services, infrastructure, and internet
+       connectivity become unreliable or unavailable 32 36 .
+
+ARK is not merely a collection of static documents, an offline encyclopedia, a survival handbook, or a standalone AI chatbot. It is a lightweight, adaptive intelligence shell designed to transform accessible human knowledge into practical, contextually relevant guidance 6 . The system is built upon the philosophy of resilience, which involves creating digital spaces that empower people to respond and recover from crises by constructing bottom-up, democratic systems of governance over network infrastructure 6 .
+
+Non-Negotiable Founding Principles
+
+The following principles are absolute and apply to all aspects of the ARK application, from its core architecture to its user interface and data handling practices. Any deviation from these principles requires a formal review and justification against the project’s mission.
+
+• Free and Open Access: The software shall be free forever, distributed under a permissive open-source license that allows for modification and redistribution. There will be no subscriptions, paywalls, or premium tiers for essential or supplementary knowledge 6 . • Independently Maintainable: The source code must be sufficient for a new developer to understand, build, test, and maintain the project without requiring access to proprietary tools, closed documentation, or exclusive expertise from the original creator 28 . • No Mandatory Accounts or Tracking: The application must not require users to create accounts, provide personal information, or undergo authentication to access its core functionalities. It shall not implement any form of user tracking, telemetry, or data profiling 10 . • Offline-First Operation: Essential functionality, including emergency guidance, searching, and accessing locally stored knowledge, must operate entirely without an internet connection. Internet connectivity may enhance functionality, such as acquiring new knowledge, but it must never become a dependency for basic operation 31 38 . • Immediate Accessibility: Users must be able to access critical emergency guidance immediately upon launching the application. The system must not require a lengthy onboarding process, registration, or waiting for artificial intelligence inference before this vital information is available 24 . • Accessibility by Design: The application must be usable by inexperienced users, people with disabilities, and those experiencing crisis conditions. This includes support for screen readers, scalable text, high-contrast modes, plain-language explanations, and accessible interaction targets 11 12 . • Low-End Hardware Priority: The system shall be architected to prioritize the needs of low-end devices, limited storage, scarce electricity, and intermittent connectivity. Every component must be evaluated based on its resource efficiency 27 .
+
+• Minimized Complexity: The burden of complexity belongs to the software, not the user. The interface must avoid unnecessary navigation, permissions, prompts, and technical jargon. Advanced features must be progressively disclosed and must not complicate the use of basic functions 34 .
+
+• Privacy and Sovereignty: The application must respect user autonomy and knowledge sovereignty. It must not silently install software, execute received content, or export private user data. All operations must be transparent and consent-based where appropriate 20 32 . • Decentralised Distribution: The system must enable the voluntary, decentralised redistribution of the application and its knowledge resources. This supports the project’s goal of empowering communities to propagate knowledge independently 6 .
+
+• Verified Information Integrity: The system must distinguish between authoritative guidance, general reference material, community knowledge, and synthesized outputs. It must expose sources, dates, limitations, and communicate uncertainty where information is incomplete or speculative. Safety-critical content requires appropriate expert review before being represented as validated 6 28 . • License Compliance: The project must strictly respect the redistribution and licensing restrictions of all third-party knowledge sources incorporated into the system 45 . • Avoid Premature Complexity: The project shall avoid unnecessary engineering complexity, premature optimisation, duplicate functionality, and speculative infrastructure. The simplest solution that meets the requirements shall be preferred 28 .
+
+Violating these principles would compromise the integrity of the ARK project and its ability to fulfill its mission. All future development agents are required to read and adhere to this charter.
+
+AGENTS.md: Development Agent Directives and Workflow This document provides concise, imperative instructions governing all entities interacting with the ARK repository, whether they are human developers, automated scripts, or AI agents. Adherence to this workflow is mandatory for maintaining project coherence, preventing destructive changes, and ensuring disciplined progress toward the project’s goals. Before commencing any development session, every agent must read this document and the relevant sections of ARCHITECTURE.md and ROADMAP.md.
+
+Core Workflow Principles
+
+For every development session, an agent must follow this sequence of actions:
+
+1.  Inspect Current State: Begin by examining the repository’s current branch, the state of the HEAD commit, and the status of the working directory (i.e., git status). Do not proceed if there are uncommitted changes unless they are part of the immediately preceding task. Avoid performing broad, repository-wide audits unless explicitly directed.
+
+2.  Preserve Existing Work: All existing code, documentation, and configuration must be considered stable and functional unless a clear justification for change is provided in the roadmap or by the project lead. Do not modify or rebuild components that are already working without a demonstrated need for improvement.
+
+3.  Read Relevant Documentation: Before modifying any file, read only the documentation directly pertinent to the bounded task at hand. For architectural questions, refer to ARCHITECTURE.md. For project status and next steps, consult CONTINUATION.md.
+
+4.  Select One Bounded Task: Choose exactly one well-defined, self-contained task from the active milestone in ROADMAP.md. Do not attempt to solve multiple problems simultaneously.
+
+5.  Establish Acceptance Criteria: Define the precise conditions that must be met for the task to be considered complete. These criteria must be measurable and verifiable. If the criteria are unclear, seek clarification before beginning implementation.
+
+6.  Implement Minimal Solution: Develop the smallest, most coherent solution that satisfies the acceptance criteria. Favor simplicity and clarity over complex, speculative solutions. The goal is to make progress, not to perfect the code in a single pass.
+
+7.  Run Targeted Tests: Immediately after implementation, run the specific tests that verify the acceptance criteria of the task just completed. Do not run the entire test suite unless broader verification is specifically required by the task’s criteria.
+
+8.  Document Results and Limitations: Before committing, document the exact results of the implementation and any tests run. If the task was only partially successful, if unexpected behavior was encountered, or if there are unresolved limitations, these must be explicitly stated. Fabricating test results, commit hashes, benchmarks, or completed functionality is strictly prohibited.
+
+9.  Commit and Push: Commit the resulting changes as a single, coherent checkpoint. Each commit must represent a logical, incremental step forward. Only push the commit to the remote repository if explicitly authorized to do so.
+
+10. Update Continuation State: After a successful commit, update the CONTINUATION.md file to reflect the new state of the project. This includes noting
+
+    the commit hash, describing the changes made, and, most importantly, stating the exact next bounded task to be undertaken.
+
+Prohibited Actions
+
+• Do not perform unnecessary repository-wide audits or refactorings. • Do not rebuild existing, working components without a demonstrated justification tied to a specific roadmap milestone. • Do not fabricate evidence, test results, commit hashes, or benchmark data. • Do not assume functionality is working unless it has been verified through testing on the designated hardware.
+
+By adhering to this disciplined workflow, development agents ensure that the project progresses in a controlled, verifiable, and sustainable manner, preserving the integrity of the codebase and the clarity of the development path.
+
+ARCHITECTURE.md: Technical Boundaries and Adaptive Shell Design This document defines the high-level structure, component responsibilities, and critical architectural decisions for the ARK project. It establishes the technical boundaries that will guide all future development, ensuring the system remains aligned with its core principles of modularity, offline-first operation, and accessibility. The architecture is founded on a manifest-driven plugin model, where a core intelligence shell dynamically adapts to installed knowledge packages.
+
+Architectural Philosophy
+
+The guiding principle is to “Build the intelligence shell once. Expand its knowledge indefinitely.” This is achieved through a manifest-driven, modular architecture rather than hardcoding separate systems for every knowledge domain or region 26 . Knowledge packages will be self-contained modules that declaratively describe their contents, capabilities, and relationships. The core application, or “host,” will parse these manifests, validate the packages, and automatically adapt its interface and functionality to present the available knowledge in a coherent and contextually relevant manner 44 .
+
+This approach ensures that the core application remains lightweight and focused on its primary responsibilities: managing the application lifecycle, providing an adaptive and accessible interface, and orchestrating the retrieval and presentation of knowledge. The expansion of the system’s capabilities is delegated entirely to external, independently maintained knowledge packages, which must not be allowed to execute arbitrary code, thereby ensuring system stability and security 35 .
+
+Component Responsibilities
+
+The application is logically divided into several key components, each with a distinct set of responsibilities.
+
+Component Responsibility
+
+ARK Core Manages the overall application lifecycle, configuration, and resource management. It provides the foundational services for connectivity awareness, background processing, and system integration. It also implements the core accessibility framework and maintains stable navigation for essential functions like emergency guidance, search, library management, and settings 31 .
+
+ARK Provides an optional, guided interface for users to define their environment and needs. This includes setting location, Configure climate, season, language, household resources, skill level, available equipment, and infrastructure status. Manual configuration without requiring GPS permissions is a key requirement 24 . This data informs the contextual ranking and personalization of knowledge retrieval.
+
+ARK Acquire Manages the discovery, acquisition, and installation of knowledge packages. It provides a guided experience for finding trusted download sources, assessing available storage, performing resumable downloads, verifying file integrity (e.g., via checksums), detecting and reusing existing archives to avoid duplication, and importing packages into the system 28 .
+
+ARK Vault Acts as the unified local knowledge registry and storage manager. It maintains a searchable index of all installed knowledge packages, manages offline reading experiences, handles bookmarks and annotations, stores full source metadata, monitors archive health, and facilitates knowledge management tasks 25 .
+
+ARK Implements the core logic for understanding user intent and retrieving relevant information. Its priority order is: semantic Intelligence retrieval, full-text search, intent classification, contextual relevance ranking, discovery of prerequisite knowledge, and extraction of relevant passages. It leverages existing archive indexes and cached results to minimize computational overhead. Optional local AI synthesis is a secondary capability 27 .
+
+ARK Relay Enables the voluntary, decentralised sharing of the application and permitted knowledge resources. It supports offline transfer methods such as Wi-Fi Direct, Bluetooth, and removable storage, allowing users to share individual resources, regional packs, or emergency bundles. Transfers must be resumable and integrity-verified, and the system must never silently install content or export private user data 6 .
+
+Manifest-Driven Plugin Architecture
+
+The system’s extensibility is enabled by a manifest-driven plugin architecture. Knowledge packages are distributed as archives containing the actual content (e.g., ZIM files) alongside a JSON manifest file. This manifest serves as a declaration of the package’s properties and capabilities, allowing the host application to safely load and integrate it without prior knowledge of its contents.
+
+The manifest schema, versioned for backward compatibility, will include the following top-level fields:
+
+• manifest_version: An integer specifying the schema version of this manifest. • package_id: A unique, stable identifier for the package. • name, description: Human-readable metadata. • version, dependencies: Version numbers and declared dependencies on other packages. • publisher, source_urls: Information about the original provider and download locations. • format, reader: The format of the contained data (e.g., “zim”) and the recommended reader component. • size_bytes, storage_requirements: Estimated size and storage needs. • integrity_check: Hashes (e.g., SHA-256) for verifying the package’s contents. • license, redistribution_permissions: SPDX license expression and any specific redistribution restrictions. • categories, topics, tags: Taxonomic metadata for organizing and searching. • geographic_relevance, environmental_relevance: Information about the package’s suitability for different regions and climates. • language: The primary language(s) of the content. • publication_date, verification_dates: Dates for publication and any subsequent expert reviews. • declared_capabilities: A list of predefined capabilities the package contributes (e.g., “medical_first_aid”, “water_purification”). • prerequisites: A list of other package IDs that must be installed for this package to function correctly.
+
+Before any code or content from a package is loaded, the ARK Vault will perform strict schema validation, integrity checks, and permission analysis based on the manifest. This prevents malicious or malformed packages from compromising the system 46 .
+
+Critical Unresolved Architectural Decisions
+
+The following architectural trade-offs have been identified and must be resolved through experimentation during Phase 1.
+
+Decision Area Option 1: Google Play Compliant Option 2: Maximum Flexibility
+
+ZIM File Access The application uses the standard Android Storage The application requests the MANAGE_EXTERNAL_STORAGE Strategy Access Framework (SAF) to open files selected by permission, allowing it to scan and access files from any location the user. It can only directly access ZIM files on the device’s public storage. This provides a seamless user located within the app’s sandboxed private experience for accessing existing archives but grants a directories or those explicitly granted via SAF. This dangerous, broad permission that conflicts with security best approach respects modern Android security practices and may be restricted by custom ROMs like policies (Scoped Storage) but requires users to GrapheneOS 4 5 .
+
+                   manage file placement manually 19 24 .
+
+Local AI Model Local AI is treated as a highly experimental, opt-in Local AI is promoted as a core feature, with extensive Integration feature. Performance is not guaranteed. The optimization efforts to ensure acceptable performance on the system will provide hardware-aware configuration target device. This could involve more aggressive memory options and rely on established runtimes like management, context compression techniques, and potentially llama.cpp, but core functionality must remain fully developing proprietary optimizations, increasing the project’s operational without it. Benchmarks will be maintenance burden. targeted at specific hardware configurations 27 .
+
+Data The application adopts a purely offline-first model The application incorporates a secure, end-to-end encrypted Synchronization for its own state (e.g., bookmarks, settings). There synchronization service for user data (bookmarks, preferences, is no backend server for synchronization. Data can etc.). This would require building and maintaining a backend only be shared between devices through explicit, infrastructure, introducing a cloud dependency, and adding user-initiated transfers via ARK Relay 6 . complexity to the architecture 37 .
+
+These decisions will have profound implications for the project’s security posture, user experience, and long-term maintainability. The choice made will dictate the direction of all subsequent development.
+
+ROADMAP.md: Phased Development Milestones and Acceptance Criteria This document outlines the ordered sequence of development milestones for the ARK project, from its foundational establishment in Phase 0 to release readiness in Phase 9. Each phase represents a bounded period of work with specific goals and acceptance criteria derived from the project’s core principles. Progress through the roadmap is contingent upon the successful completion and verification of each preceding phase’s deliverables.
+
+Phase 0: Foundation (Current Phase)
+
+Goal: Establish the complete set of permanent governing documentation, define the minimal viable architecture, and identify the first technical feasibility task.
+
+Deliverables:
+
+• CHARTER.md: Complete founding philosophy and principles. • AGENTS.md: Complete development workflow and directives. • ARCHITECTURE.md: Complete technical architecture, including component responsibilities and unresolved decisions. • ROADMAP.md: Complete phased plan with acceptance criteria. • CONTINUATION.md: Initial state definition with starting commit and first task. • README.md: Complete public-facing project overview.
+
+Acceptance Criteria: All six documents are created and contain the information specified in the Foundational Development Directive. The ARCHITECTURE.md and ROADMAP.md must precisely reflect the project’s scope, constraints, and immediate priorities as defined in the directive. No code is implemented in this phase; the focus is solely on documentation.
+
+Phase 1: Technical Feasibility Validation
+
+Goal: Validate the core technical assumption of the project: the ability to access and read ZIM archives on the target Android device while respecting modern storage policies.
+
+Deliverables:
+
+• Integrated ZIM reading library (e.g., libzim). • Basic UI for selecting and opening a ZIM file. • Log output showing successful parsing of the archive’s metadata (title, description, main page).
+
+Acceptance Criteria:
+
+• The application successfully opens a small, publicly available test ZIM file (e.g., a short Wikipedia article or a Kiwix demo corpus) on the Motorola Edge 60 Fusion device. • The chosen ZIM library is integrated via Gradle and does not introduce significant bloat or build complexity. • The experiment has conclusively determined the viability of the selected ZIM file access strategy (either the Google Play compliant method or the maximum flexibility method). • The CONTINUATION.md is updated with the commit hash, a summary of the findings, and the next bounded task.
+
+Phase 2: Adaptive Shell Implementation
+
+Goal: Implement the minimal application shell that can discover, register, and display knowledge packages based on their manifests.
+
+Deliverables:
+
+• A functioning ARK Vault that scans a designated directory for package manifests. • A manifest parser that validates schemas and extracts metadata. • A simple UI for listing discovered packages. • A mechanism to declare and store the declared_capabilities of each package.
+
+Acceptance Criteria:
+
+• The application can detect and display a list of valid knowledge packages from a test folder. • Package metadata (name, description, categories) is displayed correctly in the UI. • The system can reliably distinguish between valid and invalid manifests. • The shell’s navigation is stable and provides access to the package list, a help/about screen, and basic settings.
+
+Phase 3: Knowledge Acquisition System
+
+Goal: Implement the guided process for acquiring new knowledge packages.
+
+Deliverables:
+
+• A UI for guided source discovery and download. • Logic for assessing available storage before initiating a download. • Support for resumable downloads. • Integration of an integrity verification step (e.g., checking a checksum file).
+
+Acceptance Criteria:
+
+• The user can initiate a download of a test knowledge package. • The system pre-flights the download against available storage space. • If interrupted, the download can be resumed from where it left off. • After download, the system verifies the package’s integrity using a provided checksum before marking it as ready for import. • The downloaded package appears in the list managed by the ARK Vault.
+
+Phase 4: Offline Knowledge Access
+
+Goal: Provide core functionality for reading and searching knowledge content that has been acquired and imported.
+
+Deliverables:
+
+• A full-text search engine integrated with the ZIM data. • A basic reader/viewer for the content within a package. • Functionality to view source attribution and metadata for any piece of information.
+
+Acceptance Criteria:
+
+• The user can perform a full-text search across all installed packages. • Search results are ranked by relevance and displayed with snippets of context. • Clicking a result opens the corresponding content in a readable format. • It is always possible to see the source URL and publication date for the displayed information. • The entire system, including search and reading, functions completely offline.
+
+Phase 5: Contextual Intelligence
+
+Goal: Move beyond simple retrieval to provide contextually aware and interconnected knowledge.
+
+Deliverables:
+
+• A configurable user profile (ARK Configure). • Logic to rank search results based on user-provided context (e.g., location, season). • A system to identify and present prerequisite knowledge articles. • An enhanced search that considers semantic relationships between topics.
+
+Acceptance Criteria:
+
+• The user can configure their location and environment. • Searches related to a specific context (e.g., “food preservation in a tropical climate”) yield more relevant results than a generic search. • When viewing an advanced topic, the system suggests and displays links to prerequisite knowledge articles. • The system communicates uncertainty when information is not available for the given context.
+
+Phase 6: Resilience Utilities
+
+Goal: Introduce lightweight, deterministic utilities that support practical preparedness and operation in low-resource conditions.
+
+Deliverables:
+
+• Resource and household inventory tracker. • Unit conversion calculator. • Emergency checklist viewer. • A “blackout mode” that minimizes battery consumption by disabling animations, background processes, and non-essential rendering.
+
+Acceptance Criteria:
+
+• The user can add, remove, and track items in a household inventory. • The unit converter performs conversions accurately and works offline. • Emergency checklists (e.g., for natural disasters) are available for viewing. • Enabling blackout mode visibly reduces CPU and battery usage as measured by system tools.
+
+Phase 7: ARK Relay
+
+Goal: Implement a system for the voluntary, offline redistribution of the application and its knowledge base.
+
+Deliverables:
+
+• A server-less web interface accessible over a local Wi-Fi network. • Functionality to allow another user on the same network to browse and download shared resources without installing ARK. • A selective sharing mechanism to package and transmit specific knowledge items or regional bundles.
+
+Acceptance Criteria:
+
+• One instance of ARK can start a local hotspot or announce itself on the network. • Another device on the same network can connect to a browser-based interface served by ARK. • The browser interface lists the available knowledge packages and allows downloading them as individual files.
+
+• The sender can select a subset of packages to include in a shared bundle.
+
+Phase 8: Optional Local AI
+
+Goal: Integrate and benchmark a lightweight, local Large Language Model for optional AI-powered synthesis and Q&A.
+
+Deliverables:
+
+• Integration with a runtime like llama.cpp. • Support for loading quantized GGUF models. • A user-configurable interface for selecting and managing models. • An AI-powered chat interface that operates entirely on-device.
+
+Acceptance Criteria:
+
+• The user can acquire a compatible quantized model (e.g., a 3B parameter model). • The model loads and runs on the target device without crashing the application. • The AI chat interface provides responses to queries based on the local knowledge base. • Performance benchmarks (latency, memory usage) are recorded and documented for the 3B model on both 8GB and 12GB RAM configurations of the Motorola Edge 60 Fusion. • Core functionality remains fully operational and is not degraded by the presence of the AI component.
+
+Phase 9: Release Readiness
+
+Goal: Conduct comprehensive verification of the entire system against all project principles to prepare for a public release.
+
+Deliverables:
+
+• Final polished application build. • Complete accessibility audit report. • Security vulnerability scan results. • Performance benchmarks on the target device. • Licensing compliance verification report. • Safety review documentation for medical and survival-critical content.
+
+Acceptance Criteria:
+
+• The application passes a full accessibility evaluation, meeting guidelines for usability by people with various disabilities 11 . • A security audit reveals no critical vulnerabilities, particularly concerning data handling and file access. • Performance benchmarks confirm that the application is efficient in terms of storage, memory, and battery usage 27 . • All included knowledge packages and source code are verified to comply with their respective licenses 45 . • A safety review of all medical and survival-critical content has been conducted, with expert input where necessary to ensure accuracy and responsible communication of risks 6 . • The application is packaged and ready for distribution on platforms like F-Droid.
+
+CONTINUATION.md: Verified State, Blockers, and Next Task This document serves as a real-time log of the project’s status, capturing the outcome of development activities, identifying blockers, and defining the immediate next step. It is a living artifact that ensures continuity and prevents redundant work. For each phase, the state will be documented after the completion of a coherent checkpoint.
+
+Phase 0: Foundation
+
+Starting Commit: [To be filled after initial commit] Completed Work: Creation of the foundational governance documentation. Tests Performed:
+
+• Conceptual review of the Foundational Development Directive against the provided analytical insights. • Drafting of all six core documents (CHARTER.md, AGENTS.md, ARCHITECTURE.md, ROADMAP.md, CONTINUATION.md, README.md) based on the directive and analysis. • Identification of critical architectural dependencies and constraints.
+
+Verified State:
+
+    • The project's foundational principles, architecture, and development process are
+      formally documented.
+    • The `ARCHITECTURE.md` explicitly identifies the ZIM file access strategy as a
+      critical decision point requiring empirical validation.
+    • The `ROADMAP.md` translates the abstract phases into a series of concrete,
+      verifiable milestones.
+
+Blockers:
+
+    • Primary Blocker: Lack of direct repository access prevents the initial commit. The
+      repository must be synchronised with the latest available HEAD before proceeding.
+    • Secondary Blocker: The selection of the specific ZIM library to integrate (e.g., a
+      particular fork of libzim) has not been finalized and depends on the outcome of
+      feasibility testing.
+
+Exact Next Development Task (for Phase 1):
+
+    • Task: Conduct technical feasibility experiments on the Motorola Edge 60 Fusion
+      device to evaluate two strategies for ZIM file access.
+    • Sub-task 1: Set up an Android development environment using the latest stable
+      NDK (v29) and Gradle build system 17 33 .
+    • Sub-task 2: Integrate a ZIM-reading library (e.g., libzim) into a minimal Android
+      application.
+    • Sub-task 3 (Experiment A - Compliant Path): Implement file access using the
+      Android Storage Access Framework (SAF) 20 . Test the ability to open a small test
+      ZIM file that has been placed in a public directory (e.g., Downloads).
+    • Sub-task 4 (Experiment B - Flexible Path): Request the
+      `MANAGE_EXTERNAL_STORAGE` permission 24 . Implement a file picker that can
+      scan the device's entire public storage and attempt to open a ZIM file from a
+      random location.
+    • Acceptance Criteria for Task: Document the relative ease of implementation, user
+      experience, and security implications of each method. The result must be a clear
+      recommendation on which strategy to adopt for Phase 2 development. The findings
+      must be committed to the repository, updating this `CONTINUATION.md` file with
+      the commit hash and a summary of the results.
+
+README.md: Public-Facing Project Overview and Status ARK is a free, open-source, offline-first human resilience and knowledge intelligence system. Our mission is to preserve knowledge and empower humanity by providing practical, contextually relevant guidance under resource-constrained conditions, eliminating barriers to information access 6 .
+
+ARK is not an offline encyclopedia or a simple document repository. It is a lightweight adaptive intelligence shell that transforms vast libraries of human knowledge into actionable advice. It is designed to help individuals and communities survive, adapt, learn, and remain independent when electricity, internet, and conventional services fail 12 32 .
+
+Key Features
+
+    • Offline-First Design: ARK's core functionality—including emergency guidance,
+      searching, and knowledge access—works completely without an internet
+      connection. Connectivity is an enhancement, not a requirement 36 .
+    • Modular Knowledge Base: The system uses a manifest-driven architecture,
+      allowing it to adapt to a wide range of knowledge packages from diverse sources
+      like Kiwix, Wikipedia, and specialized manuals, without needing to be rebuilt for
+      each one 26 .
+    • Context-Aware Intelligence: Using your configured environment (location,
+      climate, resources), ARK provides more relevant and personalized guidance,
+      connecting related concepts and highlighting prerequisites 27 .
+    • Accessibility by Design: The interface is built to be usable by inexperienced users,
+      people with disabilities, and those in crisis situations, featuring scalable text,
+      screen-reader compatibility, and plain-language explanations 10 .
+    • Decentralised & Portable: ARK is designed for voluntary redistribution. You can
+      share the application and knowledge bundles with others over local networks or
+      removable storage, ensuring knowledge can propagate even when centralized
+      services are down 6 .
+
+Technical Specifications
+
+ARK is developed for the Android platform and is initially targeting mid-range devices. The primary hardware for development and testing is the Motorola Edge 60 Fusion, which features a capable processor, ample RAM, and robust build quality, ensuring the application is efficient and reliable 18 21 .
+
+Project Status
+
+ARK is currently in Phase 0: Foundation. The core governance documents, architectural plans, and development roadmap have been established. We are now beginning the technical feasibility validation phase.
+
+We are actively seeking contributors who are passionate about open-source software, digital resilience, and humanitarian technology. Your skills in Android development, ZIM file formats, or offline-first architecture would be invaluable.
+
+Getting Involved
+
+• Code: Fork the repository and contribute to the develop branch. • Documentation: Help us improve ARCHITECTURE.md and ROADMAP.md. • Testing: Run the application on your Android device and report any issues. • Discussion: Join the conversation and help shape the future of this project.
+
+License
+
+ARK is licensed under the [Specify License], allowing for free use, modification, and distribution. See the LICENSE file for details.
+
+Contact
+
+For inquiries, please contact the project lead at the email address provided in the repository’s metadata.
+
+Reference
+
+1.  Device motorola edge 60 fusion https://deviceinfohw.ru/devices/item.php? item=126528
+
+2.  Device motorola edge 60 fusion https://deviceinfohw.ru/devices/item.php? item=120747
+
+3.  Device motorola edge 60 fusion https://deviceinfohw.ru/devices/item.php? item=124467
+
+4.  Motorola partners with GrapheneOS Foundation for 2027 privacy phones https:// www.newsbytesapp.com/news/science/motorola-partners-with-grapheneos- foundation-for-2027-privacy-phones/tldr
+
+5.  Motorola partners with GrapheneOS to bring hardened Android to devices https:// cyberinsider.com/motorola-partners-with-grapheneos-to-bring-hardened-android-to- devices/
+
+6.  The Architecture of Resilience | FFDW https://ffdweb.org/digest/issue-2
+
+7.  Human-in-the-Loop in LangGraph |AI Agents Zero to Hero | Lesson 31 https:// www.youtube.com/watch?v=szMO8Vn0GB8
+
+8.  Which one or two AI agents should an AI governance sandbox pilot start … https:// opencontroller.lyzr.com/blog/choose-agents-for-an-ai-governance-sandbox-pilot
+
+9.  Refugees with disabilities struggle to meet basic needs https://www.losservatorio.org/ en/civlians-in-conflict/web-review/item/1887-refugees-with-disabilities-struggle-to- meet-basic-needs
+
+10. Barriers and best practices for inclusive emergency alerts… https://www.oipub.com/ papers/327141069
+
+11. Wireless emergency alerts: An accessibility study http://idl.iscram.org/show.php? record=774&submit=Cite&citeType=PDF
+
+12. releaseNotes.hero.title - ARK - Offline Emergency Response https://rk.app/fon/ release-notes/
+
+13. Motorola Edge 60 Fusion Specs, features, benchmarks & experts score https:// ⚡️ 1vs2.com/motorola-edge-60-fusion
+
+14. Motorola Edge 60 Fusion Phone Full Specifications 2026 https:// www.mobilemaya.com/phone/motorola-edge-60-fusion/specifications
+
+15. Motorola edge 60 fusion specifications: all the technical details - NewMobile https:// www.newmobile.com/phones/motorola/edge-60-fusion/specifications
+
+16. Motorola Edge 60 Fusion Key Specs Confirmed https://themobileindian.com/news/ motorola-edge-60-fusion-key-specs-confirmed
+
+17. Open Source Android Development Tools - #180 by Slinger https://forum.f-droid.org/ t/open-source-android-development-tools/30599/180
+
+18. Motorola Edge 60 Fusion - Caractéristiques et spécifications https:// www.devicespecifications.com/fr/model/c6436325
+
+19. Google won’t break legacy apps that don’t use Scoped Storage in … https:// www.androidpolice.com/2019/04/26/google-wont-break-legacy-apps-that-dont-use- scoped-storage-in-android-q-api-enforcement-postponed-to-android-r/
+
+20. Mastering the Storage Access Framework in Android 13 & 14 https://medium.com/ @jigar.rangani1/unleash-the-power-of-privacy-mastering-the-storage-access- framework-in-android-13-14-cb0eff497c2e
+
+21. Motorola Edge 60 Fusion – Full Specifications and Complete Review https:// news.halabtech.com/motorola-edge-60-fusion-full-specifications-price-features- review/
+
+22. Motorola Edge 60 Fusion Review https://phonedecision.com/review/motorola- edge-60-fusion
+
+23. Question About Kiwix & Android https://www.reddit.com/r/Kiwix/comments/tz4eqc/ question_about_kiwix_android/
+
+24. Kiwix for Android https://github.com/kiwix/kiwix-android
+
+25. Download Kiwix APK v3.9.1 for Android https://appteka.store/app/913r156421
+
+26. A plug-in architecture for connecting to new data sources on mobile devices https:// www.researchgate.net/publication/271426900_A_plug- in_architecture_for_connecting_to_new_data_sources_on_mobile_devices
+
+27. Offline AI for Work: What Runs Without Internet https://affine.pro/blog/offline-ai
+
+28. Offline App Architecture: Building Offline-First Apps https://www.aalpha.net/blog/ offline-app-architecture-building-offline-first-apps/
+
+29. An offline learning toolkit for regional open-source contributors — prototype https:// preview.catalystexplorer.com/en/proposals/an-offline-learning-toolkit-for-regional- open-source-contributors-prototype-6da781e1-6851-3b3c-8243-214ed80d7c0d
+
+30. An offline learning toolkit for regional open-source contributors https:// preview.catalystexplorer.com/en/proposals/an-offline-learning-toolkit-for-regional- open-source-contributors-learning-series-caa903ce-1b7c-3f8f-a154-15d699bb1a2a
+
+31. Developing Offline-First Mobile Applications - Software House https:// softwarehouse.au/blog/developing-offline-first-mobile-applications/
+
+32. Why offline-first architecture is transforming modern app … https:// www.mayhemcode.com/2025/11/why-offline-first-architecture-is.html
+
+33. Setup environment for build android https://medium.com/@XeusNguyen/setup- environment-for-build-android-cc8148973186
+
+34. Manifest-Driven Development Is Spec-Driven Development With … https:// aviramk.com/blog/manifest-driven-development/
+
+35. What Is Manifest-driven Build? Definition & Examples https://nhimg.org/glossary/ manifest-driven-build/
+
+36. An Easy Guide to Building Offline-First Mobile Apps https://redstaglabs.com/blogs/ an-easy-guide-to-building-offline-first-mobile-apps/
+
+37. Offline-First Apps: Why Enterprises Are Prioritizing Data Sync Capabilities https:// www.octalsoftware.com/blog/offline-first-apps
+
+38. Offline-First Mobile App Development: Why It Matters More Than Ever https:// blog.flipr.ai/offline-first-mobile-app-development-why-it-matters-more-than-ever/
+
+39. The Storage Access Framework is the only way for apps to work with all your … https://www.reddit.com/r/androiddev/comments/bvv88m/ the_storage_access_framework_is_the_only_way_for/
+
+40. Android 11 storage access framework (SAF) https://www.youtube.com/playlist? list=PL7YwprXjrPWP6PDTwkz-xvpMloFr2Ocu_
+
+41. Android Storage access framework https://stackoverflow.com/questions/39835261/ android-storage-access-framework
+
+42. Security Evaluation of Android apps in budget African Mobile Devices https:// arxiv.org/html/2509.18800v1
+
+43. 7.  Events | The SympLab Project Homepage https://symplab.fr/fr/books/book_ii/07- events/
+
+44. Foundations of Plugin Architecture: Understanding Extensible Systems https://plugin- architectures-book.webloomframework.com/book/01-foundations-of-plugin- architecture
+
+45. recora/docs/MANIFEST_SCHEMA.md at main https://github.com/LOPIXdev/recora/ blob/main/docs/MANIFEST_SCHEMA.md
+
+46. Plugin Manifest and Lifecycle https://zread.ai/zerx-lab/FluxDown/21-plugin- manifest-and-lifecycle
+
+47. Android Storage and Mount Points Overview | PDF https://www.scribd.com/ document/827874781/fpse
