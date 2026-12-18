@@ -29,7 +29,6 @@ class IntegrityCheckedRuleset private constructor(
  ):RulesetTrustResult =
   TrustAssessedRuleset.assess(this,manifest,assessment)
 }
-}
 
 class TrustAssessedRuleset private constructor(
  private val integrityChecked:IntegrityCheckedRuleset,
