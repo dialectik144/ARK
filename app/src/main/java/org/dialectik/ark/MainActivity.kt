@@ -28,6 +28,9 @@ class MainActivity : AppCompatActivity() {
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
+ private val modelPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+  if (uri != null && !busy) importLocalModel(uri)
+ }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -298,6 +301,14 @@ class MainActivity : AppCompatActivity() {
    line("Recommended for your "+preference!!.name.lowercase()+" preference: "+recommendation.title+"\nAbout "+formatBytes(recommendation.downloadBytes)+" storage. "+recommendation.description)
   }
   action("Choose model preference") { chooseModelPreference() }
+  val installedModel=ModelStore.active(filesDir)
+  line(if(installedModel==null) "No local synthesis model installed." else "Installed local model: "+installedModel.originalName+" • "+formatBytes(installedModel.bytes))
+  action("Import .litertlm model") { if(!busy) modelPicker.launch(arrayOf("application/octet-stream","*/*")) }
+  if(installedModel!=null) {
+   val question=EditText(this).apply { hint="Exact local article/topic"; setSingleLine(true) }; body.addView(question)
+   val answer=TextView(this).apply { setPadding(0,8,0,12) }; body.addView(answer)
+   action("Ask local assistant") { askLocalAssistant(question.text.toString().trim(),answer) }
+  }
   line("Compatibility uses current available memory, free storage with working margin, Android version and processor interface. Charging state does not change compatibility.")
   line("Model downloads are not configured in this build. A recommendation never starts a download, and this screen sends no device or personal information anywhere.")
   line("Assistant access: "+scope.summary())
@@ -315,6 +326,68 @@ class MainActivity : AppCompatActivity() {
     .setPositiveButton("Close",null).show()
   }
  }
+ private fun importLocalModel(uri:Uri) {
+  busy=true; status.text="Importing local synthesis model…"
+  worker.execute {
+   val result=runCatching {
+    var name="model.litertlm"
+    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+     if(it.moveToFirst()) name=it.getString(0) ?: name
+    }
+    contentResolver.openInputStream(uri)?.use { ModelStore.install(filesDir,name,it) }
+     ?: error("Cannot open selected model.")
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    status.text=result.fold(
+     { "Local synthesis model installed. SHA-256 "+it.sha256.take(12)+"…" },
+     { "Model import failed: "+(it.message ?: "Unknown error") }
+    )
+    render()
+   } }
+  }
+ }
+ private fun askLocalAssistant(question:String,answer:TextView) {
+  if(busy) return
+  val model=ModelStore.active(filesDir) ?: run { answer.text="Install a local .litertlm model first."; return }
+  if(question.isBlank()) { answer.text="Enter a question."; return }
+  busy=true; status.text="Selecting exact local evidence…"
+  worker.execute {
+   val result=runCatching {
+    val selection=ExactEvidenceSelector.select(question,archives.map { archive ->
+     ExactEvidenceArchive(archive.optString("name","Archive")) {
+      withInstalledArchive(archive) { source,header,packageId ->
+       val found=ZimDirectory.findExact(source,header,question) ?: return@withInstalledArchive null
+       val entry=ZimDirectory.resolveRedirect(source,header,found)
+       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
+       ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
+      }
+     }
+    })
+    val authorities=RulesetCatalogue.loadAuthorities(filesDir)
+    val proposition=when(val resolved=PropositionResolver.resolve(selection,authorities)) {
+     is PropositionResolution.Resolved -> resolved.propositionId
+     is PropositionResolution.Unavailable -> error(resolved.reason)
+    }
+    val query=DeterministicQueryOrchestrator.evaluate(proposition,selection,authorities)
+    LiteRtLmSynthesisRuntime.open(model.file).use { runtime ->
+     SynthesisOrchestrator.run(query,ManagedRuntimeAdapter(runtime))
+    }
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    answer.text=result.fold(
+     { run -> when(run) {
+       is SynthesisRunResult.Completed -> run.output.text
+       is SynthesisRunResult.Refused -> "No validated answer: "+run.reasons.joinToString("; ")
+      } },
+     { "No validated answer: "+(it.message ?: "Local synthesis failed.") }
+    )
+    status.text="Assistant finished locally."
+   } }
+  }
+ }
+
  private fun modelPreference():ModelPreference? =
   assistantPrefs.getString("model_preference",null)?.let { runCatching { ModelPreference.valueOf(it) }.getOrNull() }
  private fun chooseModelPreference() {

@@ -1,0 +1,20 @@
+package org.dialectik.ark
+
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Test
+
+class ModelStoreTest {
+ @Test fun installsAndReloadsExactLocalBundleMetadata() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray()))
+  val loaded=ModelStore.active(root)
+  assertNotNull(loaded); assertEquals(installed.sha256,loaded!!.sha256); assertEquals(11,loaded.bytes)
+ }
+ @Test(expected=IllegalArgumentException::class)
+ fun rejectsWrongModelExtension() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  ModelStore.install(root,"fixture.gguf",ByteArrayInputStream(byteArrayOf(1)))
+ }
+}
