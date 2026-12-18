@@ -26,18 +26,9 @@ class IntegrityCheckedRuleset private constructor(
  fun trust(
   manifest:PackageManifest,
   assessment:RulesetTrustAssessment
- ):RulesetTrustResult {
-  if(manifest.problems().isNotEmpty() || manifest.payloadType!=PackagePayloadType.RULESET)
-   return RulesetTrustResult.Rejected("RULESET manifest is invalid.")
-  if(manifest.id!=packageId || manifest.version!=packageVersion ||
-     manifest.sha256.lowercase()!=payloadSha256)
-   return RulesetTrustResult.Rejected("RULESET trust identity does not match integrity-checked instance.")
-  if(!assessment.accepted)
-   return RulesetTrustResult.Rejected("RULESET trust assessment did not accept the package.")
-  if(!PackageLifecycle.allows(PackageState.INTEGRITY_CHECKED,PackageState.TRUST_ASSESSED))
-   return RulesetTrustResult.Rejected("RULESET trust transition is unavailable.")
-  return TrustAssessedRuleset.fromChecked(this,assessment.policyId)
- }
+ ):RulesetTrustResult =
+  TrustAssessedRuleset.assess(this,manifest,assessment)
+}
 }
 
 class TrustAssessedRuleset private constructor(
@@ -51,11 +42,23 @@ class TrustAssessedRuleset private constructor(
  init { require(trustPolicyId.isNotBlank()) }
 
  companion object {
-  fun fromChecked(
+  fun assess(
    integrityChecked:IntegrityCheckedRuleset,
-   trustPolicyId:String
-  ):RulesetTrustResult =
-   RulesetTrustResult.Trusted(TrustAssessedRuleset(integrityChecked,trustPolicyId))
+   manifest:PackageManifest,
+   assessment:RulesetTrustAssessment
+  ):RulesetTrustResult {
+   if(manifest.problems().isNotEmpty() || manifest.payloadType!=PackagePayloadType.RULESET)
+    return RulesetTrustResult.Rejected("RULESET manifest is invalid.")
+   if(manifest.id!=integrityChecked.packageId ||
+      manifest.version!=integrityChecked.packageVersion ||
+      manifest.sha256.lowercase()!=integrityChecked.payloadSha256)
+    return RulesetTrustResult.Rejected("RULESET trust identity does not match integrity-checked instance.")
+   if(!assessment.accepted)
+    return RulesetTrustResult.Rejected("RULESET trust assessment did not accept the package.")
+   if(!PackageLifecycle.allows(PackageState.INTEGRITY_CHECKED,PackageState.TRUST_ASSESSED))
+    return RulesetTrustResult.Rejected("RULESET trust transition is unavailable.")
+   return RulesetTrustResult.Trusted(TrustAssessedRuleset(integrityChecked,assessment.policyId))
+  }
  }
 
  fun register():RulesetLifecycleResult {
