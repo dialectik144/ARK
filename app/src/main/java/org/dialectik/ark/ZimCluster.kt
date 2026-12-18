@@ -39,7 +39,7 @@ object ZimCluster {
             5 -> decompressBounded(ZstdInputStream(ByteArrayInputStream(body)))
             else -> error("Unsupported ZIM cluster compression type "+compression)
         }
-        val blob=extractBlob(cluster,blobIndex,4)
+        val blob=extractBlob(cluster,blobIndex,if(extended) 8 else 4)
         val ref=SourceRef(packageId,entry.path.ifBlank { "entry-"+entry.index },revision,"cluster:"+clusterIndex+"/blob:"+blobIndex)
         return ZimBlobRead(blob,ref,compression)
     }
