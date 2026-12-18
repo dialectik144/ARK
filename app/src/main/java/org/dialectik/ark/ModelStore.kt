@@ -16,7 +16,7 @@ object ModelStore {
  fun install(root:File,originalName:String,input:InputStream,validateCandidate:(File)->Unit = {}):InstalledSynthesisModel {
   require(originalName.endsWith(".litertlm",true)) { "A .litertlm model bundle is required." }
   val dir=File(root,DIR).apply { require(exists() || mkdirs()) { "Model storage could not be created." } }
-  val candidate=File(dir,MODEL+".candidate"); val target=File(dir,MODEL)
+  val candidate=File(dir,"candidate.litertlm"); val target=File(dir,MODEL)
   val meta=File(dir,META); val metaCandidate=File(dir,META+".candidate")
   val digest=MessageDigest.getInstance("SHA-256"); var total=0L
   try {
