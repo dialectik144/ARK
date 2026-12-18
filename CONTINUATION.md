@@ -28,12 +28,15 @@ Independent audit target: 4777f3e6d2ba2531e0681e407037d2679fa47eb5.
 Physical compressed-ZIM device gate remains non-blocking and outstanding.
 
 
-## Builder slice — authoritative assessment producer
-Starting baseline: 387f622ef09fe5ec696c444982fad4996c30d87b.
-- IMPLEMENTED: deterministic producer requires a valid AVAILABLE RULESET and explicit proposition/evidence/exact SourceRef binding.
-- FAIL CLOSED: wrong lifecycle/type, invalid manifest, missing rules, duplicate rule/evidence authority, foreign evidence, provenance mismatch and UNKNOWN support produce no assessments.
-- AUTHORITY: no article-text, keyword, retrieval-success or model inference.
-- PRODUCTION LIMIT: package parsing/registration does not yet construct SemanticEvidenceRule records.
-- TESTED: pending CI on this commit.
-- SELF-VERIFIED: focused adversarial unit coverage added.
-- INDEPENDENTLY AUDITED: NO for this new semantic-authority slice; fresh audit required after CI.
+## Fresh independent audit — semantic-assessment authority slice
+Audit target: b9131c51dbcbcf4b791d89d3e41761eca71f63a3. CI #62 was reported successful on that exact SHA.
+
+- DISPOSITION ON AUDIT TARGET: FAIL.
+- BLOCKING FINDING: `AvailableRuleset` was freely caller-constructible from a structurally valid manifest, caller-supplied `state = AVAILABLE`, and detached `SemanticEvidenceRule` records. `PackageManifest.problems()` validates metadata shape only; it does not establish that those rule records were parsed from the SHA-256/integrity-checked RULESET payload.
+- FAILURE PATH: arbitrary detached rules could borrow an unrelated valid RULESET manifest and cause the producer to emit SUPPORTS, CONFLICTS or IRRELEVANT for exactly bound evidence, which could then promote `DeterministicCoverageEvaluator` despite no demonstrated package-payload authority.
+- VIOLATED INVARIANT: semantic authority must derive from integrity/trust-checked installed package payload, not from an object that merely claims AVAILABLE RULESET state.
+- REMEDIATION: fail closed. The producer now emits no assessments from caller-constructed rule structures. A future RULESET parsing/registration slice must introduce an integrity-bound, non-forgeable authority derived from the checked payload before semantic assessments can be enabled.
+- REGRESSION COVERAGE: directly verifies that caller-constructed AVAILABLE rulesets with structurally valid manifests cannot fabricate SUPPORTS, CONFLICTS or IRRELEVANT or promote coverage.
+- SELF-VERIFIED: remediation is structurally reviewed here; targeted CI is required on the final remediation SHA.
+- INDEPENDENTLY AUDITED: NO for the corrected result. The audit found the defect; the correction was made in this same context and therefore requires another fresh independent audit.
+- RULESET PARSING/REGISTRATION: NOT STARTED.
