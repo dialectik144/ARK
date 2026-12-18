@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
   body.removeAllViews()
   line(page)
   when(page) {
-   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist() }
+   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceCalculator() }
    "Acquire" -> { line("Import an existing local ZIM archive without copying it. Downloads and verification are not implemented."); line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
@@ -87,6 +87,18 @@ class MainActivity : AppCompatActivity() {
      }
     }
    }
+  }
+ }
+ private fun resourceCalculator() {
+  line("Resource duration calculator — arithmetic only, not recommended consumption.")
+  val stock=EditText(this).apply { hint="Available quantity (litres, kg, or units)"; inputType=8194 }
+  val people=EditText(this).apply { hint="Number of people"; inputType=2 }
+  val rate=EditText(this).apply { hint="Quantity used per person per day"; inputType=8194 }
+  body.addView(stock); body.addView(people); body.addView(rate)
+  val result=TextView(this); body.addView(result)
+  action("Calculate duration") {
+   val days=ResourceMath.days(stock.text.toString().toDoubleOrNull(),people.text.toString().toIntOrNull(),rate.text.toString().toDoubleOrNull())
+   result.text=if(days==null) "Enter valid positive quantities and a whole number of people." else "Estimated duration: "+java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=2 }.format(days)+" days at the entered usage rate. This does not establish a safe ration."
   }
  }
  private fun preparednessChecklist() {
