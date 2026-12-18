@@ -6,7 +6,7 @@ import java.security.MessageDigest
 data class InstalledRulesetRecord(
  val manifest:PackageManifest,
  val payloadFile:File,
- val trustAssessment:RulesetTrustAssessment
+ val approval:RulesetApproval
 )
 
 sealed interface RulesetInstallResult {
@@ -25,7 +25,7 @@ object RulesetInstaller {
   root:File,
   manifest:PackageManifest,
   payloadBytes:ByteArray,
-  trustAssessment:RulesetTrustAssessment
+  approval:RulesetApproval
  ):RulesetInstallResult {
   val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,payloadBytes)) {
    is RulesetIntegrityResult.Verified -> result.payload
@@ -50,7 +50,7 @@ object RulesetInstaller {
    }
    if(finalFile.exists() && !finalFile.delete()) error("Existing RULESET could not be replaced.")
    if(!temp.renameTo(finalFile)) error("RULESET snapshot could not be committed.")
-   RulesetInstallResult.Installed(InstalledRulesetRecord(manifest,finalFile,trustAssessment))
+   RulesetInstallResult.Installed(InstalledRulesetRecord(manifest,finalFile,approval))
   } catch(e:Exception) {
    temp.delete()
    RulesetInstallResult.Rejected(e.message ?: "RULESET could not be installed.")
@@ -60,7 +60,7 @@ object RulesetInstaller {
  fun loadAuthority(record:InstalledRulesetRecord):RulesetAuthorityPipelineResult {
   val bytes=try { record.payloadFile.readBytes() }
    catch(e:Exception) { return RulesetAuthorityPipelineResult.Rejected(e.message ?: "Installed RULESET could not be read.") }
-  return RulesetAuthorityPipeline.authorize(record.manifest,bytes,record.trustAssessment)
+  return RulesetAuthorityPipeline.authorize(record.manifest,bytes,record.approval)
  }
 
  private fun storageName(manifest:PackageManifest):String {

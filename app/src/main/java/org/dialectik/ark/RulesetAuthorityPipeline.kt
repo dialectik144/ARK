@@ -5,18 +5,10 @@ sealed interface RulesetAuthorityPipelineResult {
  data class Rejected(val reason:String):RulesetAuthorityPipelineResult
 }
 
-/**
- * Single production boundary from exact RULESET payload bytes to semantic
- * authority. Trust acceptance remains an explicit input from the caller's
- * user/policy decision; payload identity, lifecycle identity and semantic rules
- * cannot be supplied independently or substituted between stages.
- */
 object RulesetAuthorityPipeline {
- fun authorize(
-  manifest:PackageManifest,
-  payloadBytes:ByteArray,
-  trustAssessment:RulesetTrustAssessment
- ):RulesetAuthorityPipelineResult {
+ fun authorize(manifest:PackageManifest,payloadBytes:ByteArray,approval:RulesetApproval?):RulesetAuthorityPipelineResult {
+  if(approval==null || !approval.matches(manifest))
+   return RulesetAuthorityPipelineResult.Rejected("Exact user approval is required for semantic RULESET authority.")
   val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,payloadBytes)) {
    is RulesetIntegrityResult.Verified -> result.payload
    is RulesetIntegrityResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
@@ -26,7 +18,7 @@ object RulesetAuthorityPipeline {
    is RulesetRegistrationResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
   val integrityChecked=RulesetLifecycleRegistry.integrityChecked(integrityRegistered)
-  val trustAssessed=when(val result=RulesetLifecycleRegistry.trust(integrityChecked,manifest,trustAssessment)) {
+  val trustAssessed=when(val result=RulesetLifecycleRegistry.trust(integrityChecked,manifest,RulesetTrustAssessment(true,approval.policyId))) {
    is RulesetTrustResult.Trusted -> result.ruleset
    is RulesetTrustResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
@@ -34,7 +26,7 @@ object RulesetAuthorityPipeline {
    is RulesetLifecycleResult.Registered -> result.ruleset
    is RulesetLifecycleResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
-  val policyAuthorized=when(val result=RulesetTrustPolicy.evaluate(lifecycleRegistered,manifest)) {
+  val policyAuthorized=when(val result=RulesetTrustPolicy.evaluate(lifecycleRegistered,manifest,approval)) {
    is RulesetTrustPolicyResult.Authorized -> result.ruleset
    is RulesetTrustPolicyResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
@@ -43,4 +35,8 @@ object RulesetAuthorityPipeline {
    is SemanticAuthorityResult.Rejected -> RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
  }
+
+ @Deprecated("Caller trust booleans cannot mint semantic authority.")
+ fun authorize(manifest:PackageManifest,payloadBytes:ByteArray,trustAssessment:RulesetTrustAssessment):RulesetAuthorityPipelineResult =
+  RulesetAuthorityPipelineResult.Rejected("Caller-supplied trust assessment cannot mint semantic authority.")
 }
