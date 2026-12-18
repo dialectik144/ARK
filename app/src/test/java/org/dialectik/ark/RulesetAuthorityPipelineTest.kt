@@ -27,7 +27,7 @@ class RulesetAuthorityPipelineTest {
  }
 
  @Test fun changedPayloadCannotBorrowManifestIdentity() {
-  val changed=bytes+" "
+  val changed=bytes+" ".toByteArray()
   val result=RulesetAuthorityPipeline.authorize(manifest(),changed,RulesetTrustAssessment(true,"explicit-test-policy"))
   assertTrue(result is RulesetAuthorityPipelineResult.Rejected)
  }
