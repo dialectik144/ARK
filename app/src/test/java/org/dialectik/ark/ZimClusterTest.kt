@@ -41,6 +41,32 @@ class ZimClusterTest {
         assertEquals("hello",String(ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry())))
     }
 
+    @Test fun rejectsLegacyCompressionByName() {
+        for(type in listOf(1,2)) {
+            val data=ByteArray(270)
+            ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(112,256)
+            data[256]=type.toByte()
+            val error=runCatching { ZimCluster.readBlob(source(data),header(270),entry()) }.exceptionOrNull()
+            val expected=if(type==1) "zlib" else "bzip2"
+            assert(error?.message?.contains(expected)==true)
+        }
+    }
+
+    @Test fun corruptedZstdFailsBoundedly() {
+        val compressed=hex("28b52ffd240d690000080000000d00000068656c6c6f49cf91d9")
+        compressed[compressed.lastIndex]=(compressed.last().toInt() xor 0x7f).toByte()
+        val data=archive(5,compressed)
+        val error=runCatching { ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) }.exceptionOrNull()
+        assert(error!=null)
+    }
+
+    @Test fun truncatedZstdFailsBoundedly() {
+        val compressed=hex("28b52ffd240d690000080000000d00000068656c6c6f49cf91d9").copyOf(12)
+        val data=archive(5,compressed)
+        val error=runCatching { ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) }.exceptionOrNull()
+        assert(error!=null)
+    }
+
     @Test(expected=IllegalArgumentException::class) fun rejectsExtendedCluster() {
         val data=ByteArray(300)
         ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(112,256)

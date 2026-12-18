@@ -5,7 +5,9 @@
 ARK keeps one random-access Kotlin reader. Production cluster decompression is added inside that reader before blob extraction.
 
 Current ZIM cluster handling:
-- compression 0/1: existing uncompressed path;
+- compression 0: uncompressed path;
+- compression 1: legacy zlib, rejected explicitly;
+- compression 2: legacy bzip2, rejected explicitly;
 - compression 4: XZ/LZMA2 via XZ for Java;
 - compression 5: Zstandard via qyntrax unzstd;
 - extended clusters: fail openly for now;
@@ -15,7 +17,7 @@ Both selected decoders are Java/JVM dependencies and do not require ARK to bridg
 
 Compressed cluster reads are bounded before and after decompression. ARK currently rejects compressed clusters over 32 MiB and decompressed clusters over 64 MiB rather than risking uncontrolled memory growth. These are safety bounds, not ZIM format limits, and may be revised from measurements.
 
-The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer.
+The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer. Reference libzim treats checksumPos as the start of the trailing 16-byte checksum, so no checksum subtraction belongs in the cluster extent.
 
 Each provenance-aware blob read returns the content plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span.
 
@@ -32,3 +34,13 @@ The official Kiwix Java binding's FileDescriptor support remains a valid future 
 ## Empirical gate
 
 Do not claim production compressed-ZIM support until real compressed articles are opened on the target Android device. The device test should sample at least ten articles from different clusters and record latency, memory behaviour and largest observed cluster.
+
+
+## Reference-format arbitration
+
+Before changing the reader from external review notes, ARK checked current reference libzim:
+- cluster offset entries are absolute ordered offsets, not delta-encoded sizes;
+- compression type 4 is decoded through liblzma's stream decoder, matching an XZ container stream rather than a raw LZMA2-only decoder;
+- checksumPos identifies the start of the trailing 16-byte checksum and is the correct end boundary for the final cluster.
+
+These decisions follow the reference implementation rather than secondary descriptions.
