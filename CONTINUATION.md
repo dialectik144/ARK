@@ -26,3 +26,14 @@ Independent audit target: 4777f3e6d2ba2531e0681e407037d2679fa47eb5.
 3. Do not treat this audit as physical compressed-ZIM device verification.
 
 Physical compressed-ZIM device gate remains non-blocking and outstanding.
+
+
+## Builder slice — authoritative assessment producer
+Starting baseline: 387f622ef09fe5ec696c444982fad4996c30d87b.
+- IMPLEMENTED: deterministic producer requires a valid AVAILABLE RULESET and explicit proposition/evidence/exact SourceRef binding.
+- FAIL CLOSED: wrong lifecycle/type, invalid manifest, missing rules, duplicate rule/evidence authority, foreign evidence, provenance mismatch and UNKNOWN support produce no assessments.
+- AUTHORITY: no article-text, keyword, retrieval-success or model inference.
+- PRODUCTION LIMIT: package parsing/registration does not yet construct SemanticEvidenceRule records.
+- TESTED: pending CI on this commit.
+- SELF-VERIFIED: focused adversarial unit coverage added.
+- INDEPENDENTLY AUDITED: NO for this new semantic-authority slice; fresh audit required after CI.
