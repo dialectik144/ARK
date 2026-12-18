@@ -422,7 +422,7 @@ class MainActivity : AppCompatActivity() {
      is PropositionResolution.Unavailable -> error(resolved.reason)
     }
     val query=DeterministicQueryOrchestrator.evaluate(proposition,selection,authorities)
-    LiteRtLmSynthesisRuntime.open(model.file).use { runtime ->
+    LiteRtLmSynthesisRuntime.openWithDeadline(model.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
      SynthesisOrchestrator.run(query,ManagedRuntimeAdapter(runtime))
     }
    }
