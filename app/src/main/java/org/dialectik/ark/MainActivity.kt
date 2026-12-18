@@ -130,7 +130,8 @@ class MainActivity : AppCompatActivity() {
      }
     }
    })
-   val semantic=DeterministicQueryOrchestrator.evaluate(null,selection,RulesetCatalogue.loadAuthorities(filesDir))\n    runOnUiThread { if(!isDestroyed) {
+   val semantic=DeterministicQueryOrchestrator.evaluate(null,selection,RulesetCatalogue.loadAuthorities(filesDir))
+    runOnUiThread { if(!isDestroyed) {
     busy=false
     val matches=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Match>()
     val unavailable=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Unavailable>()
