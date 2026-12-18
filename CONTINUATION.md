@@ -1,16 +1,13 @@
-# Phase 1A — active checkpoint
+# Active ARK checkpoint
 
-Starting main SHA: 589df9233294a2907fdd980d2049587287ace16e.
-Canonical planning archive: ARK_v0.2_Complete_Project_Handover.txt. Existing README preserved.
-DeepSeek scaffold adapted directly; incomplete Python generator not executed.
-AGP 8.7.3, Kotlin 2.0.21, Gradle 8.10.2, JDK 17, compile/target SDK 35, min SDK 26 retained as conservative initial pins, not verified latest or compiled. CI generates wrapper from checksum-checked official distribution. Wrapper binaries not yet committed. Android system-bar insets added.
-No licence selected; this is development source, not a public release. No ZIM, emergency corpus or AI. No permissions declared in source manifest.
-Next: verify CI build, inspect merged manifest, obtain debug APK for founder testing, observe launch/version/note and offline behaviour on Motorola Edge 60 Fusion. Record evidence before closing Phase 1A. Do not begin Phase 1B. Individual governance documents still need separation from archive. No build or device test claimed at authoring.
+Canonical foundation: ARK_v0.2_Complete_Project_Handover.txt. Active branch dev/phase1b. Starting SHA 09ead7e7cb177a1bb8fbc69918e01c86c5a5a96d. This checkpoint adds SAF descriptor diagnostics; obtain final SHA from branch HEAD.
 
-## First CI attempt
-Run 50337158208 failed before compilation: setup-android@v3 requested obsolete SDK package tools. Removed that action; use runner sdkmanager directly for SDK 35 and build tools 35.0.0. Retry pending; no APK or device test verified.
+Phase 1A and 1B probe installed/launched on founder device. Later library, catalogue, manifest and integrity components implemented; manual tests deferred by founder. Latest observed CI runs:
+- 50341953000: 09ead7e7cb177a1bb8fbc69918e01c86c5a5a96d in_progress 
+- 50341458948: 70952be605bbb3639c5a08ae2bdd6426bc3ddc23 completed success
+- 50341347724: a3907fdaf3a3549721b75b24523177536891fa71 completed success
+- 50341210706: 64e5a4543fd6d15d2b66a17762c229507addba71 completed success
+- 50340956300: a5171a20667b7eded92fe3d03f6bcb58e8cbad6a completed success
+- 50340795121: 57b88433bfc9c488657b59b0044cad493bdf1008 completed success
 
-Second CI attempt 50337628490 failed at command -v sdkmanager (not on PATH). Locate SDK manager under runner SDK root explicitly and export ANDROID_HOME. Compilation remains unverified.
-
-## Phase 1B — bounded storage probe
-Phase 1A CI run 50337788731 succeeded; founder screenshot confirms launch. Offline cold start and manifest verification deferred, not passed. Founder authorised parallel Phase 1B preparation. Add SAF OpenDocument picker and bounded 80-byte ZIM header inspection off UI thread, no copying, no persistent access yet. Header magic is not integrity verification. Native libzim and article rendering remain outstanding. CI enabled on dev/phase1b. Device and CI tests pending.
+Next priority: maintained Android libzim/libkiwix integration, verify actual APIs and licences, seekable descriptor ownership, real fixture article lookup and secure offline rendering. Do not claim header detection or descriptor diagnostics are article reading. Persistent signing, authenticated manifests, reviewed emergency corpus, acquisition and relay remain outstanding. No important user data should depend on debug upgrade continuity. Preserve main and previous commits. Founder wants larger integrated milestones and minimal manual testing. Historical checkpoint details remain in git history and docs previews.

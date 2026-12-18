@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
      val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission }
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
+     action("Check random-access compatibility") { if(!busy) checkAccess(uri) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -86,6 +87,20 @@ class MainActivity : AppCompatActivity() {
      }
     }
    }
+  }
+ }
+ private fun checkAccess(uri:Uri) {
+  busy=true; status.text="Checking storage provider…"
+  worker.execute {
+   val result=runCatching {
+    contentResolver.openFileDescriptor(uri,"r")?.use { fd ->
+     val stat=android.system.Os.fstat(fd.fileDescriptor)
+     val regular=android.system.OsConstants.S_ISREG(stat.st_mode)
+     val seekable=runCatching { android.system.Os.lseek(fd.fileDescriptor,0L,android.system.OsConstants.SEEK_CUR) }.isSuccess
+     "Seekable: "+seekable+"; regular file: "+regular+"; reported bytes: "+fd.statSize+". Native reader compatibility is not yet established."
+    } ?: error("Cannot open descriptor")
+   }
+   runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Storage check failed: "+(it.message ?: "Unknown error") } } }
   }
  }
  private fun verificationDialog(uri:Uri) {
