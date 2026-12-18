@@ -23,5 +23,15 @@ class ModelStoreTest {
   installed.file.writeBytes("tampr-bytes".toByteArray())
   assertNull(ModelStore.active(root))
  }
+ @Test fun failedCandidateValidationPreservesPreviousModel() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val first=ModelStore.install(root,"first.litertlm",ByteArrayInputStream("first-model".toByteArray()))
+  assertThrows(IllegalArgumentException::class.java) {
+   ModelStore.install(root,"bad.litertlm",ByteArrayInputStream("bad-model!!".toByteArray())) { throw IllegalArgumentException("malformed") }
+  }
+  val active=ModelStore.active(root)
+  assertNotNull(active);assertEquals(first.sha256,active!!.sha256)
+ }
 }
+
 

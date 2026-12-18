@@ -13,7 +13,7 @@ object ModelStore {
  private const val MAX_MODEL_BYTES=8L*1024*1024*1024
  private const val DIR="models"; private const val MODEL="active.litertlm"; private const val META="active.properties"
 
- fun install(root:File,originalName:String,input:InputStream):InstalledSynthesisModel {
+ fun install(root:File,originalName:String,input:InputStream,validateCandidate:(File)->Unit = {}):InstalledSynthesisModel {
   require(originalName.endsWith(".litertlm",true)) { "A .litertlm model bundle is required." }
   val dir=File(root,DIR).apply { require(exists() || mkdirs()) { "Model storage could not be created." } }
   val candidate=File(dir,MODEL+".candidate"); val target=File(dir,MODEL)
@@ -32,6 +32,7 @@ object ModelStore {
    require(total>0) { "Model file is empty." }
    val sha=digest.digest().joinToString(""){"%02x".format(it)}
    require(candidate.length()==total && digestFile(candidate)==sha) { "Persisted model candidate failed integrity verification." }
+   validateCandidate(candidate)
    val p=Properties().apply { setProperty("originalName",originalName);setProperty("bytes",total.toString());setProperty("sha256",sha) }
    java.io.FileOutputStream(metaCandidate).use { p.store(it,"ARK local synthesis model");it.fd.sync() }
 

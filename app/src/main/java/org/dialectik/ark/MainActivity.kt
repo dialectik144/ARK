@@ -341,7 +341,7 @@ class MainActivity : AppCompatActivity() {
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
      if(it.moveToFirst()) name=it.getString(0) ?: name
     }
-    contentResolver.openInputStream(uri)?.use { ModelStore.install(filesDir,name,it) }
+    contentResolver.openInputStream(uri)?.use { ModelStore.install(filesDir,name,it) { candidate -> LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().timeoutMillis).use { } } }
      ?: error("Cannot open selected model.")
    }
    runOnUiThread { if(!isDestroyed) {
