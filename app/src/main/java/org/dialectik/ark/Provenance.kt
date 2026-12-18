@@ -45,14 +45,32 @@ object GroundingValidator {
   val grounded=mutableListOf<FactualClaim>()
   val unverified=mutableListOf<FactualClaim>()
   val rejected=mutableListOf<FactualClaim>()
+  val derived=mutableListOf<FactualClaim>()
   claims.forEach { claim ->
    if(claim.structuralProblems().isNotEmpty()) { rejected += claim; return@forEach }
    when(claim.origin) {
     ClaimOrigin.MODEL_UNVERIFIED -> unverified += claim
     ClaimOrigin.PACKAGE -> if(claim.sourceRefs.all { it in allowed }) grounded += claim else rejected += claim
-    ClaimOrigin.SYSTEM_DERIVED,ClaimOrigin.USER,ClaimOrigin.DEVICE,ClaimOrigin.USER_SAVED_SYNTHESIS -> grounded += claim
+    ClaimOrigin.SYSTEM_DERIVED -> derived += claim
+    ClaimOrigin.USER,ClaimOrigin.DEVICE,ClaimOrigin.USER_SAVED_SYNTHESIS -> grounded += claim
    }
   }
+  val groundedIds=grounded.mapTo(bundle.parameterClaimIds.toMutableSet()) { it.id }
+  var changed=true
+  while(changed) {
+   changed=false
+   val iterator=derived.iterator()
+   while(iterator.hasNext()) {
+    val claim=iterator.next()
+    if(claim.derivation!!.inputClaimIds.all { it in groundedIds }) {
+     grounded += claim
+     groundedIds += claim.id
+     iterator.remove()
+     changed=true
+    }
+   }
+  }
+  rejected += derived
   return GroundingValidation(grounded,unverified,rejected)
  }
 }

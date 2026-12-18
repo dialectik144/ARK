@@ -430,9 +430,11 @@ class MainActivity : AppCompatActivity() {
      val packageId=registered?.optString("packageId")?.takeIf(String::isNotBlank) ?: "zim."+report.header.archiveId
      val read=ZimCluster.readBlobWithProvenance(source,report.header,entry,packageId,report.header.archiveId)
      val bytes=read.bytes
-     val text=String(bytes,Charsets.UTF_8).replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
+     val raw=String(bytes,Charsets.UTF_8)
+     val text=if(originalOnly) raw else raw.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
      require(text.isNotBlank()) { "The first readable item is empty." }
-     entry.title.ifBlank { entry.path }+"\\n"+read.sourceRef.packageId+" → "+read.sourceRef.documentId+" → "+read.sourceRef.revision+" → "+read.sourceRef.spanId+"\\n\\n"+text.take(4000)
+     val mode=if(originalOnly) "Raw decoded source payload" else "Readable source view"
+     mode+"\\n"+entry.title.ifBlank { entry.path }+"\\n"+read.sourceRef.packageId+" → "+read.sourceRef.documentId+" → "+read.sourceRef.revision+" → "+read.sourceRef.spanId+"\\n\\n"+text.take(4000)
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(

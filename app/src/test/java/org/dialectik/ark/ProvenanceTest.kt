@@ -23,4 +23,19 @@ class ProvenanceTest {
   val valid=FactualClaim("c4","Two days",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("resource.duration","1",listOf("stock","people","rate")))
   assertTrue(valid.structuralProblems().isEmpty())
  }
+ @Test fun derivedClaimCannotGroundInventedInputs() {
+  val claim=FactualClaim("derived","Two days",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("resource.duration","1",listOf("missing")))
+  val result=GroundingValidator.validate(bundle,listOf(claim))
+  assertTrue(result.grounded.isEmpty())
+  assertEquals(listOf(claim),result.rejected)
+ }
+ @Test fun derivedClaimCanUseGroundedOrParameterInputsAndChain() {
+  val packageClaim=FactualClaim("package-input","Boil water.",ClaimOrigin.PACKAGE,listOf(source))
+  val first=FactualClaim("derived-1","First result",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("rule","1",listOf("package-input","user-rate")))
+  val second=FactualClaim("derived-2","Second result",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("rule","2",listOf("derived-1")))
+  val parameterBundle=bundle.copy(parameterClaimIds=listOf("user-rate"))
+  val result=GroundingValidator.validate(parameterBundle,listOf(second,first,packageClaim))
+  assertTrue(result.rejected.isEmpty())
+  assertEquals(setOf("package-input","derived-1","derived-2"),result.grounded.map { it.id }.toSet())
+ }
 }

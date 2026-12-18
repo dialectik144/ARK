@@ -91,6 +91,8 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Fixture/production-path conflation:** a real archive fixture can validate archive parsing without exercising compressed decoding. Codec regression tests and real-archive tests are separate gates; physical compressed-ZIM support remains a device gate.
 - **Stale capability documentation:** implementation can advance while slice docs retain an earlier limitation. Completion includes checking affected docs so old “not implemented” claims do not silently override newer evidence.
 - **Source/derived-data confusion:** synthesized/readable/derived representations must not replace untouched original source access or become evidence merely because they improve retrieval.
+- **Declared-lineage without validated lineage:** a SYSTEM_DERIVED claim is not grounded merely because it names input IDs. Every declared input must resolve to an already grounded claim or an authorised parameter claim, including through derived-claim chains.
+- **UI mode flag without behavioural separation:** a source/original-view control must exercise a distinct source-preserving path; accepting a mode flag and ignoring it creates a false capability boundary.
 
 ## Decision register
 

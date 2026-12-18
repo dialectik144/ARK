@@ -5,12 +5,12 @@
 ARK keeps one random-access Kotlin reader. Production cluster decompression is added inside that reader before blob extraction.
 
 Current ZIM cluster handling:
-- compression 0: uncompressed path;
-- compression 1: legacy zlib, rejected explicitly;
-- compression 2: legacy bzip2, rejected explicitly;
+- compression 1: uncompressed path;
+- compression 2: legacy zip, rejected explicitly;
+- compression 3: legacy bzip2, rejected explicitly;
 - compression 4: XZ/LZMA2 via XZ for Java;
 - compression 5: Zstandard via qyntrax unzstd;
-- extended clusters: supported with 8-byte blob offsets;
+- extended clusters: currently rejected explicitly; 8-byte blob-offset support is not yet implemented in the active reader;
 - unsupported/legacy compression: fail openly.
 
 Both selected decoders are Java/JVM dependencies and do not require ARK to bridge SAF file descriptors into libzim. The existing SAF RandomAccessSource remains the only archive I/O path.
