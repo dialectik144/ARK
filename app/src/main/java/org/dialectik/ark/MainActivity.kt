@@ -97,7 +97,8 @@ class MainActivity : AppCompatActivity() {
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
      action("Preview archive entries") { if(!busy) previewEntries(uri) }
-     action("Read first available entry") { if(!busy) readFirstEntry(uri) }\n     action("View first entry source") { if(!busy) readFirstEntry(uri,originalOnly=true) }
+     action("Read first available entry") { if(!busy) readFirstEntry(uri) }
+     action("View first entry source") { if(!busy) readFirstEntry(uri,originalOnly=true) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
