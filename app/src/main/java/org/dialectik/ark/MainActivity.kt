@@ -153,6 +153,11 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
+ private fun semanticStatus(result:QueryOrchestrationResult):String = when(result) {
+  is QueryOrchestrationResult.Ready -> "Semantic coverage: "+result.evaluation.bundle.coverage.name+"."
+  is QueryOrchestrationResult.Unavailable -> result.reason
+ }
+
  private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 matched at registration."
   "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
