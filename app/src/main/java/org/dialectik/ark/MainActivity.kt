@@ -400,10 +400,13 @@ class MainActivity : AppCompatActivity() {
      require(report.offsetsInRange) { report.reason }
      val entry=ZimDirectory.preview(source,report.header,48).firstOrNull { it.kind==ZimEntryKind.CONTENT }
       ?: error("No content entry was found in the first part of the index.")
-     val bytes=ZimCluster.readBlob(source,report.header,entry)
+     val registered=archives.firstOrNull { it.optString("uri")==uri.toString() }
+     val packageId=registered?.optString("packageId")?.takeIf(String::isNotBlank) ?: "zim."+report.header.archiveId
+     val read=ZimCluster.readBlobWithProvenance(source,report.header,entry,packageId,report.header.archiveId)
+     val bytes=read.bytes
      val text=String(bytes,Charsets.UTF_8).replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
      require(text.isNotBlank()) { "The first readable item is empty." }
-     entry.title.ifBlank { entry.path }+"\\n\\n"+text.take(4000)
+     entry.title.ifBlank { entry.path }+"\\n"+read.sourceRef.packageId+" → "+read.sourceRef.documentId+" → "+read.sourceRef.revision+" → "+read.sourceRef.spanId+"\\n\\n"+text.take(4000)
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(
@@ -457,7 +460,7 @@ class MainActivity : AppCompatActivity() {
     val header=report.header
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: "").put("integrity",integrity)
+    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
    }
    runOnUiThread {
     if(!isDestroyed) {

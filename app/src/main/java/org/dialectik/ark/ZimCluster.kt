@@ -1,63 +1,97 @@
 package org.dialectik.ark
 
+import com.qyntrax.unzstd.ZstdInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.tukaani.xz.XZInputStream
 
-/**
- * Bounded reader for uncompressed ZIM clusters. Compressed codecs are rejected
- * explicitly until they are provided by a reviewed native implementation.
- */
+data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int)
+
 object ZimCluster {
-    private const val POINTER_BYTES=8L
-    private const val INFO_BYTES=1L
-    private const val MAX_BLOB_BYTES=2*1024*1024
+    private const val MAX_COMPRESSED_CLUSTER=32*1024*1024
+    private const val MAX_DECOMPRESSED_CLUSTER=64*1024*1024
 
-    fun readBlob(source:RandomAccessSource, header:ZimHeader, entry:ZimEntry):ByteArray {
-        require(entry.kind==ZimEntryKind.CONTENT) { "Only content entries have data." }
-        val cluster=entry.cluster ?: error("Content entry has no cluster.")
-        val blob=entry.blob ?: error("Content entry has no blob.")
-        require(cluster<header.clusters) { "Entry points outside the archive clusters." }
-        val clusterPointer=readU64(source,checkedAdd(header.clusterPointerPosition,checkedMultiply(cluster,POINTER_BYTES)))
-        require(clusterPointer>=0) { "Cluster offset is unsupported." }
-        val info=ByteArray(1)
-        require(source.read(clusterPointer,info)==1) { "Could not read cluster information." }
-        val compression=info[0].toInt() and 0x0f
-        require(compression==0) { compressionMessage(compression) }
-        val width=if((info[0].toInt() and 0x10)!=0) 8 else 4
-        val first=readOffset(source,clusterPointer+INFO_BYTES,width)
-        require(first>=2L*width && first%width==0L) { "Cluster offset table is invalid." }
-        require(first<=65536L*width) { "Cluster has too many items for this preview." }
-        val table=ByteArray(first.toInt())
-        require(source.read(clusterPointer+INFO_BYTES,table)==table.size) { "Could not read cluster offsets." }
-        val offsets=(0 until (first/width).toInt()).map { offsetFrom(table,it*width,width) }
-        require(blob>=0 && blob+1<offsets.size) { "Entry points outside this cluster." }
-        val start=offsets[blob.toInt()]
-        val end=offsets[blob.toInt()+1]
-        require(end>=start) { "Cluster offsets are not ordered." }
-        val bytes=end-start
-        require(bytes<=MAX_BLOB_BYTES) { "Entry is larger than the safe preview limit." }
-        val result=ByteArray(bytes.toInt())
-        require(source.read(clusterPointer+INFO_BYTES+start,result)==result.size) { "Could not read complete entry data." }
-        return result
+    fun readBlob(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry):ByteArray =
+        readBlobWithProvenance(source,header,entry,"unregistered","unknown").bytes
+
+    fun readBlobWithProvenance(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry,packageId:String,revision:String):ZimBlobRead {
+        require(entry.kind==ZimEntryKind.CONTENT) { "Entry is not content" }
+        require(entry.cluster in 0 until header.clusters) { "Cluster index is outside the archive" }
+        val start=readU64(source,header.clusterPointerPosition+entry.cluster*8)
+        val end=clusterEnd(source,header,entry.cluster,start)
+        require(end>start+1) { "Cluster boundary is invalid" }
+        val info=readExact(source,start,1)[0].toInt() and 0xff
+        val compression=info and 0x0f
+        val extended=(info and 0x10)!=0
+        require(!extended) { "Extended ZIM clusters are not supported yet" }
+        val bodyLength=end-start-1
+        require(bodyLength in 1..MAX_COMPRESSED_CLUSTER.toLong()) { "Compressed cluster exceeds ARK's current safety bound" }
+        val body=readExact(source,start+1,bodyLength.toInt())
+        val cluster=when(compression) {
+            0,1 -> body
+            4 -> decompressBounded(XZInputStream(ByteArrayInputStream(body)))
+            5 -> decompressBounded(ZstdInputStream(ByteArrayInputStream(body)))
+            else -> error("Unsupported ZIM cluster compression type "+compression)
+        }
+        val blob=extractBlob(cluster,entry.blob,4)
+        val ref=SourceRef(packageId,entry.path.ifBlank { "entry-"+entry.index },revision,"cluster:"+entry.cluster+"/blob:"+entry.blob)
+        return ZimBlobRead(blob,ref,compression)
     }
 
-    private fun compressionMessage(code:Int):String = when(code) {
-        1 -> "This entry uses zlib compression, which is not enabled yet."
-        2 -> "This entry uses bzip2 compression, which is not enabled yet."
-        4 -> "This entry uses LZMA compression, which is not enabled yet."
-        5 -> "This entry uses zstd compression, which is not enabled yet."
-        else -> "This entry uses an unsupported compression method."
+    private fun clusterEnd(source:RandomAccessSource,header:ZimHeader,index:Long,start:Long):Long {
+        if(index+1<header.clusters) return readU64(source,header.clusterPointerPosition+(index+1)*8)
+        require(header.checksumPosition>start) { "Last cluster boundary is unavailable" }
+        return header.checksumPosition
     }
-    private fun readU64(source:RandomAccessSource,position:Long):Long {
-        val bytes=ByteArray(8); require(source.read(position,bytes)==8) { "Could not read archive pointer." }
-        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).long
+
+    private fun decompressBounded(input:java.io.InputStream):ByteArray {
+        input.use { stream ->
+            val out=ByteArrayOutputStream()
+            val buffer=ByteArray(32*1024)
+            var total=0
+            while(true) {
+                val n=stream.read(buffer)
+                if(n<0) break
+                if(n==0) continue
+                total+=n
+                require(total<=MAX_DECOMPRESSED_CLUSTER) { "Decompressed cluster exceeds ARK's current safety bound" }
+                out.write(buffer,0,n)
+            }
+            return out.toByteArray()
+        }
     }
-    private fun readOffset(source:RandomAccessSource,position:Long,width:Int):Long {
-        val bytes=ByteArray(width); require(source.read(position,bytes)==width) { "Could not read cluster offset." }
-        return offsetFrom(bytes,0,width)
+
+    internal fun extractBlob(cluster:ByteArray,blobIndex:Long,offsetWidth:Int):ByteArray {
+        require(offsetWidth==4 || offsetWidth==8)
+        require(cluster.size>=offsetWidth*2) { "Cluster offset table is truncated" }
+        val first=readOffset(cluster,0,offsetWidth)
+        require(first>=offsetWidth*2L && first<=cluster.size) { "Invalid first blob offset" }
+        require(first%offsetWidth==0L) { "Blob offset table is misaligned" }
+        val count=first/offsetWidth-1
+        require(blobIndex in 0 until count) { "Blob index is outside the cluster" }
+        val a=readOffset(cluster,(blobIndex*offsetWidth).toInt(),offsetWidth)
+        val b=readOffset(cluster,((blobIndex+1)*offsetWidth).toInt(),offsetWidth)
+        require(a in first..b && b<=cluster.size) { "Invalid blob bounds" }
+        return cluster.copyOfRange(a.toInt(),b.toInt())
     }
-    private fun offsetFrom(bytes:ByteArray,index:Int,width:Int):Long =
-        ByteBuffer.wrap(bytes,index,width).order(ByteOrder.LITTLE_ENDIAN).let { if(width==8) it.long else it.int.toLong() and 0xffffffffL }
-    private fun checkedAdd(a:Long,b:Long):Long = try { Math.addExact(a,b) } catch(_:ArithmeticException) { error("Archive offset is too large.") }
-    private fun checkedMultiply(a:Long,b:Long):Long = try { Math.multiplyExact(a,b) } catch(_:ArithmeticException) { error("Archive offset is too large.") }
+
+    private fun readOffset(bytes:ByteArray,at:Int,width:Int):Long {
+        require(at>=0 && at+width<=bytes.size)
+        val b=ByteBuffer.wrap(bytes,at,width).order(ByteOrder.LITTLE_ENDIAN)
+        return if(width==4) b.int.toLong() and 0xffffffffL else b.long
+    }
+    private fun readU64(source:RandomAccessSource,position:Long):Long =
+        ByteBuffer.wrap(readExact(source,position,8)).order(ByteOrder.LITTLE_ENDIAN).long
+    private fun readExact(source:RandomAccessSource,position:Long,size:Int):ByteArray {
+        val out=ByteArray(size); var done=0
+        while(done<size) {
+            val part=ByteArray(size-done)
+            val n=source.readAt(position+done,part)
+            require(n>0) { "Unexpected end of archive" }
+            part.copyInto(out,done,0,n); done+=n
+        }
+        return out
+    }
 }

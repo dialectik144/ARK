@@ -33,3 +33,12 @@ Manual device testing remains deferred by founder until a meaningful milestone. 
 The production compressed-ZIM direction is now narrowed to the official Kiwix Java/Kotlin binding. Upstream org.kiwix.libzim.Archive accepts FileDescriptor directly, including embedded and multi-descriptor forms. This removes the need to assume /proc/self/fd path compatibility and gives ARK a direct conceptual SAF bridge while retaining the no-copy goal.
 
 Do not add a mystery prebuilt AAR. Next checkpoint: pin an upstream revision and make the native AAR acquisition/build reproducible and integrity-verifiable in CI; then add an Android adapter that owns the ParcelFileDescriptor for the native archive lifetime. Physical SAF/native compatibility remains empirical.
+
+
+## Compressed cluster implementation — 2026-12-19
+
+Immediate reader direction changed after format/dependency verification: preserve the existing Kotlin RandomAccessSource/ZimCluster reader and add decompression inside it. Modern ZIM compression values used here are 4 = XZ/LZMA2 and 5 = Zstandard. Aircompressor was rejected for Android compatibility; XZ for Java and qyntrax unzstd are the selected JVM decoders.
+
+The implementation bounds compressed/decompressed cluster memory, rejects extended clusters explicitly, derives cluster extent from the next cluster pointer/checksum position, and returns provenance-bearing reads. Native libzim remains fallback/optimisation only.
+
+CI must pass before this checkpoint is considered valid. Physical compressed-ZIM support remains unproven until device testing.

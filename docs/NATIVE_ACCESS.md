@@ -1,38 +1,34 @@
-# Native ZIM access
+# ZIM decompression path
 
-## Selected integration direction
+## Current Phase 1B decision
 
-ARK should use the official Kiwix Java/Kotlin libzim/libkiwix binding rather than implement production compression codecs itself.
+ARK keeps one random-access Kotlin reader. Production cluster decompression is added inside that reader before blob extraction.
 
-The current upstream binding exposes org.kiwix.libzim.Archive constructors that accept a java.io.FileDescriptor directly, plus descriptor + offset/size and FdInput[] forms. This is materially better for ARK than assuming libzim requires a filesystem path.
+Current ZIM cluster handling:
+- compression 0/1: existing uncompressed path;
+- compression 4: XZ/LZMA2 via XZ for Java;
+- compression 5: Zstandard via qyntrax unzstd;
+- extended clusters: fail openly for now;
+- unsupported/legacy compression: fail openly.
 
-Android SAF can provide a read-only ParcelFileDescriptor. The intended adapter therefore owns the ParcelFileDescriptor for at least as long as the native Archive uses its FileDescriptor. The descriptor must not be closed immediately after construction unless upstream lifetime semantics are proven to permit that.
+Both selected decoders are Java/JVM dependencies and do not require ARK to bridge SAF file descriptors into libzim. The existing SAF RandomAccessSource remains the only archive I/O path.
 
-Conceptual boundary:
+Compressed cluster reads are bounded before and after decompression. ARK currently rejects compressed clusters over 32 MiB and decompressed clusters over 64 MiB rather than risking uncontrolled memory growth. These are safety bounds, not ZIM format limits, and may be revised from measurements.
 
-content URI -> ContentResolver.openFileDescriptor(uri, read-only) -> held ParcelFileDescriptor -> FileDescriptor -> libzim Archive
+The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer.
 
-No archive copy is introduced by this design.
+Each provenance-aware blob read returns the content plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span.
 
-## Why not integrate a binary blindly
+## Dependency correction
 
-Upstream documents building its Android AAR and importing the generated AAR. ARK does not currently pin or reproduce that native artifact. A native binary must not be committed or downloaded without a pinned upstream revision, licence record, integrity hash and reproducible CI acquisition/build procedure.
+Do not use Aircompressor for Android. Its current Java implementation requires JVM facilities that are not a safe fit for Android ART. ARK instead uses:
+- org.tukaani:xz for XZ/LZMA2;
+- com.qyntrax:unzstd for pure-Java Zstandard decoding.
 
-The next native checkpoint is therefore to pin an upstream java-libkiwix/libzim revision and make CI produce or verify the AAR, then introduce the Android adapter behind an interface.
+## Native fallback
 
-## Empirical requirements
+The official Kiwix Java binding's FileDescriptor support remains a valid future fallback or optimisation if real measurements show the Kotlin/JVM path is insufficient. It is no longer the immediate Phase 1B dependency.
 
-Even though the API accepts FileDescriptor, these remain device experiments rather than assumptions:
+## Empirical gate
 
-- a SAF provider's descriptor remains seekable for real compressed reads;
-- the descriptor remains valid for the complete Archive lifetime;
-- reopen after process restart works from a persisted URI grant;
-- very large archives behave correctly under Android storage/provider constraints;
-- split ZIM archives work through the chosen descriptor form;
-- memory/cache settings are safe under real pressure.
-
-ARK's existing random-access diagnostic remains useful, but it is not proof of native compatibility.
-
-## Current fallback
-
-The pure Kotlin reader remains available for header/directory inspection and bounded uncompressed blobs. Compressed clusters continue to fail explicitly until the reviewed native path is actually integrated.
+Do not claim production compressed-ZIM support until real compressed articles are opened on the target Android device. The device test should sample at least ten articles from different clusters and record latency, memory behaviour and largest observed cluster.

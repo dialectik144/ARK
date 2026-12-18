@@ -10,5 +10,7 @@ android {
 dependencies {
  testImplementation("junit:junit:4.13.2")
  implementation("androidx.appcompat:appcompat:1.7.0")
+ implementation("org.tukaani:xz:1.13")
+ implementation("com.qyntrax:unzstd:0.1.0")
  implementation("com.google.android.material:material:1.12.0")
 }
