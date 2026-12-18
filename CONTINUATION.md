@@ -9,3 +9,5 @@ Next: verify CI build, inspect merged manifest, obtain debug APK for founder tes
 
 ## First CI attempt
 Run 50337158208 failed before compilation: setup-android@v3 requested obsolete SDK package tools. Removed that action; use runner sdkmanager directly for SDK 35 and build tools 35.0.0. Retry pending; no APK or device test verified.
+
+Second CI attempt 50337628490 failed at command -v sdkmanager (not on PATH). Locate SDK manager under runner SDK root explicitly and export ANDROID_HOME. Compilation remains unverified.
