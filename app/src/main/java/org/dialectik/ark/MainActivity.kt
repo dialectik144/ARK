@@ -17,6 +17,7 @@ class MainActivity : AppCompatActivity() {
  private val worker = Executors.newSingleThreadExecutor()
  private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
  private val readinessPrefs by lazy { getSharedPreferences("readiness", MODE_PRIVATE) }
+ private val assistantPrefs by lazy { getSharedPreferences("assistant_scope", MODE_PRIVATE) }
  private val downloadQueue by lazy { KiwixDownloadQueue(this) }
  private val archives = mutableListOf<JSONObject>()
  private lateinit var body: LinearLayout
@@ -229,6 +230,7 @@ class MainActivity : AppCompatActivity() {
  private fun assistantPanel() {
   val device=DeviceProfileCollector.collect(this)
   val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  val scope=assistantScope()
   val plan=LocalModelPlanner.plan(device)
   line("Optional offline assistant")
   line("ARK works without an AI model. A future assistant can help organise and explain your locally available information, but it cannot replace the readiness plan, source material or emergency advice.")
@@ -240,10 +242,12 @@ class MainActivity : AppCompatActivity() {
    line("Best fit for this device: "+recommendation.title+"\nAbout "+formatBytes(recommendation.downloadBytes)+" storage. "+recommendation.description)
   }
   line("Model downloads are not configured in this build. Nothing is downloaded, and this screen sends no device or personal information anywhere.")
+  line("Assistant access: "+scope.summary())
+  action("Choose assistant access") { chooseAssistantScope() }
   action("Review assistant context") {
    val packet=AssistantContextBuilder.build(profile,archives.map {
     AssistantArchiveCandidate(it.optString("name","Knowledge archive"),it.optString("packageId").takeIf(String::isNotBlank),it.optString("integrity"))
-   })
+   }, assistantResourceCandidates(), scope)
    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Local assistant context")
     .setMessage(packet.displayText()).setPositiveButton("Close",null).show()
   }
@@ -251,6 +255,33 @@ class MainActivity : AppCompatActivity() {
    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("How it works")
     .setMessage("You choose whether to install a model. Before an assistant can use information, ARK will show what is included. It will receive the selected situation, confirmed resources and relevant local material—not private file locations. It must show sources and uncertainty, and it cannot silently change the readiness plan.")
     .setPositiveButton("Close",null).show()
+  }
+ }
+ private fun assistantScope()=AssistantScope(
+  assistantPrefs.getBoolean("situation",true),
+  assistantPrefs.getBoolean("knowledge",true),
+  assistantPrefs.getBoolean("resources",false)
+ )
+ private fun chooseAssistantScope() {
+  val scope=assistantScope()
+  val labels=arrayOf("Starting situation","Knowledge references","Resource inventory")
+  val checked=booleanArrayOf(scope.includeSituation,scope.includeKnowledgeReferences,scope.includeResourceInventory)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Assistant access")
+   .setMessage("Choose what a future local assistant may use. You can change this at any time.")
+   .setMultiChoiceItems(labels,checked) { _,which,isChecked -> checked[which]=isChecked }
+   .setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
+    assistantPrefs.edit().putBoolean("situation",checked[0]).putBoolean("knowledge",checked[1]).putBoolean("resources",checked[2]).apply()
+    render()
+   }.show()
+ }
+ private fun assistantResourceCandidates():List<AssistantResourceCandidate> {
+  val items=try { JSONArray(getSharedPreferences("resources",MODE_PRIVATE).getString("items","[]") ?: "[]") } catch (_:Exception) { JSONArray() }
+  return (0 until items.length()).mapNotNull { index ->
+   items.optJSONObject(index)?.let { item ->
+    val name=item.optString("name").trim()
+    val unit=item.optString("unit").trim()
+    if(name.isBlank() || unit.isBlank()) null else AssistantResourceCandidate(name,item.optDouble("quantity"),unit)
+   }
   }
  }
  private fun resourceInventory() {

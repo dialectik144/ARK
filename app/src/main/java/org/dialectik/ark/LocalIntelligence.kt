@@ -56,24 +56,47 @@ object DeviceProfileCollector {
 }
 
 data class AssistantArchiveReference(val name:String,val packageId:String?,val integrity:String)
-
 data class AssistantArchiveCandidate(val name:String,val packageId:String?,val integrityState:String)
+data class AssistantResourceCandidate(val name:String,val quantity:Double,val unit:String)
+
+data class AssistantScope(
+    val includeSituation:Boolean=true,
+    val includeKnowledgeReferences:Boolean=true,
+    val includeResourceInventory:Boolean=false
+) {
+    fun summary():String = listOfNotNull(
+        "situation".takeIf { includeSituation },
+        "knowledge".takeIf { includeKnowledgeReferences },
+        "resources".takeIf { includeResourceInventory }
+    ).joinToString(", ").ifBlank { "nothing selected" }
+}
 
 data class AssistantContextPacket(
-    val situation:String,
-    val archives:List<AssistantArchiveReference>
+    val situation:String?,
+    val archives:List<AssistantArchiveReference>,
+    val resources:List<AssistantResourceCandidate>
 ) {
     fun displayText():String {
-        val sources=if(archives.isEmpty()) "No local knowledge archives are registered." else archives.joinToString("\n") {
+        val situationText=situation ?: "Not included."
+        val sources=if(archives.isEmpty()) "Not included or no local knowledge archives are registered." else archives.joinToString("\n") {
             "• "+it.name+(it.packageId?.let { id -> " ("+id+")" } ?: "")+" — "+it.integrity
         }
-        return "Included if you later enable a local assistant:\n\nSituation: "+situation+"\n\nKnowledge references:\n"+sources+"\n\nFile locations, downloads and personal data are not included in this preview."
+        val resourceText=if(resources.isEmpty()) "Not included or no resources saved." else resources.joinToString("\n") {
+            "• "+it.name+": "+it.quantity+" "+it.unit
+        }
+        return "Included if you later enable a local assistant:\n\nSituation: "+situationText+"\n\nKnowledge references:\n"+sources+"\n\nResource inventory:\n"+resourceText+"\n\nFile locations, downloads and other personal data are not included in this preview."
     }
 }
 
 object AssistantContextBuilder {
-    fun build(profile:ScenarioProfile, archives:List<AssistantArchiveCandidate>):AssistantContextPacket =
-        AssistantContextPacket(profile.title,archives.map {
+    fun build(
+        profile:ScenarioProfile,
+        archives:List<AssistantArchiveCandidate>,
+        resources:List<AssistantResourceCandidate> = emptyList(),
+        scope:AssistantScope = AssistantScope()
+    ):AssistantContextPacket = AssistantContextPacket(
+        if(scope.includeSituation) profile.title else null,
+        if(scope.includeKnowledgeReferences) archives.map {
             AssistantArchiveReference(
                 it.name,
                 it.packageId,
@@ -83,5 +106,7 @@ object AssistantContextBuilder {
                     else -> "not verified"
                 }
             )
-        })
+        } else emptyList(),
+        if(scope.includeResourceInventory) resources else emptyList()
+    )
 }
