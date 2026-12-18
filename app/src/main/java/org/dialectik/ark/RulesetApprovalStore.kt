@@ -8,7 +8,7 @@ class RulesetApproval private constructor(
  val packageId:String,val packageVersion:String,val payloadSha256:String,val policyId:String
 ) {
  companion object {
-  private fun create(manifest:PackageManifest):RulesetApproval =
+  internal fun create(manifest:PackageManifest):RulesetApproval =
    RulesetApproval(manifest.id,manifest.version,manifest.sha256.lowercase(),USER_APPROVAL_POLICY)
   internal fun loadExact(root:File,manifest:PackageManifest):RulesetApproval? {
    val file=File(root,"ruleset-approvals/"+key(manifest)+".properties")

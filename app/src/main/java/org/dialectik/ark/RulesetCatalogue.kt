@@ -28,7 +28,7 @@ object RulesetCatalogue {
    is RulesetCatalogueResult.Rejected -> mutableListOf()
   }
   existing.removeAll { it.manifest.id==record.manifest.id && it.manifest.version==record.manifest.version }
-  existing += InstalledRulesetCatalogueEntry(record.manifest,record.payloadFile,record.trustAssessment)
+  existing += InstalledRulesetCatalogueEntry(record.manifest,record.payloadFile)
   return write(root,existing)
  }
 
@@ -67,7 +67,7 @@ object RulesetCatalogue {
   when(val loaded=load(root)) {
    is RulesetCatalogueResult.Rejected -> listOf(RulesetAuthorityPipelineResult.Rejected(loaded.reason))
    is RulesetCatalogueResult.Loaded -> loaded.entries.map {
-    RulesetInstaller.loadAuthority(InstalledRulesetRecord(it.manifest,it.payloadFile,it.trustAssessment))
+    RulesetApprovalStore.loadExact(root,it.manifest)?.let { approval -> RulesetInstaller.loadAuthority(InstalledRulesetRecord(it.manifest,it.payloadFile,approval)) }\n     ?: RulesetAuthorityPipelineResult.Rejected("Exact user approval is missing for installed RULESET.")
    }
   }
 
