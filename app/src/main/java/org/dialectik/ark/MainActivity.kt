@@ -56,13 +56,13 @@ class MainActivity : AppCompatActivity() {
   line(page)
   when(page) {
    "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available.") }
-   "Acquire" -> { line("Import an existing local ZIM archive without copying it. Downloads and verification are not implemented."); action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
+   "Acquire" -> { line("Import an existing local ZIM archive without copying it. Downloads and verification are not implemented."); line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url) }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
-    line("Search saved archive names and metadata only. Article search is not implemented.")
+    line("Search saved archive names and knowledge source descriptions. Article search is not implemented.")
     val input=EditText(this).apply { hint="Archive name"; setSingleLine(true) }; body.addView(input)
     val results=TextView(this); body.addView(results)
-    fun search() { val q=input.text.toString().trim(); results.text=archives.filter { it.optString("name").contains(q,true) }.joinToString("\n") { it.optString("name") }.ifEmpty { "No matching archives" } }
+    fun search() { val q=input.text.toString().trim(); results.text=(archives.filter { it.optString("name").contains(q,true) }.map { "Local archive: "+it.optString("name") } + KnowledgeCatalog.search(q).map { "Source: "+it.name+" — "+it.description }).joinToString("\n").ifEmpty { "No matches" } }
     action("Search library") { search() }; search()
    }
    else -> {
