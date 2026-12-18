@@ -439,6 +439,13 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
+ private fun showSynthesisSources(run:SynthesisRunResult.Completed) {
+  val message=run.packet.evidence.joinToString("\n\n") { e ->
+   "["+e.citationId+"] "+e.source.packageId+" → "+e.source.documentId+" → "+e.source.revision+" → "+(e.source.spanId ?: "")+"\n"+e.text
+  }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Exact synthesis sources").setMessage(message.ifBlank { "No cited sources." }).setPositiveButton("Close",null).show()
+ }
+
  private fun modelPreference():ModelPreference? =
   assistantPrefs.getString("model_preference",null)?.let { runCatching { ModelPreference.valueOf(it) }.getOrNull() }
  private fun chooseModelPreference() {
