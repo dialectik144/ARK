@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
      action("Preview archive entries") { if(!busy) previewEntries(uri) }
+     action("Read first available entry") { if(!busy) readFirstEntry(uri) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -192,6 +193,27 @@ class MainActivity : AppCompatActivity() {
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(
     { preview -> if(preview.isBlank()) "No index entries were found." else "Archive index preview:\n"+preview },
     { "Could not read archive index: "+(it.message ?: "Unknown error") }
+   ) } }
+  }
+ }
+ private fun readFirstEntry(uri:Uri) {
+  busy=true; status.text="Opening archive entry…"
+  worker.execute {
+   val result=runCatching {
+    SafRandomAccessSource(contentResolver,uri).use { source ->
+     val report=ZimArchiveProbe.probe(source,source.reportedLength)
+     require(report.offsetsInRange) { report.reason }
+     val entry=ZimDirectory.preview(source,report.header,48).firstOrNull { it.kind==ZimEntryKind.CONTENT }
+      ?: error("No content entry was found in the first part of the index.")
+     val bytes=ZimCluster.readBlob(source,report.header,entry)
+     val text=String(bytes,Charsets.UTF_8).replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
+     require(text.isNotBlank()) { "The first readable item is empty." }
+     entry.title.ifBlank { entry.path }+"\\n\\n"+text.take(4000)
+    }
+   }
+   runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(
+    { text -> text },
+    { "Could not open an entry: "+(it.message ?: "Unknown error") }
    ) } }
   }
  }
