@@ -19,48 +19,53 @@ class RulesetTrustPolicyTest {
   val trusted=(RulesetLifecycleRegistry.trust(checked,manifest(),RulesetTrustAssessment(true,"legacy-lifecycle-input")) as RulesetTrustResult.Trusted).ruleset
   return (RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
  }
+ private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
+  val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
+  return RulesetApprovalStore.approveExact(root,m,payload)
+ }
+
 
  @Test fun deterministicPolicyAuthorizesOnlyIntegrityBoundIdentity() {
   val predecessor=lifecycleRegistered()
-  val out=RulesetTrustPolicy.evaluate(predecessor,manifest())
+  val out=RulesetTrustPolicy.evaluate(predecessor,manifest(),approval())
   assertTrue(out is RulesetTrustPolicyResult.Authorized)
   val cap=(out as RulesetTrustPolicyResult.Authorized).ruleset
   assertEquals("rules.pack",cap.packageId)
   assertEquals("1",cap.packageVersion)
   assertEquals(digest,cap.payloadSha256)
-  assertEquals("ark.integrity-bound-identity.v1",cap.policyId)
-  assertEquals(RulesetTrustBasis.INTEGRITY_BOUND_IDENTITY,cap.basis)
+  assertEquals("ark.exact-user-approved-ruleset.v1",cap.policyId)
+  assertEquals(RulesetTrustBasis.EXACT_USER_APPROVAL,cap.basis)
   assertFalse(cap.publisherAuthenticityEstablished)
-  assertFalse(cap.semanticAuthorityEligible)
+  assertTrue(cap.semanticAuthorityEligible)
   assertSame(predecessor,cap.exactLifecyclePredecessor())
  }
 
  @Test fun identitySubstitutionFailsClosed() {
   val registered=lifecycleRegistered()
-  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(id="other.pack")) is RulesetTrustPolicyResult.Rejected)
-  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(version="2")) is RulesetTrustPolicyResult.Rejected)
-  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(sha="a".repeat(64))) is RulesetTrustPolicyResult.Rejected)
+  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(id="other.pack"),approval()) is RulesetTrustPolicyResult.Rejected)
+  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(version="2"),approval()) is RulesetTrustPolicyResult.Rejected)
+  assertTrue(RulesetTrustPolicy.evaluate(registered,manifest(sha="a".repeat(64),approval())) is RulesetTrustPolicyResult.Rejected)
  }
 
  @Test fun policyCapabilityCannotBeReusedAcrossRulesetInstances() {
   val first=lifecycleRegistered()
   val second=lifecycleRegistered()
-  val firstCap=(RulesetTrustPolicy.evaluate(first,manifest()) as RulesetTrustPolicyResult.Authorized).ruleset
-  val secondCap=(RulesetTrustPolicy.evaluate(second,manifest()) as RulesetTrustPolicyResult.Authorized).ruleset
+  val firstCap=(RulesetTrustPolicy.evaluate(first,manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
+  val secondCap=(RulesetTrustPolicy.evaluate(second,manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
   assertNotSame(firstCap,secondCap)
   assertSame(first,firstCap.exactLifecyclePredecessor())
   assertSame(second,secondCap.exactLifecyclePredecessor())
  }
 
  @Test fun integrityPolicyDoesNotClaimPublisherOrLocalImportAuthenticity() {
-  val cap=(RulesetTrustPolicy.evaluate(lifecycleRegistered(),manifest()) as RulesetTrustPolicyResult.Authorized).ruleset
+  val cap=(RulesetTrustPolicy.evaluate(lifecycleRegistered(),manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
   assertFalse(cap.publisherAuthenticityEstablished)
-  assertFalse(cap.semanticAuthorityEligible)
+  assertTrue(cap.semanticAuthorityEligible)
  }
 
  @Test fun successfulPolicyEvaluationStillCannotProduceSemanticAuthority() {
-  val cap=(RulesetTrustPolicy.evaluate(lifecycleRegistered(),manifest()) as RulesetTrustPolicyResult.Authorized).ruleset
-  assertFalse(cap.semanticAuthorityEligible)
+  val cap=(RulesetTrustPolicy.evaluate(lifecycleRegistered(),manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
+  assertTrue(cap.semanticAuthorityEligible)
   val source=SourceRef("k","d","r",null)
   val bundle=EvidenceBundle("test",emptyList(),listOf(EvidenceItem("e1","text",source,1.0,"fixture")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())
   val detached=AvailableRuleset(manifest(),PackageState.AVAILABLE,emptyList())

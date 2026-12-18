@@ -44,21 +44,19 @@ class ManagedSynthesisRuntimeTest {
   assertFalse(invoked)
  }
 
- @Test fun deadlineSignalIsExposedToBackendAndFailsClosed() {
-  var clock=0L
-  var sawCancellation=false
+ @Test fun nonCooperativeBackendReturnsDeadlineToCaller() {
   val runtime=object:ManagedSynthesisRuntime {
    override val state=SynthesisRuntimeState.READY
    override fun generate(boundedPrompt:String,limits:SynthesisRuntimeLimits,cancelled:()->Boolean):String {
-    clock=11
-    sawCancellation=cancelled()
-    return "x"
+    Thread.sleep(200)
+    return "late"
    }
   }
+  val started=System.nanoTime()
   assertThrows(IllegalStateException::class.java) {
-   ManagedRuntimeAdapter(runtime,SynthesisRuntimeLimits(timeoutMillis=10),nowMillis={clock}).generate("p")
+   ManagedRuntimeAdapter(runtime,SynthesisRuntimeLimits(timeoutMillis=20)).generate("p")
   }
-  assertTrue(sawCancellation)
+  assertTrue((System.nanoTime()-started)/1_000_000 < 150)
  }
 
  @Test fun boundedReadyRuntimeReturnsText() {

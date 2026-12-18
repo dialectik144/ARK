@@ -13,7 +13,12 @@ class RulesetCatalogueTest {
  }
  private fun root():File=java.nio.file.Files.createTempDirectory("ark-catalogue").toFile().apply{deleteOnExit()}
  private fun installed(root:File):InstalledRulesetRecord =
-  (RulesetInstaller.install(root,manifest(),bytes,RulesetTrustAssessment(true,"explicit-test-policy")) as RulesetInstallResult.Installed).record
+  (RulesetInstaller.install(root,manifest(),bytes,approval()) as RulesetInstallResult.Installed).record
+ private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
+  val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
+  return RulesetApprovalStore.approveExact(root,m,payload)
+ }
+
 
  @Test fun catalogueSurvivesReloadAndReconstructsAuthority() {
   val root=root(); val record=installed(root)

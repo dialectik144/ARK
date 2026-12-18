@@ -13,9 +13,14 @@ class RulesetInstallerTest {
   return PackageManifest("rules.pack","1","Rules","Fixture","https://example.org/rules.json","json",bytes.size.toLong(),digest,"test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
  }
  private fun root():File=java.nio.file.Files.createTempDirectory("ark-ruleset").toFile().apply { deleteOnExit() }
+ private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
+  val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
+  return RulesetApprovalStore.approveExact(root,m,payload)
+ }
+
 
  @Test fun installSnapshotsExactBytesAndReconstructsAuthority() {
-  val result=RulesetInstaller.install(root(),manifest(),bytes,RulesetTrustAssessment(true,"explicit-test-policy"))
+  val result=RulesetInstaller.install(root(),manifest(),bytes,approval())
   assertTrue(result is RulesetInstallResult.Installed)
   val record=(result as RulesetInstallResult.Installed).record
   assertArrayEquals(bytes,record.payloadFile.readBytes())
@@ -24,14 +29,14 @@ class RulesetInstallerTest {
 
  @Test fun callerMutationAfterInstallCannotChangeStoredPayload() {
   val mutable=bytes.copyOf()
-  val result=RulesetInstaller.install(root(),manifest(),mutable,RulesetTrustAssessment(true,"explicit-test-policy")) as RulesetInstallResult.Installed
+  val result=RulesetInstaller.install(root(),manifest(),mutable,approval()) as RulesetInstallResult.Installed
   mutable[0]=' '.code.toByte()
   assertArrayEquals(bytes,result.record.payloadFile.readBytes())
   assertTrue(RulesetInstaller.loadAuthority(result.record) is RulesetAuthorityPipelineResult.Authorized)
  }
 
  @Test fun tamperedStoredBytesFailAuthorityReconstruction() {
-  val result=RulesetInstaller.install(root(),manifest(),bytes,RulesetTrustAssessment(true,"explicit-test-policy")) as RulesetInstallResult.Installed
+  val result=RulesetInstaller.install(root(),manifest(),bytes,approval()) as RulesetInstallResult.Installed
   result.record.payloadFile.appendText(" ")
   assertTrue(RulesetInstaller.loadAuthority(result.record) is RulesetAuthorityPipelineResult.Rejected)
  }
@@ -48,7 +53,7 @@ class RulesetInstallerTest {
   val digest=MessageDigest.getInstance("SHA-256").digest(malformed).joinToString(""){"%02x".format(it)}
   val bad=manifest().copy(bytes=malformed.size.toLong(),sha256=digest)
   val root=root()
-  val result=RulesetInstaller.install(root,bad,malformed,RulesetTrustAssessment(true,"explicit-test-policy"))
+  val result=RulesetInstaller.install(root,bad,malformed,approval(bad,malformed))
   assertTrue(result is RulesetInstallResult.Rejected)
   assertFalse(File(root,"rulesets").listFiles()?.any() ?: false)
  }

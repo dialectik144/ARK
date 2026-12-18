@@ -17,7 +17,7 @@ class AuthoritativeEvidenceEvaluatorTest {
   val checked=RulesetLifecycleRegistry.integrityChecked(registered)
   val trusted=(RulesetLifecycleRegistry.trust(checked,manifest,RulesetTrustAssessment(true,"legacy-lifecycle-input")) as RulesetTrustResult.Trusted).ruleset
   val lifecycle=(RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
-  val policy=(RulesetTrustPolicy.evaluate(lifecycle,manifest) as RulesetTrustPolicyResult.Authorized).ruleset
+  val policy=(RulesetTrustPolicy.evaluate(lifecycle,manifest,approval(manifest,bytes)) as RulesetTrustPolicyResult.Authorized).ruleset
   return (SemanticAuthorityPolicy.authorize(policy) as SemanticAuthorityResult.Authorized).ruleset
  }
 
@@ -27,6 +27,11 @@ class AuthoritativeEvidenceEvaluatorTest {
    listOf(ArchiveEvidenceOutcome.Match("archive",item)),
    RetrievalCompleteness.COMPLETE
   )
+ private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
+  val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
+  return RulesetApprovalStore.approveExact(root,m,payload)
+ }
+
 
  @Test fun retrievedEvidenceFlowsThroughAuthorityToSupportedCoverage() {
   val result=AuthoritativeEvidenceEvaluator.evaluate("p1",selection(),authority())
