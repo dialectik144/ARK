@@ -77,11 +77,11 @@ class MainActivity : AppCompatActivity() {
    "Assistant" -> assistantPanel()
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
-    line("Search saved archive names and knowledge source descriptions. Article search is not implemented.")
+    line("Search local archive titles or paths exactly, plus saved archive names and known knowledge sources.")
     val input=EditText(this).apply { hint="Archive or knowledge topic"; setSingleLine(true) }; body.addView(input)
     val results=TextView(this); body.addView(results)
     fun search() { val q=input.text.toString().trim(); results.text=(archives.filter { it.optString("name").contains(q,true) }.map { "Local archive: "+it.optString("name") } + KnowledgeCatalog.search(q).map { "Source: "+it.name+" — "+it.description }).joinToString("\n").ifEmpty { "No matches" } }
-    action("Search library") { search() }; search()
+    action("Search library") { search(); if(qFor(input).isNotEmpty() && !busy) searchArticles(qFor(input),results) }; search()
    }
    else -> {
     line("Preserve knowledge. Empower humanity. Eliminate barriers.")
@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
      action("Preview archive entries") { if(!busy) previewEntries(uri) }
-     action("Read first available entry") { if(!busy) readFirstEntry(uri) }
+     action("Read first available entry") { if(!busy) readFirstEntry(uri) }\n     action("View first entry source") { if(!busy) readFirstEntry(uri,originalOnly=true) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -110,7 +110,31 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- private fun integrityLabel(state:String):String = when(state) {
+
+ private fun qFor(input:EditText)=input.text.toString().trim()
+ private fun searchArticles(query:String,results:TextView) {
+  busy=true; status.text="Searching local archive indexes…"
+  worker.execute {
+   val matches=archives.mapNotNull { archive ->
+    val uri=runCatching { Uri.parse(archive.optString("uri")) }.getOrNull() ?: return@mapNotNull null
+    runCatching {
+     SafRandomAccessSource(contentResolver,uri).use { source ->
+      val report=ZimArchiveProbe.probe(source,source.reportedLength)
+      require(report.offsetsInRange) { report.reason }
+      val found=ZimDirectory.findExact(source,report.header,query) ?: return@use null
+      val resolved=ZimDirectory.resolveRedirect(source,report.header,found)
+      archive.optString("name","Archive")+": "+resolved.title.ifBlank { resolved.path }+" ["+resolved.path+"]"
+     }
+    }.getOrNull()
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    if(matches.isNotEmpty()) results.text=(results.text.toString()+"\\n"+matches.joinToString("\\n")).trim()
+    status.text=if(matches.isEmpty()) "No exact local article title/path match." else "Found "+matches.size+" local article match"+if(matches.size==1) "." else "es."
+   } }
+  }
+ }
+\n private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 verified."
   "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
   else -> "Integrity has not been verified."
@@ -392,7 +416,7 @@ class MainActivity : AppCompatActivity() {
    ) } }
   }
  }
- private fun readFirstEntry(uri:Uri) {
+ private fun readFirstEntry(uri:Uri,originalOnly:Boolean=false) {
   busy=true; status.text="Opening archive entry…"
   worker.execute {
    val result=runCatching {

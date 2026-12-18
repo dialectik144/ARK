@@ -7,7 +7,15 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.tukaani.xz.XZInputStream
 
-data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int)
+data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int) {
+    fun evidenceItem(text:String):EvidenceItem = EvidenceItem(
+        id="zim:"+sourceRef.documentId+":"+sourceRef.spanId,
+        text=text,
+        source=sourceRef,
+        relevanceScore=1.0,
+        selectionReason="Direct deterministic archive entry read"
+    )
+}
 
 object ZimCluster {
     private const val MAX_COMPRESSED_CLUSTER=32*1024*1024

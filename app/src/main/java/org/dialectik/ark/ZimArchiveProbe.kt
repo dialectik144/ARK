@@ -17,7 +17,7 @@ data class ZimAccessReport(
 
 object ZimArchiveProbe {
     private const val HEADER_BYTES = 80L
-    private const val POINTER_BYTES = 8L
+    private const val POINTER_BYTES = 8L\n    private const val TITLE_POINTER_BYTES = 4L
 
     fun probe(source:RandomAccessSource, length:Long? = null):ZimAccessReport {
         val bytes=ByteArray(HEADER_BYTES.toInt())
@@ -25,9 +25,9 @@ object ZimArchiveProbe {
         require(count==HEADER_BYTES.toInt()) { "Incomplete ZIM header" }
         val header=ZimHeader.parse(bytes)
         val tables=listOf(
-            header.urlPointerPosition to tableBytes(header.entries),
-            header.titlePointerPosition to tableBytes(header.entries),
-            header.clusterPointerPosition to tableBytes(header.clusters)
+            header.urlPointerPosition to tableBytes(header.entries,POINTER_BYTES),
+            header.titlePointerPosition to tableBytes(header.entries,TITLE_POINTER_BYTES),
+            header.clusterPointerPosition to tableBytes(header.clusters,POINTER_BYTES)
         )
         val offsetsValid=tables.all { (start, size) -> start>=HEADER_BYTES && size!=null && fits(start,size,length) } &&
             header.mimeListPosition>=HEADER_BYTES && (length==null || header.mimeListPosition<length)

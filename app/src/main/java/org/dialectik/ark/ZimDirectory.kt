@@ -47,6 +47,48 @@ object ZimDirectory {
         return parse(record.copyOf(read),index)
     }
 
+
+    fun findExact(source:RandomAccessSource,header:ZimHeader,query:String):ZimEntry? {
+        val needle=query.trim()
+        if(needle.isEmpty()) return null
+        return findByPath(source,header,needle) ?: findByTitle(source,header,needle)
+    }
+
+    fun findByPath(source:RandomAccessSource,header:ZimHeader,path:String):ZimEntry? {
+        var low=0L; var high=header.entries-1
+        while(low<=high) {
+            val mid=low+(high-low)/2
+            val entry=readEntry(source,header,mid)
+            val comparison=entry.path.compareTo(path)
+            when {
+                comparison<0 -> low=mid+1
+                comparison>0 -> high=mid-1
+                else -> return entry
+            }
+        }
+        return null
+    }
+
+    fun findByTitle(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
+        var low=0L; var high=header.entries-1
+        while(low<=high) {
+            val mid=low+(high-low)/2
+            val pointer=ByteArray(4)
+            val at=checkedAdd(header.titlePointerPosition,checkedMultiply(mid,4L))
+            require(source.read(at,pointer)==4) { "Could not read title index." }
+            val entryIndex=ByteBuffer.wrap(pointer).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
+            require(entryIndex<header.entries) { "Title index points outside the archive." }
+            val entry=readEntry(source,header,entryIndex)
+            val comparison=entry.title.compareTo(title)
+            when {
+                comparison<0 -> low=mid+1
+                comparison>0 -> high=mid-1
+                else -> return entry
+            }
+        }
+        return null
+    }
+
     fun resolveRedirect(source:RandomAccessSource, header:ZimHeader, entry:ZimEntry, maxHops:Int=16):ZimEntry {
         var current=entry
         val seen=mutableSetOf<Long>()
