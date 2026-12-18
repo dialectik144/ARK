@@ -128,3 +128,16 @@ Audit target: `4094dbd385ce5039fcac5f6e117c1bc2054bcd86`. Exact-SHA CI #72 compl
 - SEMANTIC FAIL-CLOSED: `DeterministicAssessmentProducer` still emits no assessments. `DeterministicCoverageEvaluator` still returns NOT_APPLICABLE whenever evidence exists, irrespective of detached assessment values; this new registration primitive has no audited production route to SUPPORTED, PARTIAL or CONFLICTED.
 - SCOPE / UNPROVEN: this PASS does not prove lifecycle-authorised RULESET availability, semantic-assessment authority, semantic coverage correctness, AI synthesis correctness, physical-device verification or repository-wide correctness.
 - CONFIDENCE: TESTED — YES (exact-SHA CI #72); SELF-VERIFIED — builder evidence exists but is distinct from this audit; INDEPENDENTLY AUDITED — YES for the bounded parsing/integrity-registration boundary at `4094dbd385ce5039fcac5f6e117c1bc2054bcd86`; PHYSICALLY DEVICE-VERIFIED — NO / not established.
+
+
+## RULESET lifecycle-registration capability — builder slice
+
+Starting HEAD: `9cb7c574e46246afeb4f3eb15a3033f9202a4dde`.
+
+- IMPLEMENTED: a private-construction lifecycle-registration capability can be produced only from an integrity-registered RULESET whose package ID, version and digest exactly match a valid RULESET manifest and whose explicit trust assessment is accepted.
+- LIFECYCLE: the gate checks the canonical `INTEGRITY_CHECKED → TRUST_ASSESSED → REGISTERED` transitions rather than accepting a caller-supplied `PackageState.AVAILABLE` as authority.
+- FAIL CLOSED: rejected trust and package/version/digest substitution are rejected.
+- TRUST LIMIT: `RulesetTrustAssessment` is explicit caller-supplied deterministic policy evidence. This slice does NOT claim to implement or prove a publisher/signature trust engine, and the resulting capability is deliberately NOT semantic authority.
+- SEMANTIC LIMIT: `DeterministicAssessmentProducer` remains disabled; detached assessments still cannot promote coverage.
+- NEXT: independently audit this lifecycle-registration gate, then define the minimum separately justified trust policy required before connecting it to semantic assessment authority.
+- CONFIDENCE: IMPLEMENTED in builder context; exact-SHA CI and fresh independent audit still required.
