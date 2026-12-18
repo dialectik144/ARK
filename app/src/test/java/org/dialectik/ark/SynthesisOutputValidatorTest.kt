@@ -53,3 +53,4 @@ class SynthesisOutputValidatorTest {
  @Test fun emptyOutputFailsClosed() {
   assertTrue(SynthesisOutputValidator.validate(packet(),"   ") is SynthesisValidationResult.Rejected)
  }
+}
