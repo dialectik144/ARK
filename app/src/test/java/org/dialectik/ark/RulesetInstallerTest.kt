@@ -44,7 +44,7 @@ class RulesetInstallerTest {
  @Test fun rejectedTrustIsNotInstalled() {
   val root=root()
   val result=RulesetAuthorityPipeline.authorize(manifest(),bytes,RulesetTrustAssessment(false,"explicit-test-policy"))
-  assertTrue(result is RulesetInstallResult.Rejected)
+  assertTrue(result is RulesetAuthorityPipelineResult.Rejected)
   assertFalse(File(root,"rulesets").listFiles()?.any() ?: false)
  }
 
