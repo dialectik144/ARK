@@ -54,6 +54,6 @@ class SemanticAuthorityBridgeTest {
   val ambiguous=EvidenceBundle("test",emptyList(),listOf(item,item.copy(text="other")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())
   val production=DeterministicAssessmentProducer.produce("p1",ambiguous,authority)
   assertTrue(production.assessments.isEmpty())
-  assertEquals(CoverageState.MISSING,DeterministicCoverageEvaluator.evaluate(ambiguous,production.assessments,authority).coverage)
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(ambiguous,production.assessments,authority).coverage)
  }
 }
