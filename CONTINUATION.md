@@ -1,0 +1,8 @@
+# Phase 1A — active checkpoint
+
+Starting main SHA: 589df9233294a2907fdd980d2049587287ace16e.
+Canonical planning archive: ARK_v0.2_Complete_Project_Handover.txt. Existing README preserved.
+DeepSeek scaffold adapted directly; incomplete Python generator not executed.
+AGP 8.7.3, Kotlin 2.0.21, Gradle 8.10.2, JDK 17, compile/target SDK 35, min SDK 26 retained as conservative initial pins, not verified latest or compiled. CI generates wrapper from checksum-checked official distribution. Wrapper binaries not yet committed. Android system-bar insets added.
+No licence selected; this is development source, not a public release. No ZIM, emergency corpus or AI. No permissions declared in source manifest.
+Next: verify CI build, inspect merged manifest, obtain debug APK for founder testing, observe launch/version/note and offline behaviour on Motorola Edge 60 Fusion. Record evidence before closing Phase 1A. Do not begin Phase 1B. Individual governance documents still need separation from archive. No build or device test claimed at authoring.
