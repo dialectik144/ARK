@@ -31,7 +31,7 @@ jobs:
           echo "$(cat /tmp/gradle.sha256)  /tmp/gradle.zip" | sha256sum -c -
           unzip -q /tmp/gradle.zip -d /tmp/ark-gradle
           /tmp/ark-gradle/gradle-8.10.2/bin/gradle wrapper --gradle-version 8.10.2 --gradle-distribution-sha256-sum "$(cat /tmp/gradle.sha256)" --no-daemon
-      - run: ./gradlew :app:assembleDebug --no-daemon
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: ark-debug-apk

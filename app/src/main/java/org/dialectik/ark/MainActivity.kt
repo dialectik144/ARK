@@ -11,8 +11,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
 import org.json.JSONArray
 import org.json.JSONObject
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -96,11 +94,10 @@ class MainActivity : AppCompatActivity() {
     contentResolver.openInputStream(uri)?.use { input ->
      var n=0; while(n<h.size) { val k=input.read(h,n,h.size-n); if(k<=0) break; n+=k }; require(n==80) { "Incomplete header" }
     } ?: error("Cannot open file")
-    val b=ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-    require(b.getInt(0)==0x044d495a) { "Not a recognised ZIM header" }
+    val header=ZimHeader.parse(h)
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",name).put("format","${b.getShort(4).toInt() and 65535}.${b.getShort(6).toInt() and 65535}").put("entries",b.getInt(24).toLong() and 0xffffffffL)
+    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries)
    }
    runOnUiThread {
     if(!isDestroyed) {
