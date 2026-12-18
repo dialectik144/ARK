@@ -1,26 +1,24 @@
 # Active ARK checkpoint
 
-Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md. Historical foundation: ARK_v0.2_Complete_Project_Handover.txt (only if needed).
+Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
 
-## Confidence state — 2026-12-19 retrieval completeness slice
+## Confidence state — 2026-12-19 deterministic semantic coverage boundary
 
-Starting HEAD: 4aafd419ebc68d32ee0c010bb26deac3e3047bc0. CI #55 SUCCESS for that exact SHA (unit tests + debug APK assembly).
+Starting HEAD: 22e8109991117b90d9b456cb2737c9f1ec4cf459. CI #56 SUCCESS for that exact SHA (unit tests + debug APK assembly).
 
-- IMPLEMENTED: exact deterministic matches flow through bounded blob reads into provenance-bearing EvidenceItem records and EvidenceBundle. This slice additionally classifies retrieval execution as COMPLETE, PARTIAL, EMPTY or UNAVAILABLE from per-archive outcomes.
-- TRUST BOUNDARY: retrieval completeness is not semantic coverage. COMPLETE means the exact retrieval operation completed without archive failures; it does not mean selected evidence answers the question. EvidenceBundle.coverage remains NOT_APPLICABLE and no model/synthesis path is connected.
-- TESTED: starting SHA 4aafd419 CI #55 passed. Current new HEAD requires its own CI result; do not promote until green.
-- SELF-VERIFIED: cases cover complete match+miss, partial match+failure, all misses, all unavailable, provenance retention and bounded evidence.
-- INDEPENDENTLY AUDITED: NO for the accumulated post-af124671 delta. This builder context cannot independently audit its own implementation.
+- IMPLEMENTED: retrieval execution remains separate from semantic coverage. A new DeterministicCoverageEvaluator can derive SUPPORTED, CONFLICTED or MISSING only from explicit trusted EvidenceAssessment records bound one-to-one to unique selected evidence IDs.
+- FAIL CLOSED: retrieval success/article text alone cannot promote semantic coverage. Missing, foreign, duplicate, ambiguous or UNKNOWN assessments return NOT_APPLICABLE with uncertainty. Duplicate evidence IDs also fail closed.
+- PRODUCTION BOUNDARY: no production path currently creates EvidenceAssessment records. Exact archive retrieval therefore still emits NOT_APPLICABLE. This commit creates the deterministic semantic boundary without pretending ARK already has an authoritative semantic assessor.
+- TESTED: starting SHA 22e8109991 CI #56 passed. Current new HEAD requires its own CI result.
+- SELF-VERIFIED: focused tests cover retrieval-only refusal, support, conflict preservation, unknown/foreign/duplicate assessments, empty/irrelevant evidence and ambiguous evidence IDs.
+- INDEPENDENTLY AUDITED: NO for accumulated post-af124671 delta. Builder context cannot audit itself independently.
 - PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM.
-
-## Boundaries
-
-Evidence/intelligence: docs/PROVENANCE_AND_INTELLIGENCE.md. ZIM: docs/NATIVE_ACCESS.md. Directory lookup: docs/DIRECTORY_READER.md. Retrieval execution state and semantic coverage are distinct. Archive storage bytes, extracted/decompressed blob bytes, decoded/normalized bounded evidence text, source previews and synthesis are distinct.
 
 ## NEXT
 
 1. Verify CI for current HEAD.
-2. Fresh-context independent audit of the accumulated post-af124671 evidence/retrieval delta, focusing on provenance identity, failure preservation, bounded text conversion and the retrieval-completeness/semantic-coverage separation.
-3. After that gate, implement the smallest evidence-backed semantic coverage rule only where deterministic evidence supports it; otherwise preserve NOT_APPLICABLE/uncertainty. Do not introduce synthesis merely to fill the gap.
+2. Fresh-context independent audit of accumulated post-af124671 evidence/retrieval/coverage delta.
+3. Only after that gate, define the first authoritative deterministic producer of EvidenceAssessment (for example package/ruleset metadata with explicit proposition semantics). Do not derive assessments by keyword matching or model judgment.
+4. Keep model/synthesis disconnected until evidence selection + semantic assessment + grounding boundaries are independently reviewed.
 
 Physical compressed-ZIM device gate remains non-blocking and outstanding.
