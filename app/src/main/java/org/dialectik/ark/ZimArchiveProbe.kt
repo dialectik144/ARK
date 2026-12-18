@@ -17,7 +17,8 @@ data class ZimAccessReport(
 
 object ZimArchiveProbe {
     private const val HEADER_BYTES = 80L
-    private const val POINTER_BYTES = 8L\n    private const val TITLE_POINTER_BYTES = 4L
+    private const val POINTER_BYTES = 8L
+    private const val TITLE_POINTER_BYTES = 4L
 
     fun probe(source:RandomAccessSource, length:Long? = null):ZimAccessReport {
         val bytes=ByteArray(HEADER_BYTES.toInt())
@@ -42,8 +43,8 @@ object ZimArchiveProbe {
         )
     }
 
-    private fun tableBytes(count:Long):Long? =
-        if(count<0 || count>Long.MAX_VALUE/POINTER_BYTES) null else count*POINTER_BYTES
+    private fun tableBytes(count:Long,width:Long):Long? =
+        if(count<0 || count>Long.MAX_VALUE/width) null else count*width
 
     private fun fits(start:Long, size:Long, length:Long?):Boolean {
         if(start<0 || size<0) return false

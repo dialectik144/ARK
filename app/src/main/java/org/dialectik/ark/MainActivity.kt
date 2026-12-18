@@ -129,12 +129,12 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    if(matches.isNotEmpty()) results.text=(results.text.toString()+"\\n"+matches.joinToString("\\n")).trim()
+    if(matches.isNotEmpty()) results.text=(results.text.toString()+"\n"+matches.joinToString("\n")).trim()
     status.text=if(matches.isEmpty()) "No exact local article title/path match." else "Found "+matches.size+" local article match"+if(matches.size==1) "." else "es."
    } }
   }
  }
-\n private fun integrityLabel(state:String):String = when(state) {
+ private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 verified."
   "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
   else -> "Integrity has not been verified."
