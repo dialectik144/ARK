@@ -26,3 +26,10 @@ Do not build a parallel model lifecycle. Do not let prompt instructions substitu
 Next highest-leverage bounded task remains real offline article retrieval/search over registered ZIM content with stable package/document provenance. That work should emit EvidenceItems directly so later synthesis cannot bypass retrieval.
 
 Manual device testing remains deferred by founder until a meaningful milestone. Preserve main and previous commits.
+
+
+## Native reader investigation — 2026-12-19
+
+The production compressed-ZIM direction is now narrowed to the official Kiwix Java/Kotlin binding. Upstream org.kiwix.libzim.Archive accepts FileDescriptor directly, including embedded and multi-descriptor forms. This removes the need to assume /proc/self/fd path compatibility and gives ARK a direct conceptual SAF bridge while retaining the no-copy goal.
+
+Do not add a mystery prebuilt AAR. Next checkpoint: pin an upstream revision and make the native AAR acquisition/build reproducible and integrity-verifiable in CI; then add an Android adapter that owns the ParcelFileDescriptor for the native archive lifetime. Physical SAF/native compatibility remains empirical.
