@@ -27,7 +27,7 @@ class AuthoritativeEvidenceEvaluatorTest {
    listOf(ArchiveEvidenceOutcome.Match("archive",item)),
    RetrievalCompleteness.COMPLETE
   )
- private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
+ private fun approval(m:PackageManifest=manifest,payload:ByteArray=bytes):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
   return RulesetApprovalStore.approveExact(root,m,payload)
  }
