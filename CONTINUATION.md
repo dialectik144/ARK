@@ -167,3 +167,22 @@ Starting SHA: `8c20f546597e124c39e8274746c78b1200a820f6`.
 - REGRESSION/VERIFICATION: existing focused lifecycle regressions exercise accepted same-instance traversal, rejected trust, package/version/digest substitution and the semantic fail-closed boundary. On remediation implementation SHA `7d5938818056b4e73c5fdd92fa38abd54ebf847c`, GitHub Actions workflow #78 completed successfully running `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon`.
 - FINAL REMEDIATION IMPLEMENTATION SHA: `7d5938818056b4e73c5fdd92fa38abd54ebf847c`. The following documentation-only handover commit records this result.
 - CONFIDENCE: IMPLEMENTED and TESTED. FRESH INDEPENDENT RE-AUDIT IS STILL REQUIRED. Do not call this slice GREEN and do not proceed to the trust-policy/semantic-authority NEXT slice until that re-audit passes.
+
+## Phase 1B recent-development audit remediation
+
+Starting SHA: `44d5ec2a162001e0aa80b636f5d06edd99dc994c`. The fresh independent phase-level audit returned **FAIL** at this SHA despite exact-SHA CI #79 passing.
+
+| Blocking finding | Remediation |
+|---|---|
+| RULESET verification hashed mutable input before retaining its bytes | The verifier owns one snapshot before checking length and SHA-256. The private capability keeps that same snapshot and returns copies to callers. |
+| A persisted SAF URI could lend an installed package ID to replacement ZIM content | Registration stores the archive size and SHA-256 with its package identity. Exact search and previews share one reopened-archive gate, validate the full content binding, and authenticate the chunks delivered to the reader. Source revisions use the archive digest. Local imports use the user-selected content binding. Publisher-verified downloads additionally match the recorded publisher size and digest at registration. |
+| JSON Unicode escapes accepted non-ASCII hexadecimal digits | Escape decoding accepts only ASCII 0–9, A–F and a–f. Other input returns typed registration rejection. |
+| Excessive JSON nesting could exhaust the stack before schema validation | Schema v1 allows four nested containers. Both object and array descent enforce this limit before recursion. Excessive nesting returns typed registration rejection. |
+
+- IMPLEMENTATION FILES: `BoundZimArchive.kt`, `KiwixDownloadQueue.kt`, `MainActivity.kt`, `RulesetIntegrityVerifier.kt`, `RulesetRegistry.kt`, `BoundZimArchiveTest.kt`, `RulesetIntegrityVerifierTest.kt`, `RulesetRegistryTest.kt`, `docs/DEVELOPMENT_CONTROL.md` and `docs/NATIVE_ACCESS.md`. This handover is a separate documentation commit.
+- TESTED: Focused standalone JUnit verification passed 40 tests first, followed by all 117 JVM tests. The local Android Gradle invocation could not acquire the Gradle cache lock. The exact implementation workflow completed the required `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` verification and uploaded the debug APK.
+- IMPLEMENTATION SHA: `a546aa3c805818e76880e5edfb46848c995aa6bc`.
+- EXACT-SHA CI: [GitHub Actions #80](https://github.com/dialectik144/ARK/actions/runs/50388535511) completed successfully on the implementation SHA.
+- SELF-VERIFIED: checked concurrent RULESET snapshot consistency, same-URI/same-size/same-header replacement, mutation after archive open, valid ASCII escapes, invalid non-ASCII escape digits, and the depth boundary for both container types. Lifecycle predecessor binding and semantic fail-closed behavior are covered by their existing regressions.
+- LIMITS: existing unbound entries require re-import. Legacy download verification flags require checksum verification again. Reads scan the full archive without retaining a second archive copy. Physical Android SAF behavior and large-archive latency remain unverified.
+- CONFIDENCE: a fresh independent re-audit of the implementation and final remote HEAD is required. Leave the green audit designation and the trust-policy and semantic-authority slices pending.
