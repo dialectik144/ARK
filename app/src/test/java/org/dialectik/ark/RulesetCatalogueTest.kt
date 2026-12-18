@@ -1,0 +1,45 @@
+package org.dialectik.ark
+
+import java.io.File
+import java.security.MessageDigest
+import org.junit.Assert.*
+import org.junit.Test
+
+class RulesetCatalogueTest {
+ private val bytes="""{"schemaVersion":1,"rules":[{"ruleId":"r1","propositionId":"p1","evidenceId":"e1","source":{"packageId":"knowledge.pack","documentId":"doc","revision":"rev","spanId":"span"},"support":"SUPPORTS"}]}""".toByteArray()
+ private fun manifest():PackageManifest {
+  val sha=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+  return PackageManifest("rules.pack","1","Rules","Fixture","https://example.org/rules.json","json",bytes.size.toLong(),sha,"test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
+ }
+ private fun root():File=java.nio.file.Files.createTempDirectory("ark-catalogue").toFile().apply{deleteOnExit()}
+ private fun installed(root:File):InstalledRulesetRecord =
+  (RulesetInstaller.install(root,manifest(),bytes,RulesetTrustAssessment(true,"explicit-test-policy")) as RulesetInstallResult.Installed).record
+
+ @Test fun catalogueSurvivesReloadAndReconstructsAuthority() {
+  val root=root(); val record=installed(root)
+  assertTrue(RulesetCatalogue.record(root,record) is RulesetCatalogueResult.Loaded)
+  val loaded=RulesetCatalogue.load(root) as RulesetCatalogueResult.Loaded
+  assertEquals(1,loaded.entries.size)
+  assertEquals(manifest().sha256,loaded.entries.single().manifest.sha256)
+  assertTrue(RulesetCatalogue.loadAuthorities(root).single() is RulesetAuthorityPipelineResult.Authorized)
+ }
+
+ @Test fun tamperedPayloadCannotBorrowPersistedIdentity() {
+  val root=root(); val record=installed(root); RulesetCatalogue.record(root,record)
+  record.payloadFile.appendText(" ")
+  assertTrue(RulesetCatalogue.loadAuthorities(root).single() is RulesetAuthorityPipelineResult.Rejected)
+ }
+
+ @Test fun corruptCatalogueFailsClosed() {
+  val root=root(); val record=installed(root); RulesetCatalogue.record(root,record)
+  File(root,"rulesets/catalogue.properties").writeText("count=1\n0.id=../../escape")
+  assertTrue(RulesetCatalogue.load(root) is RulesetCatalogueResult.Rejected)
+ }
+
+ @Test fun catalogueDoesNotPersistAuthorityCapability() {
+  val root=root(); RulesetCatalogue.record(root,installed(root))
+  val text=File(root,"rulesets/catalogue.properties").readText()
+  assertFalse(text.contains("SemanticAuthorityRuleset"))
+  assertFalse(text.contains("PolicyAuthorizedRuleset"))
+ }
+}
