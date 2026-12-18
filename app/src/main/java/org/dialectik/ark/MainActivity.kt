@@ -86,10 +86,10 @@ class MainActivity : AppCompatActivity() {
     if(archives.isEmpty()) line("No archives registered.")
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
-     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("retained",false)
+     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission }
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
-     action("Check random-access compatibility") { if(!busy) checkAccess(uri) }
+     action("Check archive") { if(!busy) checkAccess(uri) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -163,17 +163,16 @@ class MainActivity : AppCompatActivity() {
   } catch (_:Exception) { status.text="No browser available to open this source." }
  }
  private fun checkAccess(uri:Uri) {
-  busy=true; status.text="Checking storage provider…"
+  busy=true; status.text="Checking archive structure…"
   worker.execute {
    val result=runCatching {
-    contentResolver.openFileDescriptor(uri,"r")?.use { fd ->
-     val stat=android.system.Os.fstat(fd.fileDescriptor)
-     val regular=android.system.OsConstants.S_ISREG(stat.st_mode)
-     val seekable=runCatching { android.system.Os.lseek(fd.fileDescriptor,0L,android.system.OsConstants.SEEK_CUR) }.isSuccess
-     "Seekable: "+seekable+"; regular file: "+regular+"; reported bytes: "+fd.statSize+". Native reader compatibility is not yet established."
-    } ?: error("Cannot open descriptor")
+    SafRandomAccessSource(contentResolver,uri).use { source ->
+     val report=ZimArchiveProbe.probe(source,source.reportedLength)
+     require(report.offsetsInRange) { report.reason }
+     "Archive structure looks readable. "+report.header.entries+" entries and "+report.header.clusters+" data groups found. Article reading is not available in this build."
+    }
    }
-   runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Storage check failed: "+(it.message ?: "Unknown error") } } }
+   runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Archive check failed: "+(it.message ?: "This storage provider does not support the needed file access.") } } }
   }
  }
  private fun verificationDialog(uri:Uri) {
@@ -214,11 +213,11 @@ class MainActivity : AppCompatActivity() {
   busy=true; status.text="Checking archive header…"
   worker.execute {
    val result=runCatching {
-    val h=ByteArray(80)
-    contentResolver.openInputStream(uri)?.use { input ->
-     var n=0; while(n<h.size) { val k=input.read(h,n,h.size-n); if(k<=0) break; n+=k }; require(n==80) { "Incomplete header" }
-    } ?: error("Cannot open file")
-    val header=ZimHeader.parse(h)
+    val report=SafRandomAccessSource(contentResolver,uri).use { source ->
+     ZimArchiveProbe.probe(source,source.reportedLength)
+    }
+    require(report.offsetsInRange) { report.reason }
+    val header=report.header
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
     JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries)
