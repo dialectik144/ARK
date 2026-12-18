@@ -1,5 +1,8 @@
 package org.dialectik.ark
 
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+
 sealed class ArchiveEvidenceOutcome {
  abstract val archiveName:String
  data class Match(override val archiveName:String,val evidence:EvidenceItem):ArchiveEvidenceOutcome()
@@ -23,6 +26,18 @@ data class ExactEvidenceSelection(
  */
 object ExactEvidenceSelector {
  internal const val MAX_EVIDENCE_CHARS=16_000
+
+ private fun decodeText(bytes:ByteArray):String {
+  val decoder=Charsets.UTF_8.newDecoder()
+   .onMalformedInput(CodingErrorAction.REPORT)
+   .onUnmappableCharacter(CodingErrorAction.REPORT)
+  val decoded=decoder.decode(ByteBuffer.wrap(bytes)).toString()
+  require(decoded.none { it=='\u0000' || (it<'\u0020' && it!='\n' && it!='\r' && it!='\t') }) {
+   "Matched article payload is not safe textual UTF-8 evidence."
+  }
+  return decoded.trim()
+ }
+
  fun select(query:String,archives:List<ExactEvidenceArchive>,parameterClaimIds:List<String> = emptyList()):ExactEvidenceSelection {
   val uncertainty=mutableListOf("Semantic coverage has not been evaluated.")
   val outcomes=archives.map { archive ->
@@ -30,16 +45,14 @@ object ExactEvidenceSelector {
     val read=archive.readExact()
     if(read==null) ArchiveEvidenceOutcome.NoMatch(archive.archiveName)
     else {
-     val normalized=String(read.bytes,Charsets.UTF_8)
-      .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ")
-      .trim()
+     val normalized=decodeText(read.bytes)
      if(normalized.isBlank()) ArchiveEvidenceOutcome.Unavailable(archive.archiveName,"Matched article payload is empty after UTF-8 decoding.")
      else {
       val excerpt=normalized.take(MAX_EVIDENCE_CHARS)
       if(excerpt.length<normalized.length) uncertainty += archive.archiveName+": evidence text was truncated to "+MAX_EVIDENCE_CHARS+" characters."
       ArchiveEvidenceOutcome.Match(
        archive.archiveName,
-       read.evidenceItem(excerpt).copy(selectionReason="Exact deterministic path/title match followed by bounded archive blob read")
+       read.evidenceItem(excerpt).copy(selectionReason="Exact deterministic path/title match followed by bounded textual archive blob read")
       )
      }
     }

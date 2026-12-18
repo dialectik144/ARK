@@ -8,8 +8,9 @@ import java.nio.ByteOrder
 import org.tukaani.xz.XZInputStream
 
 data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int) {
+    private fun identityPart(value:String):String = value.length.toString()+":"+value
     fun evidenceItem(text:String):EvidenceItem = EvidenceItem(
-        id="zim:"+sourceRef.packageId+":"+sourceRef.documentId+":"+sourceRef.spanId,
+        id="zim|"+listOf(sourceRef.packageId,sourceRef.documentId,sourceRef.revision,sourceRef.spanId ?: "").joinToString("|",transform=::identityPart),
         text=text,
         source=sourceRef,
         relevanceScore=1.0,

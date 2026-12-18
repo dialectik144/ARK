@@ -4,11 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ExactEvidenceSelectorTest {
- private fun read(packageId:String,documentId:String,text:String)=ZimBlobRead(
+ private fun read(packageId:String,documentId:String,text:String,revision:String="rev",spanId:String="cluster:1/blob:2")=ZimBlobRead(
   text.toByteArray(Charsets.UTF_8),
-  SourceRef(packageId,documentId,"rev","cluster:1/blob:2"),
+  SourceRef(packageId,documentId,revision,spanId),
   1
  )
+ private fun readBytes(bytes:ByteArray)=ZimBlobRead(bytes,SourceRef("pkg","doc","rev","cluster:1/blob:2"),1)
 
  @Test fun exactReadsBecomeProvenanceBearingEvidenceWithoutClaimingCoverage() {
   val selection=ExactEvidenceSelector.select("Water",listOf(
@@ -62,5 +63,29 @@ class ExactEvidenceSelectorTest {
   assertEquals(ExactEvidenceSelector.MAX_EVIDENCE_CHARS,selection.bundle.evidence.first().text.length)
   assertEquals(2,selection.bundle.evidence.map { it.id }.toSet().size)
   assertTrue(selection.bundle.uncertaintyFlags.any { it.contains("truncated") })
+ }
+
+ @Test fun evidenceIdentityIncludesRevisionAndCannotCollideThroughDelimiters() {
+  val reads=listOf(
+   read("a:b","c","one",revision="r"),
+   read("a","b:c","two",revision="r"),
+   read("a:b","c","three",revision="r2")
+  )
+  val ids=reads.map { it.evidenceItem("text").id }
+  assertEquals(ids.size,ids.toSet().size)
+ }
+
+ @Test fun malformedOrControlBearingPayloadCannotBecomeSemanticEvidenceText() {
+  val malformed=ExactEvidenceSelector.select("Bad",listOf(
+   ExactEvidenceArchive("binary") { readBytes(byteArrayOf(0xC3.toByte(),0x28)) }
+  ))
+  assertEquals(RetrievalCompleteness.UNAVAILABLE,malformed.retrievalCompleteness)
+  assertTrue(malformed.bundle.evidence.isEmpty())
+
+  val controls=ExactEvidenceSelector.select("Bad",listOf(
+   ExactEvidenceArchive("binary") { readBytes(byteArrayOf('o'.code.toByte(),0,'k'.code.toByte())) }
+  ))
+  assertEquals(RetrievalCompleteness.UNAVAILABLE,controls.retrievalCompleteness)
+  assertTrue(controls.bundle.evidence.isEmpty())
  }
 }
