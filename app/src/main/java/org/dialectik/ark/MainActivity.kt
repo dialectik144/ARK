@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
   body.removeAllViews()
   line(page)
   when(page) {
-   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceCalculator() }
+   "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceInventory(); resourceCalculator() }
    "Acquire" -> { line("Import an existing local ZIM archive without copying it. Downloads and verification are not implemented."); line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
@@ -87,6 +87,32 @@ class MainActivity : AppCompatActivity() {
      }
     }
    }
+  }
+ }
+ private fun resourceInventory() {
+  line("Resource inventory — stored only on this device.")
+  val store=getSharedPreferences("resources",MODE_PRIVATE)
+  val items=try { JSONArray(store.getString("items","[]") ?: "[]") } catch (_:Exception) { JSONArray() }
+  for(i in 0 until items.length()) {
+   val item=items.optJSONObject(i) ?: continue
+   line(item.optString("name")+": "+item.optString("quantity")+" "+item.optString("unit"))
+   action("Remove "+item.optString("name")) {
+    val updated=JSONArray()
+    for(j in 0 until items.length()) if(j!=i) updated.put(items.get(j))
+    store.edit().putString("items",updated.toString()).apply(); render()
+   }
+  }
+  action("Add resource") {
+   val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+   val name=EditText(this).apply { hint="Resource name"; setSingleLine(true) }
+   val quantity=EditText(this).apply { hint="Quantity"; inputType=8194 }
+   val unit=EditText(this).apply { hint="Unit (L, kg, items)"; setSingleLine(true) }
+   fields.addView(name); fields.addView(quantity); fields.addView(unit)
+   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Add resource").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
+    val n=name.text.toString().trim(); val u=unit.text.toString().trim(); val q=quantity.text.toString().toDoubleOrNull()
+    if(n.isBlank() || u.isBlank() || n.length>100 || u.length>30 || q==null || !q.isFinite() || q<0 || items.length()>=500) status.text="Invalid resource or inventory limit reached."
+    else { items.put(JSONObject().put("name",n).put("quantity",q).put("unit",u)); store.edit().putString("items",items.toString()).apply(); render() }
+   }.show()
   }
  }
  private fun resourceCalculator() {
