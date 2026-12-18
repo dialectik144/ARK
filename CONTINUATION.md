@@ -40,3 +40,18 @@ Audit target: b9131c51dbcbcf4b791d89d3e41761eca71f63a3. CI #62 was reported succ
 - SELF-VERIFIED: remediation is structurally reviewed here; targeted CI is required on the final remediation SHA.
 - INDEPENDENTLY AUDITED: NO for the corrected result. The audit found the defect; the correction was made in this same context and therefore requires another fresh independent audit.
 - RULESET PARSING/REGISTRATION: NOT STARTED.
+
+
+## Fresh independent re-audit — corrected semantic-authority commit
+
+Audit target: `243681cdfb56c8e16724d1a3ea3b8082766dc8bc`. CI #66 passed on that exact SHA.
+
+- DISPOSITION ON AUDIT TARGET: FAIL.
+- NEW BLOCKING FINDING: `EvidenceAssessment` remained freely caller-constructible and `DeterministicCoverageEvaluator.evaluate` accepted those detached objects directly. A caller could bypass the disabled producer and manufacture SUPPORTS/CONFLICTS/IRRELEVANT semantic authority.
+- FAILURE PATH: construct `EvidenceAssessment("selected-id", SUPPORTS)` for selected evidence and pass it directly to the evaluator; the audited target returned SUPPORTED without any integrity/trust-checked RULESET payload or deterministic authority path.
+- VIOLATED INVARIANT: possessing or constructing ordinary Kotlin objects must not by itself grant semantic authority. Authority must be traceable to the integrity/trust-checked RULESET payload and deterministic validation path.
+- REMEDIATION: semantic coverage now fails closed whenever evidence is present. Detached `EvidenceAssessment` values are structural candidates only and cannot promote coverage until a future non-forgeable integrity-bound RULESET authority path exists. Empty evidence remains structurally MISSING.
+- REGRESSION COVERAGE: directly attacks detached SUPPORTS/CONFLICTS/IRRELEVANT/UNKNOWN objects, foreign/duplicate/incomplete assessment shapes and ambiguous evidence identity; none can promote semantic coverage.
+- SELF-VERIFIED: code and regression intent reviewed in this remediation context; CI is required on the remediation SHA.
+- INDEPENDENTLY AUDITED: NO for the corrected result. This context found and corrected the defect, so another fresh independent audit is required.
+- RULESET PARSING/REGISTRATION: NOT STARTED.
