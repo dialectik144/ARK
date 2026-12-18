@@ -35,7 +35,7 @@ class SynthesisOrchestratorTest {
    listOf(SynthesisEvidence("E1","e1","bounded fact",source,EvidenceSupport.SUPPORTS)),
    emptyList(),emptyList(),"rules","1","abc","policy"
   )
-  val validation=SynthesisOutputValidator.validate(packet,"Invented claim. [E9]")
+  val validation=SynthesisOutputValidator.validate(packet,"SELECT: E9")
   assertTrue(validation is SynthesisValidationResult.Rejected)
  }
 
