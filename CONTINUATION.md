@@ -11,3 +11,6 @@ Next: verify CI build, inspect merged manifest, obtain debug APK for founder tes
 Run 50337158208 failed before compilation: setup-android@v3 requested obsolete SDK package tools. Removed that action; use runner sdkmanager directly for SDK 35 and build tools 35.0.0. Retry pending; no APK or device test verified.
 
 Second CI attempt 50337628490 failed at command -v sdkmanager (not on PATH). Locate SDK manager under runner SDK root explicitly and export ANDROID_HOME. Compilation remains unverified.
+
+## Phase 1B — bounded storage probe
+Phase 1A CI run 50337788731 succeeded; founder screenshot confirms launch. Offline cold start and manifest verification deferred, not passed. Founder authorised parallel Phase 1B preparation. Add SAF OpenDocument picker and bounded 80-byte ZIM header inspection off UI thread, no copying, no persistent access yet. Header magic is not integrity verification. Native libzim and article rendering remain outstanding. CI enabled on dev/phase1b. Device and CI tests pending.
