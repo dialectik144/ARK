@@ -83,3 +83,20 @@ Starting HEAD: `03ecd959ed86ed86a804a9659ad4e93811641292`.
 - RULESET PARSING/REGISTRATION: NOT IMPLEMENTED in this slice.
 - PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED; compressed-ZIM device gate remains separate and outstanding.
 - CONFIDENCE: IMPLEMENTED in builder context. TESTED/SELF-VERIFIED require CI on the final commit. INDEPENDENTLY AUDITED: NO; fresh independent audit required before this root is trusted downstream.
+
+
+## Fresh independent re-audit — corrected RULESET exact-byte integrity
+
+Audit target: `37ec8414809c010b7228a4c0a44beb3d08480a74`. CI #70 passed successfully on this exact SHA.
+
+- DISPOSITION: PASS. No blocking or nonblocking trust-boundary defect was found in the bounded exact-byte RULESET integrity surface.
+- INDEPENDENTLY AUDITED: YES for the exact-byte integrity boundary at the audit target.
+- PROVEN BOUNDARY: a structurally valid RULESET manifest plus exact non-empty payload bytes must match the manifest's exact byte length and SHA-256 before an integrity fact is produced. SHA-256 comparison accepts valid uppercase/lowercase manifest hex by canonicalising the expected digest, while the produced digest is canonical lowercase.
+- IMMUTABILITY / ALIASING: the verifier hashes the caller's exact ByteArray before any decoding or parsing, then VerifiedRulesetPayload takes its own private defensive copy. Its payloadBytes accessor returns a new copy on every access. Mutation of the original input or any returned byte array cannot mutate the private verified snapshot, digest/package identity, equality or hash code.
+- CONSTRUCTION BOUNDARY: VerifiedRulesetPayload has an internal constructor, so ordinary external callers cannot directly construct the verified representation through its public API. This audit does not treat Kotlin module-internal visibility as future semantic authority; the object remains an integrity fact only.
+- IDENTITY BINDING: successful verification binds package ID, package version, canonical payload digest and the verified byte snapshot. A payload cannot borrow integrity from another manifest unless its declared length and SHA-256 exactly match those same bytes; non-RULESET payload types and invalid manifests are rejected.
+- ADVERSARIAL CASES: empty payloads, size mismatches, wrong digests, one-byte mutations, byte-different equivalent-looking payloads, invalid manifests and non-RULESET types fail closed. Package/version substitution changes the resulting identity rather than silently preserving the original package identity.
+- AUTHORITY LIMIT: this integrity result is not PackageLifecycle trust, registration or availability. Caller-created AvailableRuleset, SemanticEvidenceRule, EvidenceAssessment, PackageState.AVAILABLE or other ordinary Kotlin objects cannot borrow it to manufacture semantic authority. DeterministicAssessmentProducer remains fail-closed and DeterministicCoverageEvaluator remains NOT_APPLICABLE whenever evidence exists; no production path audited here can promote semantic coverage to SUPPORTED/PARTIAL/CONFLICTED from this integrity primitive. Empty evidence remains structurally MISSING independently of RULESET integrity.
+- RULESET PARSING/REGISTRATION: NOT IMPLEMENTED and not claimed by this audit.
+- SCOPE: bounded exact-byte integrity re-audit only; no repository-wide correctness claim and no physical-device claim.
+- CONFIDENCE: TESTED — YES (CI #70); SELF-VERIFIED — builder evidence exists but was not promoted by this audit; INDEPENDENTLY AUDITED — YES at `37ec8414809c010b7228a4c0a44beb3d08480a74`; PHYSICALLY DEVICE-VERIFIED — NO / not established.
