@@ -6,3 +6,6 @@ DeepSeek scaffold adapted directly; incomplete Python generator not executed.
 AGP 8.7.3, Kotlin 2.0.21, Gradle 8.10.2, JDK 17, compile/target SDK 35, min SDK 26 retained as conservative initial pins, not verified latest or compiled. CI generates wrapper from checksum-checked official distribution. Wrapper binaries not yet committed. Android system-bar insets added.
 No licence selected; this is development source, not a public release. No ZIM, emergency corpus or AI. No permissions declared in source manifest.
 Next: verify CI build, inspect merged manifest, obtain debug APK for founder testing, observe launch/version/note and offline behaviour on Motorola Edge 60 Fusion. Record evidence before closing Phase 1A. Do not begin Phase 1B. Individual governance documents still need separation from archive. No build or device test claimed at authoring.
+
+## First CI attempt
+Run 50337158208 failed before compilation: setup-android@v3 requested obsolete SDK package tools. Removed that action; use runner sdkmanager directly for SDK 35 and build tools 35.0.0. Retry pending; no APK or device test verified.
