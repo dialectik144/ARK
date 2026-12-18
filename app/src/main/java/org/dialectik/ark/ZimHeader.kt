@@ -11,7 +11,9 @@ data class ZimHeader(
     val urlPointerPosition:Long = 0,
     val titlePointerPosition:Long = 0,
     val clusterPointerPosition:Long = 0,
-    val mimeListPosition:Long = 0
+    val mimeListPosition:Long = 0,
+    val checksumPosition:Long = 0,
+    val archiveId:String = "unknown"
 ) {
     val format:String get() = "$major.$minor"
 
@@ -28,7 +30,9 @@ data class ZimHeader(
                 urlPointerPosition=u64(b,32),
                 titlePointerPosition=u64(b,40),
                 clusterPointerPosition=u64(b,48),
-                mimeListPosition=u64(b,56)
+                mimeListPosition=u64(b,56),
+                checksumPosition=u64(b,72),
+                archiveId=bytes.copyOfRange(8,24).joinToString("") { "%02x".format(it.toInt() and 255) }
             )
         }
         private fun u32(b:ByteBuffer, offset:Int):Long = b.getInt(offset).toLong() and 0xffffffffL

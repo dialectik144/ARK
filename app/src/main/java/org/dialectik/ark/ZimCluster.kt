@@ -90,7 +90,7 @@ object ZimCluster {
         val out=ByteArray(size); var done=0
         while(done<size) {
             val part=ByteArray(size-done)
-            val n=source.readAt(position+done,part)
+            val n=source.read(position+done,part)
             require(n>0) { "Unexpected end of archive" }
             part.copyInto(out,done,0,n); done+=n
         }

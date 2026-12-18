@@ -366,7 +366,7 @@ class MainActivity : AppCompatActivity() {
     SafRandomAccessSource(contentResolver,uri).use { source ->
      val report=ZimArchiveProbe.probe(source,source.reportedLength)
      require(report.offsetsInRange) { report.reason }
-     "Archive structure looks readable. "+report.header.entries+" entries and "+report.header.clusters+" data groups found. Article reading is not available in this build."
+     "Archive structure looks readable. "+report.header.entries+" entries and "+report.header.clusters+" data groups found. Archive structure is readable; article decoding depends on the entry compression and current safety bounds."
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Archive check failed: "+(it.message ?: "This storage provider does not support the needed file access.") } } }
