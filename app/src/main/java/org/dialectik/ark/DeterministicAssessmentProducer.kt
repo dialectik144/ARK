@@ -33,12 +33,8 @@ class SemanticAuthorityRuleset private constructor(
  internal fun exactPolicyPredecessor():PolicyAuthorizedRuleset = policyAuthorized
 
  companion object {
-  internal fun fromPolicy(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityRuleset =
-   SemanticAuthorityRuleset(
-    policyAuthorized,
-    policyAuthorized.exactLifecyclePredecessor().rules.toList()
-   )
- }
+  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult =
+  SemanticAuthorityRuleset.authorize(policyAuthorized)
 }
 
 sealed interface SemanticAuthorityResult {

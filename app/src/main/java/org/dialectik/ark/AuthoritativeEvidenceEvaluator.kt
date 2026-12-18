@@ -19,23 +19,25 @@ object AuthoritativeEvidenceEvaluator {
  ):AuthoritativeEvidenceEvaluation {
   require(propositionId.isNotBlank()) { "Proposition ID must not be blank." }
 
+  val ownedEvidence=selection.bundle.evidence.map { it.copy(source=it.source.copy()) }
+  val ownedBundle=selection.bundle.copy(evidence=ownedEvidence)
   val production=DeterministicAssessmentProducer.produce(
    propositionId,
-   selection.bundle,
+   ownedBundle,
    authority
   )
   val coverage=DeterministicCoverageEvaluator.evaluate(
-   selection.bundle,
+   ownedBundle,
    production.assessments,
    authority
   )
 
-  val retrievalFlags=selection.bundle.uncertaintyFlags
+  val retrievalFlags=ownedBundle.uncertaintyFlags
    .filterNot { it=="Semantic coverage has not been evaluated." }
   val combinedFlags=(retrievalFlags+production.uncertaintyFlags+coverage.uncertaintyFlags).distinct()
 
   return AuthoritativeEvidenceEvaluation(
-   bundle=selection.bundle.copy(
+   bundle=ownedBundle.copy(
     coverage=coverage.coverage,
     conflicts=coverage.conflicts,
     uncertaintyFlags=combinedFlags

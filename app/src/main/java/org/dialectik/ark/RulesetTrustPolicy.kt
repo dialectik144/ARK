@@ -13,9 +13,8 @@ class PolicyAuthorizedRuleset private constructor(
  val semanticAuthorityEligible get()=approval.matchesIdentity(packageId,packageVersion,payloadSha256)
  internal fun exactLifecyclePredecessor()=lifecycleRegistered
  companion object {
-  internal fun checked(lifecycleRegistered:LifecycleRegisteredRuleset,approval:RulesetApproval)=
-   PolicyAuthorizedRuleset(lifecycleRegistered,approval)
- }
+  fun evaluate(lifecycleRegistered:LifecycleRegisteredRuleset,manifest:PackageManifest,approval:RulesetApproval):RulesetTrustPolicyResult =
+  PolicyAuthorizedRuleset.evaluate(lifecycleRegistered,manifest,approval)
 }
 enum class RulesetTrustBasis { EXACT_USER_APPROVAL }
 sealed interface RulesetTrustPolicyResult {

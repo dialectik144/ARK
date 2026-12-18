@@ -8,9 +8,9 @@ class RulesetApproval private constructor(
  val packageId:String,val packageVersion:String,val payloadSha256:String,val policyId:String
 ) {
  companion object {
-  internal fun create(manifest:PackageManifest):RulesetApproval =
+  private fun create(manifest:PackageManifest):RulesetApproval =
    RulesetApproval(manifest.id,manifest.version,manifest.sha256.lowercase(),USER_APPROVAL_POLICY)
-  internal fun loadExact(root:File,manifest:PackageManifest):RulesetApproval? {
+  private fun loadExactCapability(root:File,manifest:PackageManifest):RulesetApproval? {
    val file=File(root,"ruleset-approvals/"+key(manifest)+".properties")
    if(!file.isFile) return null
    return runCatching {
@@ -52,5 +52,5 @@ object RulesetApprovalStore {
   java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE)
   return approval
  }
- fun loadExact(root:File,manifest:PackageManifest):RulesetApproval?=RulesetApproval.loadExact(root,manifest)
+ fun loadExact(root:File,manifest:PackageManifest):RulesetApproval?=RulesetApproval.loadExactCapability(root,manifest)
 }
