@@ -2,26 +2,23 @@
 
 Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
 
-## Confidence state — 2026-12-19 evidence-boundary audit remediation
+## Confidence state — 2026-12-19 independent re-audit correction
 
-Audit baseline HEAD: 7d4d4e3dbb7e3f31f722d9a6701ab353aec4f1b0. Audit target implementation range: af124671b9715b0c2cbc6c6d5fa4f0e8bf19cc01..5fad65cb37db74c9e8a881db70be4bc59e644f49.
+Re-audit target: 7f43fe55687ea979429d73938a71afade063d60b.
 
-- IMPLEMENTED: retrieval execution remains separate from semantic coverage. DeterministicCoverageEvaluator derives semantic coverage only from explicit EvidenceAssessment records and fails closed on missing, foreign, duplicate, ambiguous or UNKNOWN assessments.
-- AUDIT FINDING MEDIUM — evidence identity: ZimBlobRead.evidenceItem used delimiter concatenation and omitted revision, allowing distinct supported SourceRefs to produce the same evidence ID. Remediated with unambiguous length-prefixed identity over package, document, revision and span.
-- AUDIT FINDING MEDIUM — bounded conversion: ExactEvidenceSelector used replacement-decoding for arbitrary matched bytes and normalized controls, allowing malformed/non-text payload bytes to be represented as semantic evidence text. Remediated with strict UTF-8 decoding and rejection of NUL/disallowed control characters.
-- FAILURE PRESERVATION: no-match, unavailable/read failure, partial retrieval and semantic NOT_APPLICABLE remain distinct.
-- GROUNDING BOUNDARY: MODEL_UNVERIFIED and USER_SAVED_SYNTHESIS remain ungrounded and cannot seed SYSTEM_DERIVED grounding; PACKAGE claims must cite SourceRefs present in the supplied EvidenceBundle.
-- PRODUCTION BOUNDARY: no production path creates EvidenceAssessment records or promotes retrieval/text/model heuristics to semantic support.
-- TESTED: previous target SHA 5fad65cb37db74c9e8a881db70be4bc59e644f49 had CI #57 SUCCESS. The remediation commit requires its own CI result.
-- SELF-VERIFIED: remediation adds adversarial regression coverage for delimiter/revision identity collisions and malformed/control-bearing payload rejection, while retaining retrieval/coverage failure-mode tests.
-- INDEPENDENTLY AUDITED: NO for the remediation. This fresh audit found defects and edited code; under governance the corrected result is SELF-VERIFIED and requires another fresh independent audit.
+- DISPOSITION: FAIL for 7f43fe55687ea979429d73938a71afade063d60b. The fresh independent re-audit found blocking evidence-boundary defects and therefore did not promote that commit to INDEPENDENTLY AUDITED.
+- MEDIUM — nullable evidence identity: ZimBlobRead.evidenceItem collapsed SourceRef.spanId=null and spanId="" to the same evidence ID. Correction explicitly tags null versus present spans while retaining length-framed package/document/revision/span identity.
+- MEDIUM — incomplete textual safety boundary: ExactEvidenceSelector rejected malformed UTF-8 and most C0 controls but still admitted DEL/C1 controls; UTF-16 code-unit truncation could also split a supplementary Unicode scalar. Correction rejects disallowed ISO controls and truncates without splitting surrogate pairs.
+- VERIFIED INVARIANTS: malformed/truncated UTF-8 becomes explicit Unavailable; valid UTF-8 including a literal U+FFFD remains valid evidence; rejected payloads do not become no-match; retrieval completeness remains separate from semantic coverage; exact retrieval keeps coverage NOT_APPLICABLE; no production path in the audited boundary fabricates EvidenceAssessment or promotes retrieval/text/model heuristics to semantic support.
+- REGRESSION COVERAGE: null-vs-empty span identity, delimiter/Unicode identity boundaries, malformed and truncated UTF-8, NUL/DEL/C1 controls, valid multilingual Unicode plus literal replacement character, bounded supplementary Unicode, explicit Unavailable outcomes, and semantic NOT_APPLICABLE preservation.
+- SELF-VERIFIED: correction is builder/auditor-edited and requires another fresh independent audit.
+- INDEPENDENTLY AUDITED: NO for the corrected result.
 - PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM; outside this audit.
 
 ## NEXT
 
-1. Verify CI for the remediation commit.
-2. Run another fresh independent audit of the remediation before extending semantic authority.
-3. Only after that gate, define the first authoritative deterministic producer of EvidenceAssessment. Do not derive assessments by keyword matching or model judgment.
-4. Keep model/synthesis disconnected until the corrected evidence selection + semantic assessment + grounding boundaries are independently reviewed.
+1. Verify CI for the correction commit.
+2. Run a fresh independent audit of the correction before extending semantic authority.
+3. Do not begin the next implementation slice until that audit gate passes.
 
 Physical compressed-ZIM device gate remains non-blocking and outstanding.

@@ -32,10 +32,17 @@ object ExactEvidenceSelector {
    .onMalformedInput(CodingErrorAction.REPORT)
    .onUnmappableCharacter(CodingErrorAction.REPORT)
   val decoded=decoder.decode(ByteBuffer.wrap(bytes)).toString()
-  require(decoded.none { it=='\u0000' || (it<'\u0020' && it!='\n' && it!='\r' && it!='\t') }) {
+  require(decoded.none { Character.isISOControl(it) && it!='\n' && it!='\r' && it!='\t' }) {
    "Matched article payload is not safe textual UTF-8 evidence."
   }
   return decoded.trim()
+ }
+
+ private fun boundedExcerpt(text:String):String {
+  if(text.length<=MAX_EVIDENCE_CHARS) return text
+  var end=MAX_EVIDENCE_CHARS
+  if(end<text.length && Character.isHighSurrogate(text[end-1]) && Character.isLowSurrogate(text[end])) end--
+  return text.substring(0,end)
  }
 
  fun select(query:String,archives:List<ExactEvidenceArchive>,parameterClaimIds:List<String> = emptyList()):ExactEvidenceSelection {
@@ -48,7 +55,7 @@ object ExactEvidenceSelector {
      val normalized=decodeText(read.bytes)
      if(normalized.isBlank()) ArchiveEvidenceOutcome.Unavailable(archive.archiveName,"Matched article payload is empty after UTF-8 decoding.")
      else {
-      val excerpt=normalized.take(MAX_EVIDENCE_CHARS)
+      val excerpt=boundedExcerpt(normalized)
       if(excerpt.length<normalized.length) uncertainty += archive.archiveName+": evidence text was truncated to "+MAX_EVIDENCE_CHARS+" characters."
       ArchiveEvidenceOutcome.Match(
        archive.archiveName,

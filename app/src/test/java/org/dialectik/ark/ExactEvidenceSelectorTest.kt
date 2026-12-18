@@ -75,6 +75,13 @@ class ExactEvidenceSelectorTest {
   assertEquals(ids.size,ids.toSet().size)
  }
 
+ @Test fun evidenceIdentityDistinguishesNullEmptyAndUnicodeBoundaries() {
+  val nullSpan=ZimBlobRead("x".toByteArray(),SourceRef("pkg|🙂","doc","rev",null),1).evidenceItem("text").id
+  val emptySpan=ZimBlobRead("x".toByteArray(),SourceRef("pkg|🙂","doc","rev",""),1).evidenceItem("text").id
+  val shiftedDelimiter=ZimBlobRead("x".toByteArray(),SourceRef("pkg","|🙂doc","rev",""),1).evidenceItem("text").id
+  assertEquals(3,setOf(nullSpan,emptySpan,shiftedDelimiter).size)
+ }
+
  @Test fun malformedOrControlBearingPayloadCannotBecomeSemanticEvidenceText() {
   val malformed=ExactEvidenceSelector.select("Bad",listOf(
    ExactEvidenceArchive("binary") { readBytes(byteArrayOf(0xC3.toByte(),0x28)) }
@@ -82,10 +89,39 @@ class ExactEvidenceSelectorTest {
   assertEquals(RetrievalCompleteness.UNAVAILABLE,malformed.retrievalCompleteness)
   assertTrue(malformed.bundle.evidence.isEmpty())
 
-  val controls=ExactEvidenceSelector.select("Bad",listOf(
-   ExactEvidenceArchive("binary") { readBytes(byteArrayOf('o'.code.toByte(),0,'k'.code.toByte())) }
+  val malformedTruncated=ExactEvidenceSelector.select("Bad",listOf(
+   ExactEvidenceArchive("binary") { readBytes(byteArrayOf(0xE2.toByte(),0x82.toByte())) }
   ))
-  assertEquals(RetrievalCompleteness.UNAVAILABLE,controls.retrievalCompleteness)
-  assertTrue(controls.bundle.evidence.isEmpty())
+  assertEquals(RetrievalCompleteness.UNAVAILABLE,malformedTruncated.retrievalCompleteness)
+
+  listOf("\u0000","\u007F","\u0085").forEach { control ->
+   val controls=ExactEvidenceSelector.select("Bad",listOf(
+    ExactEvidenceArchive("binary") { readBytes(("o"+control+"k").toByteArray(Charsets.UTF_8)) }
+   ))
+   assertEquals(RetrievalCompleteness.UNAVAILABLE,controls.retrievalCompleteness)
+   assertTrue(controls.bundle.evidence.isEmpty())
+   assertTrue(controls.outcomes.single() is ArchiveEvidenceOutcome.Unavailable)
+   assertEquals(CoverageState.NOT_APPLICABLE,controls.bundle.coverage)
+  }
+ }
+
+ @Test fun validUnicodeReplacementCharacterAndBoundedSupplementaryTextRemainValidEvidence() {
+  val valid="café 日本語 \uFFFD 🙂"
+  val accepted=ExactEvidenceSelector.select("Unicode",listOf(
+   ExactEvidenceArchive("unicode") { readBytes(valid.toByteArray(Charsets.UTF_8)) }
+  ))
+  assertEquals(RetrievalCompleteness.COMPLETE,accepted.retrievalCompleteness)
+  assertEquals(valid,accepted.bundle.evidence.single().text)
+  assertEquals(CoverageState.NOT_APPLICABLE,accepted.bundle.coverage)
+
+  val prefix="x".repeat(ExactEvidenceSelector.MAX_EVIDENCE_CHARS-1)
+  val truncated=ExactEvidenceSelector.select("Unicode",listOf(
+   ExactEvidenceArchive("unicode") { readBytes((prefix+"🙂tail").toByteArray(Charsets.UTF_8)) }
+  ))
+  val excerpt=truncated.bundle.evidence.single().text
+  assertTrue(excerpt.length<=ExactEvidenceSelector.MAX_EVIDENCE_CHARS)
+  assertFalse(excerpt.isNotEmpty() && Character.isHighSurrogate(excerpt.last()))
+  assertTrue(truncated.bundle.uncertaintyFlags.any { it.contains("truncated") })
+  assertEquals(CoverageState.NOT_APPLICABLE,truncated.bundle.coverage)
  }
 }

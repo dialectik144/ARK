@@ -93,6 +93,8 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Source/derived-data confusion:** synthesized/readable/derived representations must not replace untouched original source access or become evidence merely because they improve retrieval.
 - **Declared-lineage without validated lineage:** a SYSTEM_DERIVED claim is not grounded merely because it names input IDs. Every declared input must resolve to an already grounded claim or an authorised parameter claim, including through derived-claim chains.
 - **Ambiguous lineage identity:** duplicate claim IDs or collisions with external parameter IDs can lend grounding to rejected claims or seed cycles. Reject ambiguous identities before resolving dependencies; saved synthesis must not seed grounded derivations. Regression: `ProvenanceTest`.
+- **Nullable provenance identity collapse:** serialising nullable provenance fields by replacing null with an ordinary string value can collapse distinct supported references. Encode nullability explicitly and frame every identity component unambiguously.
+- **Partial text-safety filters:** rejecting malformed UTF-8 and only a subset of C0 controls can still admit DEL/C1 controls; truncating UTF-16 by code unit can split a surrogate pair. Text evidence conversion must reject disallowed ISO controls and preserve Unicode scalar boundaries when bounding excerpts.
 - **UI mode flag without behavioural separation:** a source/original-view control must exercise a distinct source-preserving path; accepting a mode flag and ignoring it creates a false capability boundary.
 
 ## Decision register

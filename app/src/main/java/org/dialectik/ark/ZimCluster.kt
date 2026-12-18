@@ -9,8 +9,14 @@ import org.tukaani.xz.XZInputStream
 
 data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int) {
     private fun identityPart(value:String):String = value.length.toString()+":"+value
+    private fun nullableIdentityPart(value:String?):String = if(value==null) "N" else "S"+identityPart(value)
     fun evidenceItem(text:String):EvidenceItem = EvidenceItem(
-        id="zim|"+listOf(sourceRef.packageId,sourceRef.documentId,sourceRef.revision,sourceRef.spanId ?: "").joinToString("|",transform=::identityPart),
+        id="zim|"+listOf(
+            identityPart(sourceRef.packageId),
+            identityPart(sourceRef.documentId),
+            identityPart(sourceRef.revision),
+            nullableIdentityPart(sourceRef.spanId)
+        ).joinToString("|"),
         text=text,
         source=sourceRef,
         relevanceScore=1.0,
