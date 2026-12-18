@@ -28,6 +28,9 @@ class MainActivity : AppCompatActivity() {
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
+ private val rulesetPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+  if(uri!=null && !busy) stageRulesetImport(uri)
+ }
  private val modelPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) importLocalModel(uri)
  }
@@ -304,6 +307,12 @@ class MainActivity : AppCompatActivity() {
   val installedModel=ModelStore.active(filesDir)
   line(if(installedModel==null) "No local synthesis model installed." else "Installed local model: "+installedModel.originalName+" • "+formatBytes(installedModel.bytes))
   action("Import .litertlm model") { if(!busy) modelPicker.launch(arrayOf("application/octet-stream","*/*")) }
+  action("Import and approve RULESET") { if(!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) }
+  val rulesetState=RulesetCatalogue.load(filesDir)
+  line(when(rulesetState) {
+   is RulesetCatalogueResult.Loaded -> "Installed RULESETs: "+rulesetState.entries.size
+   is RulesetCatalogueResult.Rejected -> "RULESET catalogue unavailable: "+rulesetState.reason
+  })
   if(installedModel!=null) {
    val question=EditText(this).apply { hint="Exact local article/topic"; setSingleLine(true) }; body.addView(question)
    val answer=TextView(this).apply { setPadding(0,8,0,12) }; body.addView(answer)
@@ -347,6 +356,51 @@ class MainActivity : AppCompatActivity() {
    } }
   }
  }
+ private fun stageRulesetImport(uri:Uri) {
+  busy=true;status.text="Checking RULESET…"
+  worker.execute {
+   val staged=runCatching {
+    val bytes=contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot open RULESET.")
+    require(bytes.isNotEmpty() && bytes.size<=4*1024*1024) { "RULESET must be between 1 byte and 4 MiB." }
+    var name="Imported RULESET"
+    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
+    val sha=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+    val manifest=PackageManifest("local.ruleset."+sha.take(16),"1",name,"User-approved local import","https://local.invalid/ruleset","json",bytes.size.toLong(),sha,"user-supplied",false,listOf("und"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
+    when(val verified=RulesetIntegrityVerifier.verify(manifest,bytes)) {
+     is RulesetIntegrityResult.Rejected -> error(verified.reason)
+     is RulesetIntegrityResult.Verified -> Unit
+    }
+    when(val parsed=RulesetRegistry.register((RulesetIntegrityVerifier.verify(manifest,bytes) as RulesetIntegrityResult.Verified).payload)) {
+     is RulesetRegistrationResult.Rejected -> error(parsed.reason)
+     is RulesetRegistrationResult.Registered -> Unit
+    }
+    Triple(manifest,bytes,name)
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    staged.onFailure { status.text="RULESET rejected: "+(it.message ?: "Invalid RULESET") }
+    staged.onSuccess { (manifest,bytes,name) ->
+     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Approve exact RULESET?")
+      .setMessage(name+"\nSHA-256: "+manifest.sha256+"\n\nApproval grants these exact verified bytes semantic authority. Changed bytes require new approval.")
+      .setNegativeButton("Cancel",null).setPositiveButton("Approve") { _,_ ->
+       worker.execute {
+        val result=runCatching {
+         val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes)
+         val installed=RulesetInstaller.install(filesDir,manifest,bytes,approval)
+         val record=(installed as? RulesetInstallResult.Installed)?.record ?: error((installed as RulesetInstallResult.Rejected).reason)
+         when(val recorded=RulesetCatalogue.record(filesDir,record)) {
+          is RulesetCatalogueResult.Loaded -> Unit
+          is RulesetCatalogueResult.Rejected -> error(recorded.reason)
+         }
+        }
+        runOnUiThread { if(!isDestroyed) { status.text=result.fold({"RULESET installed and explicitly approved."},{"RULESET installation failed: "+(it.message ?: "Unknown error")});render() } }
+       }
+      }.show()
+    }
+   } }
+  }
+ }
+
  private fun askLocalAssistant(question:String,answer:TextView) {
   if(busy) return
   val model=ModelStore.active(filesDir) ?: run { answer.text="Install a local .litertlm model first."; return }
@@ -378,7 +432,7 @@ class MainActivity : AppCompatActivity() {
     busy=false
     answer.text=result.fold(
      { run -> when(run) {
-       is SynthesisRunResult.Completed -> run.output.text
+       is SynthesisRunResult.Completed -> {\n        answer.setOnClickListener { showSynthesisSources(run) }\n        run.output.text+"\\n\\nTap this answer to inspect exact cited source spans."\n       }
        is SynthesisRunResult.Refused -> "No validated answer: "+run.reasons.joinToString("; ")
       } },
      { "No validated answer: "+(it.message ?: "Local synthesis failed.") }
