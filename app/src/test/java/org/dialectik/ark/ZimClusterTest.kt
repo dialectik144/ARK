@@ -20,7 +20,7 @@ class ZimClusterTest {
         val data=ByteArray(300)
         val b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         b.putLong(112,256)
-        b.put(256,0)
+        b.put(256,1)
         b.putInt(257,8); b.putInt(261,13)
         "hello".toByteArray().copyInto(data,265)
         assertEquals("hello",String(ZimCluster.readBlob(source(data),header(270),entry())))
@@ -42,12 +42,12 @@ class ZimClusterTest {
     }
 
     @Test fun rejectsLegacyCompressionByName() {
-        for(type in listOf(1,2)) {
+        for(type in listOf(2,3)) {
             val data=ByteArray(270)
             ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(112,256)
             data[256]=type.toByte()
             val error=runCatching { ZimCluster.readBlob(source(data),header(270),entry()) }.exceptionOrNull()
-            val expected=if(type==1) "zlib" else "bzip2"
+            val expected=if(type==2) "zip" else "bzip2"
             assert(error?.message?.contains(expected)==true)
         }
     }

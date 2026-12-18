@@ -10,7 +10,7 @@ Current ZIM cluster handling:
 - compression 2: legacy bzip2, rejected explicitly;
 - compression 4: XZ/LZMA2 via XZ for Java;
 - compression 5: Zstandard via qyntrax unzstd;
-- extended clusters: fail openly for now;
+- extended clusters: supported with 8-byte blob offsets;
 - unsupported/legacy compression: fail openly.
 
 Both selected decoders are Java/JVM dependencies and do not require ARK to bridge SAF file descriptors into libzim. The existing SAF RandomAccessSource remains the only archive I/O path.

@@ -32,9 +32,9 @@ object ZimCluster {
         require(bodyLength in 1..MAX_COMPRESSED_CLUSTER.toLong()) { "Compressed cluster exceeds ARK's current safety bound" }
         val body=readExact(source,start+1,bodyLength.toInt())
         val cluster=when(compression) {
-            0 -> body
-            1 -> error("Legacy ZIM zlib compression (type 1) is not supported")
-            2 -> error("Legacy ZIM bzip2 compression (type 2) is not supported")
+            1 -> body
+            2 -> error("Legacy ZIM zip compression (type 2) is not supported")
+            3 -> error("Legacy ZIM bzip2 compression (type 3) is not supported")
             4 -> decompressBounded(XZInputStream(ByteArrayInputStream(body)))
             5 -> decompressBounded(ZstdInputStream(ByteArrayInputStream(body)))
             else -> error("Unsupported ZIM cluster compression type "+compression)
