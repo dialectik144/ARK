@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
+     action("Preview archive entries") { if(!busy) previewEntries(uri) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -173,6 +174,25 @@ class MainActivity : AppCompatActivity() {
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Archive check failed: "+(it.message ?: "This storage provider does not support the needed file access.") } } }
+  }
+ }
+ private fun previewEntries(uri:Uri) {
+  busy=true; status.text="Reading archive index…"
+  worker.execute {
+   val result=runCatching {
+    SafRandomAccessSource(contentResolver,uri).use { source ->
+     val report=ZimArchiveProbe.probe(source,source.reportedLength)
+     require(report.offsetsInRange) { report.reason }
+     ZimDirectory.preview(source,report.header,12).joinToString("\n") { entry ->
+      val name=entry.title.ifBlank { entry.path }.take(96)
+      entry.kind.label+": "+name
+     }
+    }
+   }
+   runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(
+    { preview -> if(preview.isBlank()) "No index entries were found." else "Archive index preview:\n"+preview },
+    { "Could not read archive index: "+(it.message ?: "Unknown error") }
+   ) } }
   }
  }
  private fun verificationDialog(uri:Uri) {
