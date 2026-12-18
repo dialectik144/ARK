@@ -55,3 +55,18 @@ Audit target: `243681cdfb56c8e16724d1a3ea3b8082766dc8bc`. CI #66 passed on that 
 - SELF-VERIFIED: code and regression intent reviewed in this remediation context; CI is required on the remediation SHA.
 - INDEPENDENTLY AUDITED: NO for the corrected result. This context found and corrected the defect, so another fresh independent audit is required.
 - RULESET PARSING/REGISTRATION: NOT STARTED.
+
+
+## Fresh independent re-audit — semantic-authority fail-closed boundary
+
+Audit target: `c74839fd4ae34bfe916973eab165ad9e485c0150`. CI #67 passed successfully on this exact SHA.
+
+- DISPOSITION: PASS.
+- INDEPENDENTLY AUDITED: YES for the corrected semantic-authority fail-closed boundary at the audit target.
+- GOVERNING INVARIANT: ordinary caller-constructible Kotlin objects do not grant semantic SUPPORTS / CONFLICTS / IRRELEVANT authority; semantic authority must eventually be traceable to an integrity/trust-checked RULESET payload and authorised lifecycle path.
+- ADVERSARIAL RESULT: no semantic-authority bypass was found in the bounded audited surface. `DeterministicAssessmentProducer.produce` emits no assessments from caller-constructed `AvailableRuleset` / `SemanticEvidenceRule` structures. `DeterministicCoverageEvaluator.evaluate` returns NOT_APPLICABLE whenever evidence is present regardless of detached SUPPORTS, CONFLICTS, IRRELEVANT or UNKNOWN assessments. Empty evidence remains structurally MISSING.
+- CONSEQUENCE: fabricated AVAILABLE state; detached/injected/stale/substituted rules; package/version/payload, rule/proposition, evidence/SourceRef or document/revision/span mismatches; duplicate/ambiguous identities; foreign evidence; incomplete/partial assessments; retrieval/text/keyword/model output; and caller-controlled structures cannot currently promote semantic coverage because the authority-producing and authority-consuming paths fail closed before those values can acquire authority.
+- INTEGRITY BINDING: authoritative RULESET parsing/registration remains NOT STARTED. This PASS does not assert that future RULESET bytes are correctly bound; it establishes that semantic authority is unavailable until such a non-forgeable binding path is implemented and separately verified/audited.
+- REGRESSION COVERAGE: focused tests exercise detached AVAILABLE rulesets, caller-controlled semantic support, detached assessment support values, foreign/duplicate/incomplete assessment shapes and ambiguous evidence identity. CI #67 passed the committed suite.
+- SCOPE: bounded semantic-authority re-audit only; no repository-wide audit and no physical-device claim.
+- NEXT: do not treat this PASS as permission to skip audit of the future RULESET parsing/registration authority path. Any implementation that enables semantic assessments or semantic coverage promotion reopens this HIGH-risk trust boundary.
