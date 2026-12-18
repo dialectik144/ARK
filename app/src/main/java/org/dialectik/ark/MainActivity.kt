@@ -165,10 +165,10 @@ class MainActivity : AppCompatActivity() {
      .onFailure { status.text="Could not queue download: "+(it.message ?: "Unknown error") }
    }.show()
  }
- private fun availableDownloadBytes():Long? = runCatching {
+ private fun availableDownloadBytes():Long? {
   val path=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.path ?: return null
-  android.os.StatFs(path).availableBytes
- }.getOrNull()
+  return runCatching { android.os.StatFs(path).availableBytes }.getOrNull()
+ }
  private fun formatBytes(bytes:Long?):String {
   if(bytes==null) return "Not provided"
   val gb=bytes/1_000_000_000.0
