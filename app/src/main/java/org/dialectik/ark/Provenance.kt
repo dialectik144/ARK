@@ -42,20 +42,27 @@ data class GroundingValidation(val grounded:List<FactualClaim>,val unverified:Li
 object GroundingValidator {
  fun validate(bundle:EvidenceBundle,claims:List<FactualClaim>):GroundingValidation {
   val allowed=bundle.evidence.map { it.source }.toSet()
+  // IDs are references, not authority. Ambiguous IDs must never seed a chain.
+  val claimCounts=claims.groupingBy { it.id }.eachCount()
+  val parameterCounts=bundle.parameterClaimIds.groupingBy { it }.eachCount()
+  val ambiguousIds=claimCounts.filterValues { it > 1 }.keys +
+   parameterCounts.filterValues { it > 1 }.keys +
+   claimCounts.keys.intersect(parameterCounts.keys)
+  val authorisedParameters=parameterCounts.keys.filter { it.isNotBlank() && it !in ambiguousIds }
   val grounded=mutableListOf<FactualClaim>()
   val unverified=mutableListOf<FactualClaim>()
   val rejected=mutableListOf<FactualClaim>()
   val derived=mutableListOf<FactualClaim>()
   claims.forEach { claim ->
-   if(claim.structuralProblems().isNotEmpty()) { rejected += claim; return@forEach }
+   if(claim.id in ambiguousIds || claim.structuralProblems().isNotEmpty()) { rejected += claim; return@forEach }
    when(claim.origin) {
-    ClaimOrigin.MODEL_UNVERIFIED -> unverified += claim
+    ClaimOrigin.MODEL_UNVERIFIED,ClaimOrigin.USER_SAVED_SYNTHESIS -> unverified += claim
     ClaimOrigin.PACKAGE -> if(claim.sourceRefs.all { it in allowed }) grounded += claim else rejected += claim
     ClaimOrigin.SYSTEM_DERIVED -> derived += claim
-    ClaimOrigin.USER,ClaimOrigin.DEVICE,ClaimOrigin.USER_SAVED_SYNTHESIS -> grounded += claim
+    ClaimOrigin.USER,ClaimOrigin.DEVICE -> grounded += claim
    }
   }
-  val groundedIds=grounded.mapTo(bundle.parameterClaimIds.toMutableSet()) { it.id }
+  val groundedIds=grounded.mapTo(authorisedParameters.toMutableSet()) { it.id }
   var changed=true
   while(changed) {
    changed=false

@@ -19,7 +19,7 @@ Compressed cluster reads are bounded before and after decompression. ARK current
 
 The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer. Reference libzim treats checksumPos as the start of the trailing 16-byte checksum, so no checksum subtraction belongs in the cluster extent.
 
-Each provenance-aware blob read returns the content plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span.
+Each provenance-aware blob read returns extracted blob bytes (after cluster decompression where applicable) plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span. The library currently presents a bounded UTF-8 decoded source preview (up to 4,000 characters, potentially with replacement characters for invalid UTF-8), separately from the control-character-normalized and trimmed readable preview. Neither is byte-for-byte archive storage or a full original-document renderer; neither is synthesis. The archive remains unchanged.
 
 ## Dependency correction
 
@@ -33,7 +33,7 @@ The official Kiwix Java binding's FileDescriptor support remains a valid future 
 
 ## Empirical gate
 
-Do not claim production compressed-ZIM support until real compressed articles are opened on the target Android device. The device test should sample at least ten articles from different clusters and record latency, memory behaviour and largest observed cluster.
+Do not claim production compressed-ZIM support until real compressed articles are opened on the target Android device. The device test should sample at least ten articles from different clusters and record latency, memory behaviour, largest observed cluster, and failures/anomalies.
 
 
 ## Reference-format arbitration

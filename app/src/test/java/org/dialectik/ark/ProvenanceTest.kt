@@ -34,8 +34,75 @@ class ProvenanceTest {
   val first=FactualClaim("derived-1","First result",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("rule","1",listOf("package-input","user-rate")))
   val second=FactualClaim("derived-2","Second result",ClaimOrigin.SYSTEM_DERIVED,derivation=DeterministicDerivation("rule","2",listOf("derived-1")))
   val parameterBundle=bundle.copy(parameterClaimIds=listOf("user-rate"))
-  val result=GroundingValidator.validate(parameterBundle,listOf(second,first,packageClaim))
-  assertTrue(result.rejected.isEmpty())
-  assertEquals(setOf("package-input","derived-1","derived-2"),result.grounded.map { it.id }.toSet())
+  for(order in listOf(listOf(second,first,packageClaim),listOf(packageClaim,first,second))) {
+   val result=GroundingValidator.validate(parameterBundle,order)
+   assertTrue(result.rejected.isEmpty())
+   assertEquals(setOf("package-input","derived-1","derived-2"),result.grounded.map { it.id }.toSet())
+  }
+ }
+
+ private fun derived(id:String,vararg inputs:String)=FactualClaim(id,"Result",ClaimOrigin.SYSTEM_DERIVED,
+  derivation=DeterministicDerivation("rule","1",inputs.toList()))
+
+ @Test fun duplicateClaimIdsCannotSeedDerivedGroundingInEitherOrder() {
+  val valid=FactualClaim("shared","Boil water.",ClaimOrigin.PACKAGE,listOf(source))
+  val invalid=FactualClaim("shared","Invented",ClaimOrigin.PACKAGE,listOf(SourceRef("other","doc","1")))
+  val dependent=derived("dependent","shared")
+  val unrelated=FactualClaim("unique","Boil water.",ClaimOrigin.PACKAGE,listOf(source))
+  for(claims in listOf(listOf(valid,invalid,dependent,unrelated),listOf(dependent,invalid,valid,unrelated))) {
+   val result=GroundingValidator.validate(bundle,claims)
+   assertEquals(listOf(unrelated),result.grounded)
+   assertEquals(setOf(valid,invalid,dependent),result.rejected.toSet())
+   assertTrue(result.unverified.isEmpty())
+  }
+ }
+
+ @Test fun twoGroundedCandidatesWithTheSameIdAreStillAmbiguous() {
+  val first=FactualClaim("shared","Boil water.",ClaimOrigin.PACKAGE,listOf(source))
+  val second=first.copy(text="Another claim")
+  val dependent=derived("output","shared")
+  val result=GroundingValidator.validate(bundle,listOf(first,second,dependent))
+  assertTrue(result.grounded.isEmpty())
+  assertEquals(setOf(first,second,dependent),result.rejected.toSet())
+ }
+
+ @Test fun collisionsWithExternalParameterIdsCannotSeedCycles() {
+  val first=derived("parameter","other")
+  val second=derived("other","parameter")
+  val result=GroundingValidator.validate(bundle.copy(parameterClaimIds=listOf("parameter")),listOf(first,second))
+  assertTrue(result.grounded.isEmpty())
+  assertEquals(setOf(first,second),result.rejected.toSet())
+ }
+
+ @Test fun duplicateExternalParameterIdsAreAmbiguous() {
+  val claim=derived("output","rate")
+  val result=GroundingValidator.validate(bundle.copy(parameterClaimIds=listOf("rate","rate")),listOf(claim))
+  assertEquals(listOf(claim),result.rejected)
+  assertTrue(result.grounded.isEmpty())
+ }
+
+ @Test fun missingLineageUnresolvedChainsAndCyclesCannotGround() {
+  val missing=FactualClaim("missing","No derivation",ClaimOrigin.SYSTEM_DERIVED)
+  val invalid=FactualClaim("bad","Invented",ClaimOrigin.PACKAGE,listOf(SourceRef("other","doc","1")))
+  val dependent=derived("dependent","bad")
+  val transitive=derived("transitive","dependent")
+  val cycleA=derived("a","b")
+  val cycleB=derived("b","a")
+  val self=derived("self","self")
+  val claims=listOf(missing,invalid,dependent,transitive,cycleA,cycleB,self)
+  for(order in listOf(claims,claims.reversed())) {
+   val result=GroundingValidator.validate(bundle,order)
+   assertTrue(result.grounded.isEmpty())
+   assertEquals(claims.toSet(),result.rejected.toSet())
+  }
+ }
+
+ @Test fun savedSynthesisCannotBecomeGroundedByBeingSaved() {
+  val saved=FactualClaim("saved","Generated text",ClaimOrigin.USER_SAVED_SYNTHESIS)
+  val output=derived("output","saved")
+  val result=GroundingValidator.validate(bundle,listOf(saved,output))
+  assertTrue(result.grounded.isEmpty())
+  assertEquals(listOf(saved),result.unverified)
+  assertEquals(listOf(output),result.rejected)
  }
 }

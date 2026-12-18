@@ -63,4 +63,36 @@ class ZimDirectoryTest {
     @Test(expected=IllegalArgumentException::class) fun rejectsEntryOutsideIndex() {
         ZimDirectory.readEntry(source(),header(),2)
     }
+
+    @Test fun exactSearchDistinguishesMatchMissAndUnreadableIndex() {
+        val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.putLong(80,256); b.putLong(88,384)
+        b.putInt(96,0); b.putInt(100,1)
+        putEntry(256,0,"alpha","Alpha")
+        putEntry(384,0,"zeta","Zeta")
+        fun find(query:String)=ZimDirectory.findExact(source(),header(),query)?.let {
+            ZimDirectory.resolveRedirect(source(),header(),it)
+        }
+        val match=ExactArticleSearch.lookup("readable") { find("Alpha") }
+        assertTrue(match is ArchiveLookupOutcome.Match)
+        assertEquals("alpha",(match as ArchiveLookupOutcome.Match).entry.path)
+        assertEquals(ArchiveLookupOutcome.NoMatch("readable"),ExactArticleSearch.lookup("readable") { find("missing") })
+        b.putInt(100,99)
+        val unavailable=ExactArticleSearch.lookup("broken") { find("Zeta") }
+        assertTrue(unavailable is ArchiveLookupOutcome.Unavailable)
+        assertEquals("broken",unavailable.archiveName)
+    }
+
+    @Test fun nonContentAndRedirectCyclesAreNotUsableMatches() {
+        val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.putLong(80,256); b.putLong(88,384)
+        putEntry(256,0xffff,"alpha","Alpha",redirect=0)
+        putEntry(384,0,"zeta","Zeta")
+        val cycle=ExactArticleSearch.lookup("cycle") {
+            ZimDirectory.findExact(source(),header(),"alpha")?.let { ZimDirectory.resolveRedirect(source(),header(),it) }
+        }
+        assertTrue(cycle is ArchiveLookupOutcome.Unavailable)
+        val nonContent=ExactArticleSearch.lookup("link") { ZimEntry(0,ZimEntryKind.LINK_TARGET,'A',0,"link","Link") }
+        assertTrue(nonContent is ArchiveLookupOutcome.Unavailable)
+    }
 }

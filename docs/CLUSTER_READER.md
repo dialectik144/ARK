@@ -4,4 +4,4 @@ The active Phase 1B reader follows ZIM directory entries into bounded clusters, 
 
 This slice must not be used to claim production compressed-ZIM support by itself. CI/fixture coverage and physical target-device verification are distinct evidence layers. The physical compressed-ZIM gate in `docs/NATIVE_ACCESS.md` remains outstanding until recorded otherwise in `CONTINUATION.md`.
 
-Together with the directory and provenance work, article reads can feed provenance-bearing evidence while untouched original article/source access remains separately available. Unsupported or malformed archive structures must fail openly rather than silently degrading provenance.
+Together with the directory and provenance work, article reads can feed provenance-bearing evidence while a separate decoded source preview remains available (limits in `docs/NATIVE_ACCESS.md`). Unsupported or malformed archive structures must fail openly rather than silently degrading provenance.

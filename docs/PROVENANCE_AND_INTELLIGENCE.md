@@ -24,7 +24,7 @@ Every factual claim rendered by ARK must carry one explicit origin:
 
 PACKAGE claims require a source reference. The target granularity is package ID → document/article ID → revision → span ID where the source format supports stable spans.
 
-SYSTEM_DERIVED claims require a versioned rule identifier and traceable input claim IDs.
+SYSTEM_DERIVED claims require a versioned rule identifier and traceable input claim IDs. The validator rejects duplicate claim IDs and collisions with external parameter IDs; only unique, nonblank external parameter IDs supplied by the trusted deterministic caller may seed derivations. Saving model material does not make it grounded. USER and DEVICE origins and parameter IDs must be supplied by trusted application code, not accepted as model assertions; validation of references alone does not prove semantic entailment or rule execution.
 
 MODEL_UNVERIFIED is never displayed as installed or grounded knowledge. Generated material does not become authoritative corpus material. A later explicit save action may preserve it as USER_SAVED_SYNTHESIS, retaining its provenance.
 

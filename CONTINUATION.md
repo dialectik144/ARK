@@ -1,29 +1,27 @@
 # Active ARK checkpoint
 
-Canonical historical foundation: ARK_v0.2_Complete_Project_Handover.txt. Active branch dev/phase1b. Development-control doctrine: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
+Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md. Historical foundation: ARK_v0.2_Complete_Project_Handover.txt (only if needed).
 
-## Confidence state — 2026-12-19 audit remediation
+## Confidence state — 2026-12-19 bounded re-audit and exact-search slice
 
-Audit baseline: 8e5dc2aea6cba69932bedc2bf5a6ee1213348822.
+Starting HEAD: f4e62b2e07adc0c2be0c71c0dbc48de481473ed4. CI #53 SUCCESS for that exact SHA (run 50367173700, unit tests + debug APK assembly). Reviewed remediation delta 8e5dc2aea6cba69932bedc2bf5a6ee1213348822 → f4e62b2e07adc0c2be0c71c0dbc48de481473ed4, not a repository-wide audit.
 
-- IMPLEMENTED: the bounded independent audit identified three demonstrated defects and this remediation addresses them: derived-claim lineage validation, authoritative ZIM compression/extended-cluster documentation, and a genuinely distinct raw decoded source view.
-- TESTED: governance baseline CI run #52 passed. This remediation must not be marked TESTED until its own GitHub Actions run succeeds.
-- SELF-VERIFIED: remediation is bounded to demonstrated findings and includes provenance regression coverage.
-- INDEPENDENTLY AUDITED: the pre-remediation high-risk foundation was independently audited and findings were recorded. The remediation delta is not itself independently re-audited by a fresh context.
-- PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for the real compressed-ZIM path. The empirical gate in docs/NATIVE_ACCESS.md remains open.
+- Remediation re-audit: FINDINGS. Static counterexamples in the prior validator: a grounded PACKAGE claim and an unverified claim sharing ID x seeded x and grounded a dependent; external parameter ID x could seed a derived cycle containing claim x; saved model synthesis was treated as a grounded derivation input. Unique IDs with valid grounded/parameter inputs worked; genuinely missing/unresolved lineage and unseeded cycles did not ground. Compression codes, extended-cluster rejection and empirical limit in NATIVE_ACCESS agreed with the reader. Source actions were distinct, but the displayed UTF-8 payload was a truncated preview, not untouched original bytes.
+- IMPLEMENTED: reject ambiguous claim/parameter IDs before grounding, keep saved synthesis unverified, clarify source preview and truncation, plus one bounded NEXT slice: distinguish exact-index misses from unavailable archives and non-content/redirect failures in the actual local search UI. No new model or evidence authority.
+- TESTED: previous f4e62b2 CI #53 passed; new regression tests added for identity collision, cycles, missing/unresolved lineage, saved synthesis and real directory-reader fixture search outcomes. New HEAD requires its own CI result; local Kotlin/Gradle/Android build tooling unavailable in this environment. Do not promote based on tests merely existing.
+- SELF-VERIFIED: source/delta review and explicit falsification cases; machine confirmation of new HEAD is separate.
+- INDEPENDENTLY AUDITED: inherited pre-remediation audit with findings; bounded remediation review found defects, not PASS. This context inherited prior work history; do not treat the new correction or search delta as independently audited. INDEPENDENT AUDIT REQUIRED before relying on corrected grounding for high-consequence evidence/model work.
+- PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM.
 
-The real-archive fixture and codec regression gates remain intentionally separate. CI success is not physical compressed-ZIM verification.
+## Boundaries
 
-## Current architectural boundaries
+Evidence/intelligence: docs/PROVENANCE_AND_INTELLIGENCE.md. ZIM: docs/NATIVE_ACCESS.md. Directory lookup outcomes: docs/DIRECTORY_READER.md. Archive storage bytes, extracted/decompressed blob bytes, decoded UTF-8 source preview, normalized readable preview and synthesis are distinct. Preview is not a full original-document viewer. Exact index lookup is not a semantic coverage judgment. No production corpus bundled or assumed.
 
-The provenance/model trust boundary is authoritative in docs/PROVENANCE_AND_INTELLIGENCE.md. The current compressed-ZIM reader architecture is authoritative in docs/NATIVE_ACCESS.md. Production knowledge remains separate from the application shell and must not become an APK/test-fixture dependency.
+Grounding validation assumes trusted application construction of USER/DEVICE claims and external parameter IDs; it does not authenticate origin assertions or execute derivation rules. Do not connect untrusted model outputs to those origins. No model runtime is connected.
 
-SYSTEM_DERIVED grounding now requires every declared input ID to resolve to a grounded claim or an authorised parameter claim; derived chains are resolved deterministically. The library's source action exposes the raw decoded archive payload separately from the normalized readable view.
+## NEXT
 
-Do not build a parallel model lifecycle. Do not let prompt instructions substitute for deterministic grounding validation. Do not treat SituationFields as a founder-curated universal questionnaire.
+1. Verify CI for current HEAD and independently review only this correction/search delta, particularly ambiguous identities, trusted origin boundaries and the miss/unavailable distinction. If failing, reproduce and correct before relying on the delta.
+2. Next development slice after that gate: carry exact content matches through bounded blob reads into structured provenance-bearing evidence, preserving per-archive lookup/read failures as uncertainty; do not infer semantic coverage from index hits. No synthesis/model integration yet.
 
-## Next verification
-
-NEXT: after CI passes for this remediation, hand the resulting tested checkpoint to a fresh development context. A fresh independent re-audit is required before promoting the remediation delta itself to independently audited.
-
-HUMAN REQUIRED: physical compressed-ZIM test on target Android hardware: at least ten real compressed articles from different clusters, recording latency, memory behaviour and largest observed cluster. Do not claim this occurred until empirical results are recorded.
+Physical gate (not a blocker to ordinary repository work): on target Android hardware open at least ten real compressed articles from different clusters; record latency, memory behaviour, largest observed cluster, and failures/anomalies. No physical verification claimed. See docs/NATIVE_ACCESS.md.

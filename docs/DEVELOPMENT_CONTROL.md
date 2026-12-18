@@ -92,6 +92,7 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Stale capability documentation:** implementation can advance while slice docs retain an earlier limitation. Completion includes checking affected docs so old “not implemented” claims do not silently override newer evidence.
 - **Source/derived-data confusion:** synthesized/readable/derived representations must not replace untouched original source access or become evidence merely because they improve retrieval.
 - **Declared-lineage without validated lineage:** a SYSTEM_DERIVED claim is not grounded merely because it names input IDs. Every declared input must resolve to an already grounded claim or an authorised parameter claim, including through derived-claim chains.
+- **Ambiguous lineage identity:** duplicate claim IDs or collisions with external parameter IDs can lend grounding to rejected claims or seed cycles. Reject ambiguous identities before resolving dependencies; saved synthesis must not seed grounded derivations. Regression: `ProvenanceTest`.
 - **UI mode flag without behavioural separation:** a source/original-view control must exercise a distinct source-preserving path; accepting a mode flag and ignoring it creates a false capability boundary.
 
 ## Decision register
@@ -114,7 +115,7 @@ Prefer a capable efficient builder + objective tests + selective fresh independe
 Escalate only for evidence/actions unavailable to the agent: physical-device interaction, unavailable permissions/material, credentials or explicit consent, subjective UX judgment, or irreversible owner decisions. Request the smallest exact action and resume afterwards.
 
 Current explicit empirical gate:
-- **Compressed ZIM on target Android hardware:** open at least ten real compressed articles from different clusters and record latency, memory behaviour and largest observed cluster, as specified in `docs/NATIVE_ACCESS.md`. Until this occurs, do not mark the compressed production path PHYSICALLY DEVICE-VERIFIED.
+- **Compressed ZIM on target Android hardware:** open at least ten real compressed articles from different clusters and record latency, memory behaviour, largest observed cluster and failures/anomalies, as specified in `docs/NATIVE_ACCESS.md`. Until this occurs, do not mark the compressed production path PHYSICALLY DEVICE-VERIFIED.
 
 ## Shell, corpus and evidence
 

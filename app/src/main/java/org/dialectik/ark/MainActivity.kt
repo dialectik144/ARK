@@ -116,25 +116,40 @@ class MainActivity : AppCompatActivity() {
  private fun searchArticles(query:String,results:TextView) {
   busy=true; status.text="Searching local archive indexes…"
   worker.execute {
-   val matches=archives.mapNotNull { archive ->
-    val uri=runCatching { Uri.parse(archive.optString("uri")) }.getOrNull() ?: return@mapNotNull null
-    runCatching {
+   val outcomes=archives.map { archive ->
+    ExactArticleSearch.lookup(archive.optString("name","Archive")) {
+     val uri=Uri.parse(archive.optString("uri"))
      SafRandomAccessSource(contentResolver,uri).use { source ->
       val report=ZimArchiveProbe.probe(source,source.reportedLength)
       require(report.offsetsInRange) { report.reason }
       val found=ZimDirectory.findExact(source,report.header,query) ?: return@use null
-      val resolved=ZimDirectory.resolveRedirect(source,report.header,found)
-      archive.optString("name","Archive")+": "+resolved.title.ifBlank { resolved.path }+" ["+resolved.path+"]"
+      ZimDirectory.resolveRedirect(source,report.header,found)
      }
-    }.getOrNull()
+    }
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    if(matches.isNotEmpty()) results.text=(results.text.toString()+"\n"+matches.joinToString("\n")).trim()
-    status.text=if(matches.isEmpty()) "No exact local article title/path match." else "Found "+matches.size+" local article match"+if(matches.size==1) "." else "es."
+    val matches=outcomes.filterIsInstance<ArchiveLookupOutcome.Match>()
+    val unavailable=outcomes.filterIsInstance<ArchiveLookupOutcome.Unavailable>()
+    val misses=outcomes.filterIsInstance<ArchiveLookupOutcome.NoMatch>()
+    val details=outcomes.map { outcome ->
+     when(outcome) {
+      is ArchiveLookupOutcome.Match -> outcome.archiveName+": "+outcome.entry.title.ifBlank { outcome.entry.path }+" ["+outcome.entry.path+"]"
+      is ArchiveLookupOutcome.NoMatch -> outcome.archiveName+": No exact index match"
+      is ArchiveLookupOutcome.Unavailable -> outcome.archiveName+": Search incomplete — "+outcome.reason
+     }
+    }
+    if(details.isNotEmpty()) results.text=(results.text.toString()+"\n"+details.joinToString("\n")).trim()
+    status.text=when {
+     outcomes.isEmpty() -> "No local archives registered."
+     unavailable.isNotEmpty() -> "Exact search incomplete: "+matches.size+" matched, "+misses.size+" no match, "+unavailable.size+" unavailable."
+     matches.isEmpty() -> "No exact match reported by the local indexes."
+     else -> "Found "+matches.size+" local article match"+if(matches.size==1) "." else "es."
+    }
    } }
   }
  }
+
  private fun integrityLabel(state:String):String = when(state) {
   "publisher-verified" -> "Publisher size and SHA-256 verified."
   "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
@@ -433,8 +448,10 @@ class MainActivity : AppCompatActivity() {
      val raw=String(bytes,Charsets.UTF_8)
      val text=if(originalOnly) raw else raw.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
      require(text.isNotBlank()) { "The first readable item is empty." }
-     val mode=if(originalOnly) "Raw decoded source payload" else "Readable source view"
-     mode+"\\n"+entry.title.ifBlank { entry.path }+"\\n"+read.sourceRef.packageId+" → "+read.sourceRef.documentId+" → "+read.sourceRef.revision+" → "+read.sourceRef.spanId+"\\n\\n"+text.take(4000)
+     val mode=if(originalOnly) "Decoded source preview (UTF-8)" else "Readable source preview"
+     val excerpt=text.take(4000)
+     val truncation=if(text.length>excerpt.length) "\n[Preview truncated; archive unchanged]" else ""
+     mode+"\n"+entry.title.ifBlank { entry.path }+"\n"+read.sourceRef.packageId+" → "+read.sourceRef.documentId+" → "+read.sourceRef.revision+" → "+read.sourceRef.spanId+"\n\n"+excerpt+truncation
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.fold(
