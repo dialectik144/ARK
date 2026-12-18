@@ -48,6 +48,19 @@ class MainActivity : AppCompatActivity() {
   scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
   try { val a=JSONArray(prefs.getString("archives","[]") ?: "[]"); for(i in 0 until a.length()) archives.add(a.getJSONObject(i)) } catch (_: Exception) { status.text="Saved library metadata could not be loaded." }
   render()
+  handleIncoming(intent)
+ }
+ override fun onNewIntent(newIntent: Intent) { super.onNewIntent(newIntent); setIntent(newIntent); handleIncoming(newIntent) }
+ private fun handleIncoming(incoming:Intent) {
+  if(busy) return
+  val uri=when(incoming.action) {
+   Intent.ACTION_SEND -> if(android.os.Build.VERSION.SDK_INT>=33) incoming.getParcelableExtra(Intent.EXTRA_STREAM,Uri::class.java) else @Suppress("DEPRECATION") incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+   Intent.ACTION_VIEW -> incoming.data
+   else -> null
+  } ?: return
+  incoming.removeExtra(Intent.EXTRA_STREAM); incoming.data=null
+  status.text="Checking shared knowledge file…"
+  inspect(uri, persistRequested = (incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0)
  }
  private fun line(s:String) { body.addView(TextView(this).apply { text=s; textSize=16f; setPadding(0,8,0,12) }) }
  private fun action(s:String, f:()->Unit) { body.addView(Button(this).apply { text=s; setOnClickListener { f() } }) }
@@ -73,7 +86,7 @@ class MainActivity : AppCompatActivity() {
     if(archives.isEmpty()) line("No archives registered.")
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
-     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission }
+     val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("retained",false)
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check random-access compatibility") { if(!busy) checkAccess(uri) }
@@ -197,7 +210,7 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- private fun inspect(uri:Uri) {
+ private fun inspect(uri:Uri, persistRequested:Boolean=true) {
   busy=true; status.text="Checking archive header…"
   worker.execute {
    val result=runCatching {
@@ -215,10 +228,13 @@ class MainActivity : AppCompatActivity() {
      busy=false
      result.onSuccess { a ->
       try {
-       contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+       var retained=false
+       if(persistRequested) retained=runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
+       a.put("retained",retained)
        archives.removeAll { it.optString("uri")==uri.toString() }; archives.add(a); save()
-       status.text="Header detected; archive registered. Integrity and article reading not verified."; page="Library"; render()
-      } catch (_:Exception) { status.text="Header detected, but persistent read permission could not be saved. Reselect from a supported provider." }
+       status.text=if(retained) "Added to library." else "Opened successfully. To keep access after restart, add the file from ARK’s file picker."
+       page="Library"; render()
+      } catch (_:Exception) { status.text="The file was recognized, but ARK could not add it to the library." }
      }.onFailure { status.text="Unable to register archive: "+(it.message ?: "Read failed") }
     }
    }
