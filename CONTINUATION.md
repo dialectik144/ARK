@@ -100,3 +100,16 @@ Audit target: `37ec8414809c010b7228a4c0a44beb3d08480a74`. CI #70 passed successf
 - RULESET PARSING/REGISTRATION: NOT IMPLEMENTED and not claimed by this audit.
 - SCOPE: bounded exact-byte integrity re-audit only; no repository-wide correctness claim and no physical-device claim.
 - CONFIDENCE: TESTED — YES (CI #70); SELF-VERIFIED — builder evidence exists but was not promoted by this audit; INDEPENDENTLY AUDITED — YES at `37ec8414809c010b7228a4c0a44beb3d08480a74`; PHYSICALLY DEVICE-VERIFIED — NO / not established.
+
+
+## RULESET strict parsing / integrity registration — builder slice
+
+Starting HEAD: `91b74c36e5da3df1526fa50c7fab46c8b5b02842`.
+
+- IMPLEMENTED: immutable verified RULESET bytes now feed a strict version-1 parser and integrity-registration boundary.
+- STRICT PARSE: malformed UTF-8, duplicate JSON keys, unknown/missing schema fields, unsupported schema versions, non-integer schema values, duplicate rule IDs, blank required identities, invalid support values, malformed surrogate escapes and trailing data fail closed.
+- IDENTITY: successful registration retains the verified package ID, package version and exact payload SHA-256 while parsing deterministic rule/source fields, including preserving null versus empty span IDs.
+- CONSTRUCTION BOUNDARY: verified and integrity-registered representations use private constructors; ordinary callers must pass through exact-byte verification and strict registration rather than constructing equivalent public data objects.
+- AUTHORITY LIMIT: integrity registration is not PackageLifecycle trust/availability and does not grant semantic authority. `DeterministicAssessmentProducer` remains disabled and `DeterministicCoverageEvaluator` remains fail-closed for evidence.
+- OUT OF SCOPE: semantic-authority reconnection, lifecycle-authorised ruleset availability, conflict/coverage promotion and physical-device verification.
+- CONFIDENCE: IMPLEMENTED in builder context. TESTED/SELF-VERIFIED require CI on the final commit. INDEPENDENTLY AUDITED: NO; fresh independent audit required.

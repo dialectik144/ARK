@@ -3,12 +3,10 @@ package org.dialectik.ark
 import java.security.MessageDigest
 
 /**
- * Result of checking exact RULESET payload bytes against a valid manifest.
- *
- * This is an integrity fact only, not semantic authority and not proof that
- * PackageLifecycle trust/registration/availability transitions occurred.
+ * Immutable integrity fact for exact RULESET bytes. Construction is private:
+ * callers obtain one only by passing manifest-bound verification.
  */
-class VerifiedRulesetPayload internal constructor(
+class VerifiedRulesetPayload private constructor(
  val packageId:String,
  val packageVersion:String,
  val payloadSha256:String,
@@ -25,6 +23,21 @@ class VerifiedRulesetPayload internal constructor(
    verifiedBytes.contentEquals(other.verifiedBytes)
  override fun hashCode():Int =
   31*(31*(31*packageId.hashCode()+packageVersion.hashCode())+payloadSha256.hashCode())+verifiedBytes.contentHashCode()
+
+ companion object {
+  fun verify(manifest:PackageManifest,payloadBytes:ByteArray):RulesetIntegrityResult {
+   if(manifest.problems().isNotEmpty()) return RulesetIntegrityResult.Rejected("RULESET manifest is invalid.")
+   if(manifest.payloadType!=PackagePayloadType.RULESET) return RulesetIntegrityResult.Rejected("Payload type is not RULESET.")
+   if(payloadBytes.isEmpty()) return RulesetIntegrityResult.Rejected("RULESET payload is empty.")
+   if(payloadBytes.size.toLong()!=manifest.bytes) return RulesetIntegrityResult.Rejected("RULESET payload size does not match manifest.")
+   val actual=MessageDigest.getInstance("SHA-256").digest(payloadBytes).joinToString("") { "%02x".format(it) }
+   val expected=manifest.sha256.lowercase()
+   if(!MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII),expected.toByteArray(Charsets.US_ASCII))) {
+    return RulesetIntegrityResult.Rejected("RULESET payload SHA-256 does not match manifest.")
+   }
+   return RulesetIntegrityResult.Verified(VerifiedRulesetPayload(manifest.id,manifest.version,actual,payloadBytes))
+  }
+ }
 }
 
 sealed interface RulesetIntegrityResult {
@@ -33,18 +46,6 @@ sealed interface RulesetIntegrityResult {
 }
 
 object RulesetIntegrityVerifier {
- fun verify(manifest:PackageManifest,payloadBytes:ByteArray):RulesetIntegrityResult {
-  if(manifest.problems().isNotEmpty()) return RulesetIntegrityResult.Rejected("RULESET manifest is invalid.")
-  if(manifest.payloadType!=PackagePayloadType.RULESET) return RulesetIntegrityResult.Rejected("Payload type is not RULESET.")
-  if(payloadBytes.isEmpty()) return RulesetIntegrityResult.Rejected("RULESET payload is empty.")
-  if(payloadBytes.size.toLong()!=manifest.bytes) return RulesetIntegrityResult.Rejected("RULESET payload size does not match manifest.")
-  val actual=MessageDigest.getInstance("SHA-256").digest(payloadBytes).joinToString("") { "%02x".format(it) }
-  val expected=manifest.sha256.lowercase()
-  if(!MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII),expected.toByteArray(Charsets.US_ASCII))) {
-   return RulesetIntegrityResult.Rejected("RULESET payload SHA-256 does not match manifest.")
-  }
-  return RulesetIntegrityResult.Verified(
-   VerifiedRulesetPayload(manifest.id,manifest.version,actual,payloadBytes)
-  )
- }
+ fun verify(manifest:PackageManifest,payloadBytes:ByteArray):RulesetIntegrityResult =
+  VerifiedRulesetPayload.verify(manifest,payloadBytes)
 }
