@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
  private val worker = Executors.newSingleThreadExecutor()
  private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
+ private val readinessPrefs by lazy { getSharedPreferences("readiness", MODE_PRIVATE) }
  private val archives = mutableListOf<JSONObject>()
  private lateinit var body: LinearLayout
  private lateinit var status: TextView
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
    else -> {
     line("Preserve knowledge. Empower humanity. Eliminate barriers.")
     line(BuildConfig.VERSION_NAME+" • "+archives.size+" registered archives")
+    readinessPanel()
     action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) }
     if(archives.isEmpty()) line("No archives registered.")
     archives.toList().forEach { a ->
@@ -103,6 +105,32 @@ class MainActivity : AppCompatActivity() {
     }
    }
   }
+ }
+ private fun readinessPanel() {
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  line("Prepare this device — "+profile.title+"\n"+profile.description)
+  action("Choose starting situation") { chooseReadinessProfile() }
+  action("Build preparation plan") { showPreparationPlan(profile) }
+ }
+ private fun chooseReadinessProfile() {
+  val profiles=ReadinessCatalog.profiles
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Your starting situation")
+   .setItems(profiles.map { it.title }.toTypedArray()) { _,which ->
+    readinessPrefs.edit().putString("profile",profiles[which].id).apply(); render()
+   }.show()
+ }
+ private fun showPreparationPlan(profile:ScenarioProfile) {
+  val installed=archives.mapNotNull { it.optString("packageId").takeIf(String::isNotBlank) }.toSet()
+  val plan=ReadinessEngine.plan(profile,installed)
+  val details=plan.recommendations.joinToString("\n\n") {
+   val size=it.estimatedBytes?.let { bytes -> " • about "+java.text.NumberFormat.getNumberInstance().format(bytes/1_000_000_000.0)+" GB" } ?: ""
+   it.title+size+"\n"+it.reason+"\n"+if(it.availability==PackageAvailability.AVAILABLE) "Available from its listed source." else "Not downloadable in this build."
+  }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Preparation plan")
+   .setMessage("For "+profile.title+". Downloads are not started automatically.\n\n"+details)
+   .setNegativeButton("Close",null).setPositiveButton("Save plan") { _,_ ->
+    readinessPrefs.edit().putString("saved_plan",profile.id).apply(); status.text="Preparation plan saved locally."
+   }.show()
  }
  private fun resourceInventory() {
   line("Resource inventory — stored only on this device.")

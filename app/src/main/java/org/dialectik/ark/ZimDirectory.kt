@@ -25,7 +25,7 @@ data class ZimEntry(
  * clusters; that is a separate layer.
  */
 object ZimDirectory {
-    private const val POINTER_BYTES=8
+    private const val POINTER_BYTES=8L
     private const val REDIRECT_MIME=0xffff
     private const val LINK_TARGET_MIME=0xfffe
     private const val DELETED_MIME=0xfffd
@@ -37,8 +37,8 @@ object ZimDirectory {
     fun readEntry(source:RandomAccessSource, header:ZimHeader, index:Long):ZimEntry {
         require(index in 0 until header.entries) { "Entry index is outside this archive." }
         val pointerPosition=checkedAdd(header.urlPointerPosition,checkedMultiply(index,POINTER_BYTES))
-        val pointerBytes=ByteArray(POINTER_BYTES)
-        require(source.read(pointerPosition,pointerBytes)==POINTER_BYTES) { "Could not read archive index." }
+        val pointerBytes=ByteArray(POINTER_BYTES.toInt())
+        require(source.read(pointerPosition,pointerBytes)==POINTER_BYTES.toInt()) { "Could not read archive index." }
         val recordPosition=ByteBuffer.wrap(pointerBytes).order(ByteOrder.LITTLE_ENDIAN).long
         require(recordPosition>=0) { "Archive entry offset is unsupported." }
         val record=ByteArray(MAX_RECORD_BYTES)
