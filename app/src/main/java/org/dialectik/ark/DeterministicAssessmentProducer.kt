@@ -55,7 +55,9 @@ object SemanticAuthorityPolicy {
  const val policyId:String="ark.semantic.exact-user-approved-rules.v1"
 
  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult {
-  if(!policyAuthorized.semanticAuthorityEligible)\n   return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")\n  if(policyAuthorized.basis!=RulesetTrustBasis.EXACT_USER_APPROVAL)
+  if(!policyAuthorized.semanticAuthorityEligible)
+   return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")
+  if(policyAuthorized.basis!=RulesetTrustBasis.EXACT_USER_APPROVAL)
    return SemanticAuthorityResult.Rejected("RULESET trust basis is unsupported for semantic authority.")
   if(policyAuthorized.publisherAuthenticityEstablished)
    return SemanticAuthorityResult.Rejected("Unexpected publisher-authenticity claim is not supported by this policy.")
