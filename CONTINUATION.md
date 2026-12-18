@@ -2,23 +2,27 @@
 
 Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
 
-## Confidence state — 2026-12-19 independent re-audit correction
+## Confidence state — 2026-12-19 fresh independent evidence-boundary audit
 
-Re-audit target: 7f43fe55687ea979429d73938a71afade063d60b.
+Independent audit target: 4777f3e6d2ba2531e0681e407037d2679fa47eb5.
 
-- DISPOSITION: FAIL for 7f43fe55687ea979429d73938a71afade063d60b. The fresh independent re-audit found blocking evidence-boundary defects and therefore did not promote that commit to INDEPENDENTLY AUDITED.
-- MEDIUM — nullable evidence identity: ZimBlobRead.evidenceItem collapsed SourceRef.spanId=null and spanId="" to the same evidence ID. Correction explicitly tags null versus present spans while retaining length-framed package/document/revision/span identity.
-- MEDIUM — incomplete textual safety boundary: ExactEvidenceSelector rejected malformed UTF-8 and most C0 controls but still admitted DEL/C1 controls; UTF-16 code-unit truncation could also split a supplementary Unicode scalar. Correction rejects disallowed ISO controls and truncates without splitting surrogate pairs.
-- VERIFIED INVARIANTS: malformed/truncated UTF-8 becomes explicit Unavailable; valid UTF-8 including a literal U+FFFD remains valid evidence; rejected payloads do not become no-match; retrieval completeness remains separate from semantic coverage; exact retrieval keeps coverage NOT_APPLICABLE; no production path in the audited boundary fabricates EvidenceAssessment or promotes retrieval/text/model heuristics to semantic support.
-- REGRESSION COVERAGE: null-vs-empty span identity, delimiter/Unicode identity boundaries, malformed and truncated UTF-8, NUL/DEL/C1 controls, valid multilingual Unicode plus literal replacement character, bounded supplementary Unicode, explicit Unavailable outcomes, and semantic NOT_APPLICABLE preservation.
-- SELF-VERIFIED: correction is builder/auditor-edited and requires another fresh independent audit.
-- INDEPENDENTLY AUDITED: NO for the corrected result.
-- PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM; outside this audit.
+- DISPOSITION: PASS. No trust-boundary defect was found in the scoped evidence/retrieval/coverage boundary.
+- TESTED: CI #60 completed successfully on the exact audited commit.
+- INDEPENDENTLY AUDITED: YES for 4777f3e6d2ba2531e0681e407037d2679fa47eb5. The fresh audit treated implementation, tests, comments and prior handover claims as untrusted and re-checked the governed invariants.
+- EVIDENCE IDENTITY: ZimBlobRead.evidenceItem frames package/document/revision/span identity and explicitly distinguishes null from present spans, including empty strings and delimiter/Unicode-bearing values.
+- TEXT EVIDENCE BOUNDARY: ExactEvidenceSelector uses strict UTF-8 decoding, rejects NUL and disallowed C0/DEL/C1 controls, accepts valid literal U+FFFD and multilingual/supplementary Unicode, and bounds excerpts without splitting a surrogate pair.
+- FAILURE PRESERVATION: malformed/truncated UTF-8, unsafe controls, empty decoded payloads and archive read failures remain explicit Unavailable outcomes/uncertainty rather than no-match or semantic evidence.
+- RETRIEVAL/COVERAGE SEPARATION: exact retrieval leaves coverage NOT_APPLICABLE; COMPLETE retrieval does not imply SUPPORT. EvidenceAssessment is not produced by the current production path.
+- ASSESSMENT AUTHORITY: missing, foreign, duplicate, ambiguous and UNKNOWN assessments fail closed; contradictory assessments preserve CONFLICTED state and conflicting evidence IDs.
+- GROUNDING AUTHORITY: PACKAGE claims must cite SourceRefs present in the supplied EvidenceBundle; MODEL_UNVERIFIED and USER_SAVED_SYNTHESIS remain ungrounded and cannot seed SYSTEM_DERIVED grounding; ambiguous claim/parameter identities fail closed.
+- PRODUCTION WIRING: the audited production path selects provenance-bearing evidence but does not fabricate EvidenceAssessment records or derive semantic support from retrieval, text, keywords or model output.
+- TEST QUALITY: focused regressions attack the trust-boundary failure classes directly, including delimiter/revision/nullability identity collisions, malformed/truncated UTF-8, controls, valid Unicode, surrogate-boundary truncation, explicit unavailable outcomes, retrieval/coverage separation, assessment ambiguity and grounding-chain ambiguity.
+- PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM; outside this audit and non-blocking for this disposition.
 
 ## NEXT
 
-1. Verify CI for the correction commit.
-2. Run a fresh independent audit of the correction before extending semantic authority.
-3. Do not begin the next implementation slice until that audit gate passes.
+1. The evidence/retrieval/coverage boundary at 4777f3e6d2ba2531e0681e407037d2679fa47eb5 is safe to promote as the independently audited baseline.
+2. Any later implementation that introduces an authoritative EvidenceAssessment producer or expands semantic authority must receive verification appropriate to that new trust-boundary change.
+3. Do not treat this audit as physical compressed-ZIM device verification.
 
 Physical compressed-ZIM device gate remains non-blocking and outstanding.
