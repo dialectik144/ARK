@@ -231,17 +231,21 @@ class MainActivity : AppCompatActivity() {
   val device=DeviceProfileCollector.collect(this)
   val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
   val scope=assistantScope()
-  val plan=LocalModelPlanner.plan(device)
+  val preference=modelPreference()\n  val plan=LocalModelPlanner.plan(device,preference)
   line("Optional offline assistant")
   line("ARK works without an AI model. A future assistant can help organise and explain your locally available information, but it cannot replace the readiness plan, source material or emergency advice.")
   line(device.summary())
   val recommendation=plan.recommended
-  if(recommendation==null) {
-   line("No local model tier is recommended with the space and memory currently available. This does not affect the rest of ARK.")
+  if(plan.eligible.isEmpty()) {
+   line("No local model tier is currently eligible. "+plan.ineligibleReasons.values.flatten().distinct().joinToString(". ")+". This does not affect the rest of ARK.")
+  } else if(recommendation==null) {
+   line("Eligible on this device: "+plan.eligible.joinToString { it.title }+". Choose what matters most before ARK recommends one.")
   } else {
-   line("Best fit for this device: "+recommendation.title+"\nAbout "+formatBytes(recommendation.downloadBytes)+" storage. "+recommendation.description)
+   line("Recommended for your "+preference!!.name.lowercase()+" preference: "+recommendation.title+"\nAbout "+formatBytes(recommendation.downloadBytes)+" storage. "+recommendation.description)
   }
-  line("Model downloads are not configured in this build. Nothing is downloaded, and this screen sends no device or personal information anywhere.")
+  action("Choose model preference") { chooseModelPreference() }
+  line("Compatibility uses current available memory, free storage with working margin, Android version and processor interface. Charging state does not change compatibility.")
+  line("Model downloads are not configured in this build. A recommendation never starts a download, and this screen sends no device or personal information anywhere.")
   line("Assistant access: "+scope.summary())
   action("Choose assistant access") { chooseAssistantScope() }
   action("Review assistant context") {
@@ -256,6 +260,17 @@ class MainActivity : AppCompatActivity() {
     .setMessage("You choose whether to install a model. Before an assistant can use information, ARK will show what is included. It will receive the selected situation, confirmed resources and relevant local material—not private file locations. It must show sources and uncertainty, and it cannot silently change the readiness plan.")
     .setPositiveButton("Close",null).show()
   }
+ }
+ private fun modelPreference():ModelPreference? =
+  assistantPrefs.getString("model_preference",null)?.let { runCatching { ModelPreference.valueOf(it) }.getOrNull() }
+ private fun chooseModelPreference() {
+  val values=ModelPreference.entries
+  val labels=arrayOf("Quality","Speed","Battery efficiency","Storage footprint","Context capacity")
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What matters most?")
+   .setItems(labels) { _,which ->
+    assistantPrefs.edit().putString("model_preference",values[which].name).apply()
+    render()
+   }.setNegativeButton("Cancel",null).show()
  }
  private fun assistantScope()=AssistantScope(
   assistantPrefs.getBoolean("situation",true),

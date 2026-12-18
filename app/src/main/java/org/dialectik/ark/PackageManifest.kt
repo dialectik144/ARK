@@ -1,11 +1,14 @@
 package org.dialectik.ark
 
+enum class PackagePayloadType { KNOWLEDGE, MODEL, RUNTIME, INDEX, TOOL, LANGUAGE, RULESET }
+
 data class PackageManifest(
  val id:String,val version:String,val title:String,val publisher:String,
  val sourceUrl:String,val format:String,val bytes:Long,val sha256:String,
  val license:String,val redistributionAllowed:Boolean,val languages:List<String>,
  val regions:List<String>,val tags:List<String>,val dependencies:List<String> = emptyList(),
- val schemaVersion:Int = 1
+ val schemaVersion:Int = 1,
+ val payloadType:PackagePayloadType = PackagePayloadType.KNOWLEDGE
 ) {
  fun problems():List<String> = buildList {
   if(schemaVersion!=1) add("Unsupported schema")
@@ -13,7 +16,14 @@ data class PackageManifest(
   if(version.isBlank() || title.isBlank() || publisher.isBlank()) add("Missing identity")
   val uri=runCatching { java.net.URI(sourceUrl) }.getOrNull()
   if(uri?.scheme!="https" || uri.host.isNullOrBlank() || uri.userInfo!=null) add("Invalid HTTPS source")
-  if(format !in setOf("zim","pdf","epub","text","json")) add("Unsupported format")
+  val allowedFormats=when(payloadType) {
+   PackagePayloadType.KNOWLEDGE -> setOf("zim","pdf","epub","text","json")
+   PackagePayloadType.MODEL -> setOf("gguf")
+   PackagePayloadType.INDEX -> setOf("sqlite","json")
+   PackagePayloadType.LANGUAGE,PackagePayloadType.RULESET -> setOf("json","text")
+   PackagePayloadType.RUNTIME,PackagePayloadType.TOOL -> emptySet()
+  }
+  if(format !in allowedFormats) add("Unsupported format for payload type")
   if(bytes<=0) add("Invalid size")
   if(!sha256.matches(Regex("[a-fA-F0-9]{64}"))) add("Invalid SHA-256")
   if(license.isBlank()) add("Missing licence")

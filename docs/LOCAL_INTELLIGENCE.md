@@ -1,14 +1,23 @@
 # Optional local intelligence
 
-ARK's readiness map remains the primary system. It works without a model, does not send information to a service, and never requires an account.
+ARK's deterministic core remains primary and useful without a model. A future local assistant is an opt-in synthesis layer, not a knowledge authority.
 
-A future local assistant is an opt-in enhancement. Before a model can be installed, ARK will assess only on-device runtime characteristics needed for fit: available storage, reported memory, Android level and supported processor interfaces. That assessment stays on the device. The user will see the recommended tier, estimated download size, source, licence, integrity information and the exact action that starts the download.
+## Device fit
 
-The assistant receives a deliberate context packet rather than unrestricted app access. Initial packet fields are the selected situation and registered knowledge references without file URIs. Later additions such as resource inventory values must be separately visible and controllable. Retrieved passages must carry their local source reference. The assistant can explain, compare and organise; it may not silently alter readiness rankings, claim professional authority or substitute missing source material.
+Model eligibility and model ranking are separate. Eligibility uses device facts relevant to runtime compatibility: currently available RAM, free storage including a working margin, Android API level and ABI. Unknown required facts fail openly. Charging state does not change compatibility; it may later affect when an approved acquisition runs.
 
-No model runtime, provider, download source or model package is bundled by this checkpoint. The current UI is an honest device-fit and context preview only.
+If more than one tier is eligible, ARK does not recommend one until the user explicitly selects what matters most: quality, speed, battery efficiency, storage footprint or context capacity. Recommendation never starts a download.
 
+The current tiers are planning placeholders, not measured real-model benchmarks. No model runtime, provider, download source or model package is bundled by this checkpoint.
+
+## Grounding boundary
+
+The assistant must receive a bounded deterministic EvidenceBundle rather than unrestricted library access. Package evidence carries package/document/revision/span provenance where available. Model output is validated against that bundle before it may be rendered as grounded synthesis.
+
+Information originating from model weights is MODEL_UNVERIFIED and cannot masquerade as installed knowledge. Original source material remains accessible without AI. Generated material does not enter the authoritative corpus; a future explicit save operation must preserve it separately as USER_SAVED_SYNTHESIS.
 
 ## User-controlled assistant access
 
-The Assistant area exposes three independent choices before any future model may use local context: selected situation, knowledge references, and resource inventory. Resource inventory is off by default. Turning an item off removes it from the previewed context packet. This is configuration for an eventual local runtime, not evidence that any model has been installed or that data has been transmitted.
+The current Assistant area exposes independent choices for selected situation, knowledge references and resource inventory. Resource inventory is off by default. These controls limit what may later enter deterministic evidence construction; they do not grant a model independent retrieval authority.
+
+No current screen transmits personal information or proves that a model has been installed.

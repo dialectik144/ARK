@@ -4,12 +4,16 @@ enum class LocalModelTier(
     val title:String,
     val description:String,
     val downloadBytes:Long,
-    val minimumRamBytes:Long
+    val minimumAvailableRamBytes:Long,
+    val minimumApi:Int = 26,
+    val supportedAbis:Set<String> = setOf("arm64-v8a")
 ) {
-    LIGHT("Lightweight offline helper","Short explanations and simple organisation on smaller devices.",1_800_000_000L,4_000_000_000L),
-    BALANCED("Balanced offline helper","More capable everyday synthesis when enough space and memory are available.",4_200_000_000L,6_000_000_000L),
-    EXTENDED("Expanded offline helper","For longer local synthesis on high-capacity devices.",7_500_000_000L,10_000_000_000L)
+    LIGHT("Lightweight offline helper","Short explanations and simple organisation on smaller devices.",1_800_000_000L,2_000_000_000L),
+    BALANCED("Balanced offline helper","More capable everyday synthesis when enough space and memory are available.",4_200_000_000L,3_500_000_000L),
+    EXTENDED("Expanded offline helper","For longer local synthesis on high-capacity devices.",7_500_000_000L,6_000_000_000L)
 }
+
+enum class ModelPreference { QUALITY, SPEED, EFFICIENCY, STORAGE, CONTEXT }
 
 data class DeviceProfile(
     val totalMemoryBytes:Long?,
@@ -31,18 +35,34 @@ data class DeviceProfile(
 
 data class LocalModelPlan(
     val recommended:LocalModelTier?,
-    val compatible:List<LocalModelTier>,
-    val unavailable:List<LocalModelTier>
-)
+    val eligible:List<LocalModelTier>,
+    val ineligibleReasons:Map<LocalModelTier,List<String>>,
+    val preference:ModelPreference?
+) {
+    val compatible:List<LocalModelTier> get()=eligible
+    val unavailable:List<LocalModelTier> get()=ineligibleReasons.keys.toList()
+}
 
 object LocalModelPlanner {
-    fun plan(device:DeviceProfile):LocalModelPlan {
-        val compatible=LocalModelTier.entries.filter { tier ->
-            val ram=device.totalMemoryBytes
+    private const val STORAGE_MARGIN=500_000_000L
+    fun plan(device:DeviceProfile,preference:ModelPreference?=null):LocalModelPlan {
+        val reasons=LocalModelTier.entries.associateWith { tier -> buildList {
+            val ram=device.availableMemoryBytes
+            if(ram==null) add("Available memory could not be measured")
+            else if(ram<tier.minimumAvailableRamBytes) add("Not enough currently available memory")
             val storage=device.availableStorageBytes
-            (ram==null || ram>=tier.minimumRamBytes) && (storage==null || storage>=tier.downloadBytes+500_000_000L)
+            if(storage==null) add("Free storage could not be measured")
+            else if(storage<tier.downloadBytes+STORAGE_MARGIN) add("Not enough free storage including working margin")
+            if(device.apiLevel<tier.minimumApi) add("Android version is too old")
+            if(device.supportedAbis.none { it in tier.supportedAbis }) add("Processor interface is not supported")
+        } }
+        val eligible=LocalModelTier.entries.filter { reasons.getValue(it).isEmpty() }
+        val recommended=when(preference) {
+            null -> null
+            ModelPreference.QUALITY,ModelPreference.CONTEXT -> eligible.maxByOrNull { it.downloadBytes }
+            ModelPreference.SPEED,ModelPreference.EFFICIENCY,ModelPreference.STORAGE -> eligible.minByOrNull { it.downloadBytes }
         }
-        return LocalModelPlan(compatible.maxByOrNull { it.downloadBytes },compatible,LocalModelTier.entries.filter { it !in compatible })
+        return LocalModelPlan(recommended,eligible,reasons.filterValues { it.isNotEmpty() },preference)
     }
 }
 
