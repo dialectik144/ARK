@@ -18,9 +18,11 @@ object ZimCluster {
 
     fun readBlobWithProvenance(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry,packageId:String,revision:String):ZimBlobRead {
         require(entry.kind==ZimEntryKind.CONTENT) { "Entry is not content" }
-        require(entry.cluster in 0 until header.clusters) { "Cluster index is outside the archive" }
-        val start=readU64(source,header.clusterPointerPosition+entry.cluster*8)
-        val end=clusterEnd(source,header,entry.cluster,start)
+        val clusterIndex=entry.cluster ?: error("Content entry has no cluster")
+        val blobIndex=entry.blob ?: error("Content entry has no blob")
+        require(clusterIndex in 0 until header.clusters) { "Cluster index is outside the archive" }
+        val start=readU64(source,header.clusterPointerPosition+clusterIndex*8)
+        val end=clusterEnd(source,header,clusterIndex,start)
         require(end>start+1) { "Cluster boundary is invalid" }
         val info=readExact(source,start,1)[0].toInt() and 0xff
         val compression=info and 0x0f
@@ -37,11 +39,10 @@ object ZimCluster {
             5 -> decompressBounded(ZstdInputStream(ByteArrayInputStream(body)))
             else -> error("Unsupported ZIM cluster compression type "+compression)
         }
-        val blob=extractBlob(cluster,entry.blob,4)
-        val ref=SourceRef(packageId,entry.path.ifBlank { "entry-"+entry.index },revision,"cluster:"+entry.cluster+"/blob:"+entry.blob)
+        val blob=extractBlob(cluster,blobIndex,4)
+        val ref=SourceRef(packageId,entry.path.ifBlank { "entry-"+entry.index },revision,"cluster:"+clusterIndex+"/blob:"+blobIndex)
         return ZimBlobRead(blob,ref,compression)
     }
-
     private fun clusterEnd(source:RandomAccessSource,header:ZimHeader,index:Long,start:Long):Long {
         if(index+1<header.clusters) return readU64(source,header.clusterPointerPosition+(index+1)*8)
         require(header.checksumPosition>start) { "Last cluster boundary is unavailable" }
