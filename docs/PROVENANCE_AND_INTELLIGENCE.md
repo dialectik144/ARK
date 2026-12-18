@@ -36,6 +36,8 @@ Future retrieval must produce a bounded EvidenceBundle before optional synthesis
 
 Coverage states are SUPPORTED, PARTIAL, CONFLICTED, MISSING and NOT_APPLICABLE.
 
+Retrieval completeness is a separate deterministic property from semantic coverage. Current exact retrieval may report COMPLETE, PARTIAL, EMPTY or UNAVAILABLE based on whether registered archives were successfully searched/read. COMPLETE means the bounded exact-retrieval operation completed without archive failures; it does not mean the evidence answers the user's question. Until semantic coverage evaluation exists, exact retrieval keeps EvidenceBundle.coverage at NOT_APPLICABLE.
+
 The model must not independently retrieve after receiving the bundle. Model-produced PACKAGE claims are accepted as grounded only when every cited SourceRef exists in the supplied bundle. Invented references are rejected. MODEL_UNVERIFIED output follows a separate visibly uncertain presentation path or is omitted.
 
 Prompt wording is not the security boundary; deterministic validation is.

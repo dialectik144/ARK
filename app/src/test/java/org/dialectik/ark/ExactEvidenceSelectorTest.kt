@@ -22,6 +22,7 @@ class ExactEvidenceSelectorTest {
   assertTrue(selection.bundle.uncertaintyFlags.any { it.contains("Semantic coverage") })
   assertTrue(selection.outcomes[0] is ArchiveEvidenceOutcome.Match)
   assertTrue(selection.outcomes[1] is ArchiveEvidenceOutcome.NoMatch)
+  assertEquals(RetrievalCompleteness.COMPLETE,selection.retrievalCompleteness)
  }
 
  @Test fun readFailureRemainsExplicitUncertaintyAndDoesNotBecomeEvidence() {
@@ -32,6 +33,24 @@ class ExactEvidenceSelectorTest {
   assertTrue(selection.outcomes.single() is ArchiveEvidenceOutcome.Unavailable)
   assertTrue(selection.bundle.uncertaintyFlags.any { it.contains("cluster failed") })
   assertEquals(CoverageState.NOT_APPLICABLE,selection.bundle.coverage)
+  assertEquals(RetrievalCompleteness.UNAVAILABLE,selection.retrievalCompleteness)
+ }
+
+ @Test fun retrievalCompletenessDoesNotPretendToBeSemanticCoverage() {
+  val partial=ExactEvidenceSelector.select("Water",listOf(
+   ExactEvidenceArchive("A") { read("pkg.a","water","Boil water.") },
+   ExactEvidenceArchive("broken") { error("cannot read") }
+  ))
+  assertEquals(RetrievalCompleteness.PARTIAL,partial.retrievalCompleteness)
+  assertEquals(CoverageState.NOT_APPLICABLE,partial.bundle.coverage)
+  assertTrue(partial.bundle.uncertaintyFlags.any { it.contains("Retrieval is partial") })
+
+  val empty=ExactEvidenceSelector.select("Water",listOf(
+   ExactEvidenceArchive("A") { null },
+   ExactEvidenceArchive("B") { null }
+  ))
+  assertEquals(RetrievalCompleteness.EMPTY,empty.retrievalCompleteness)
+  assertEquals(CoverageState.NOT_APPLICABLE,empty.bundle.coverage)
  }
 
  @Test fun evidenceIsBoundedAndCrossArchiveIdsRemainDistinct() {

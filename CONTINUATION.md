@@ -2,26 +2,25 @@
 
 Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md. Historical foundation: ARK_v0.2_Complete_Project_Handover.txt (only if needed).
 
-## Confidence state — 2026-12-19 exact retrieval → evidence slice
+## Confidence state — 2026-12-19 retrieval completeness slice
 
-Starting HEAD: af124671b9715b0c2cbc6c6d5fa4f0e8bf19cc01. CI #54 SUCCESS for that exact SHA (unit tests + debug APK assembly).
+Starting HEAD: 4aafd419ebc68d32ee0c010bb26deac3e3047bc0. CI #55 SUCCESS for that exact SHA (unit tests + debug APK assembly).
 
-- IMPLEMENTED: one bounded slice carries exact deterministic local article matches through bounded blob reads into provenance-bearing EvidenceItem records and a structured EvidenceBundle. Per-archive no-match and unavailable/read-failure outcomes remain distinct. Evidence text is capped at 16,000 decoded/normalized characters with explicit truncation uncertainty. Cross-archive evidence IDs include package identity.
-- COVERAGE BOUNDARY: exact index/read success does not establish semantic coverage. This slice emits CoverageState.NOT_APPLICABLE plus an explicit "Semantic coverage has not been evaluated" uncertainty flag. No model/synthesis path is connected.
-- TESTED: new HEAD requires its own CI result. Previous starting SHA af124671 CI #54 passed. Do not promote the new delta to TESTED until its workflow succeeds.
-- SELF-VERIFIED: bounded implementation review checks no-match vs read failure, provenance retention, evidence-size bounds, cross-archive identity and the no-semantic-coverage rule.
-- INDEPENDENTLY AUDITED: NO for this new delta. The preceding correction/search delta also required fresh independent review; do not treat continuation in this context as independent audit.
+- IMPLEMENTED: exact deterministic matches flow through bounded blob reads into provenance-bearing EvidenceItem records and EvidenceBundle. This slice additionally classifies retrieval execution as COMPLETE, PARTIAL, EMPTY or UNAVAILABLE from per-archive outcomes.
+- TRUST BOUNDARY: retrieval completeness is not semantic coverage. COMPLETE means the exact retrieval operation completed without archive failures; it does not mean selected evidence answers the question. EvidenceBundle.coverage remains NOT_APPLICABLE and no model/synthesis path is connected.
+- TESTED: starting SHA 4aafd419 CI #55 passed. Current new HEAD requires its own CI result; do not promote until green.
+- SELF-VERIFIED: cases cover complete match+miss, partial match+failure, all misses, all unavailable, provenance retention and bounded evidence.
+- INDEPENDENTLY AUDITED: NO for the accumulated post-af124671 delta. This builder context cannot independently audit its own implementation.
 - PHYSICALLY DEVICE-VERIFIED: NOT ESTABLISHED for real compressed ZIM.
 
 ## Boundaries
 
-Evidence/intelligence: docs/PROVENANCE_AND_INTELLIGENCE.md. ZIM: docs/NATIVE_ACCESS.md. Directory lookup: docs/DIRECTORY_READER.md. Archive storage bytes, extracted/decompressed blob bytes, decoded/normalized bounded evidence text, source previews and synthesis are distinct.
-
-Grounding validation assumes trusted application construction of USER/DEVICE claims and external parameter IDs; it does not authenticate origin assertions or execute derivation rules. No model runtime is connected.
+Evidence/intelligence: docs/PROVENANCE_AND_INTELLIGENCE.md. ZIM: docs/NATIVE_ACCESS.md. Directory lookup: docs/DIRECTORY_READER.md. Retrieval execution state and semantic coverage are distinct. Archive storage bytes, extracted/decompressed blob bytes, decoded/normalized bounded evidence text, source previews and synthesis are distinct.
 
 ## NEXT
 
-1. Verify CI for current HEAD and independently review the accumulated unaudited delta from af124671, focusing on provenance retention, bounded text conversion, failure/uncertainty preservation, evidence identity and the rule that exact hits do not imply semantic coverage.
-2. After that gate, add the smallest deterministic coverage/selection evaluation over structured evidence, preserving conflict and uncertainty rather than introducing synthesis.
+1. Verify CI for current HEAD.
+2. Fresh-context independent audit of the accumulated post-af124671 evidence/retrieval delta, focusing on provenance identity, failure preservation, bounded text conversion and the retrieval-completeness/semantic-coverage separation.
+3. After that gate, implement the smallest evidence-backed semantic coverage rule only where deterministic evidence supports it; otherwise preserve NOT_APPLICABLE/uncertainty. Do not introduce synthesis merely to fill the gap.
 
-Physical gate remains non-blocking: on target Android hardware open at least ten real compressed articles from different clusters and record latency, memory behaviour, largest observed cluster and failures/anomalies.
+Physical compressed-ZIM device gate remains non-blocking and outstanding.

@@ -8,7 +8,13 @@ sealed class ArchiveEvidenceOutcome {
 }
 
 data class ExactEvidenceArchive(val archiveName:String,val readExact:()->ZimBlobRead?)
-data class ExactEvidenceSelection(val bundle:EvidenceBundle,val outcomes:List<ArchiveEvidenceOutcome>)
+enum class RetrievalCompleteness { COMPLETE, PARTIAL, EMPTY, UNAVAILABLE }
+
+data class ExactEvidenceSelection(
+ val bundle:EvidenceBundle,
+ val outcomes:List<ArchiveEvidenceOutcome>,
+ val retrievalCompleteness:RetrievalCompleteness
+)
 
 /**
  * Converts exact deterministic archive matches into bounded evidence.
@@ -45,6 +51,14 @@ object ExactEvidenceSelector {
    uncertainty += it.archiveName+": lookup/read unavailable — "+it.reason
   }
   val evidence=outcomes.filterIsInstance<ArchiveEvidenceOutcome.Match>().map { it.evidence }
+  val unavailable=outcomes.count { it is ArchiveEvidenceOutcome.Unavailable }
+  val completeness=when {
+   outcomes.isEmpty() || (evidence.isEmpty() && unavailable==0) -> RetrievalCompleteness.EMPTY
+   evidence.isEmpty() -> RetrievalCompleteness.UNAVAILABLE
+   unavailable>0 -> RetrievalCompleteness.PARTIAL
+   else -> RetrievalCompleteness.COMPLETE
+  }
+  if(completeness==RetrievalCompleteness.PARTIAL) uncertainty += "Retrieval is partial because at least one registered archive was unavailable."
   return ExactEvidenceSelection(
    EvidenceBundle(
     intent="exact_article_lookup",
@@ -55,7 +69,8 @@ object ExactEvidenceSelector {
     conflicts=emptyList(),
     uncertaintyFlags=uncertainty.distinct()
    ),
-   outcomes
+   outcomes,
+   completeness
   )
  }
 }
