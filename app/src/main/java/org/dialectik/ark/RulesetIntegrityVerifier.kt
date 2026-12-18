@@ -8,20 +8,23 @@ import java.security.MessageDigest
  * This is an integrity fact only, not semantic authority and not proof that
  * PackageLifecycle trust/registration/availability transitions occurred.
  */
-data class VerifiedRulesetPayload(
+class VerifiedRulesetPayload internal constructor(
  val packageId:String,
  val packageVersion:String,
  val payloadSha256:String,
- val payloadBytes:ByteArray
+ payloadBytes:ByteArray
 ) {
+ private val verifiedBytes=payloadBytes.copyOf()
+ val payloadBytes:ByteArray get()=verifiedBytes.copyOf()
+
  override fun equals(other:Any?):Boolean =
   other is VerifiedRulesetPayload &&
    packageId==other.packageId &&
    packageVersion==other.packageVersion &&
    payloadSha256==other.payloadSha256 &&
-   payloadBytes.contentEquals(other.payloadBytes)
+   verifiedBytes.contentEquals(other.verifiedBytes)
  override fun hashCode():Int =
-  31*(31*(31*packageId.hashCode()+packageVersion.hashCode())+payloadSha256.hashCode())+payloadBytes.contentHashCode()
+  31*(31*(31*packageId.hashCode()+packageVersion.hashCode())+payloadSha256.hashCode())+verifiedBytes.contentHashCode()
 }
 
 sealed interface RulesetIntegrityResult {
@@ -41,7 +44,7 @@ object RulesetIntegrityVerifier {
    return RulesetIntegrityResult.Rejected("RULESET payload SHA-256 does not match manifest.")
   }
   return RulesetIntegrityResult.Verified(
-   VerifiedRulesetPayload(manifest.id,manifest.version,actual,payloadBytes.copyOf())
+   VerifiedRulesetPayload(manifest.id,manifest.version,actual,payloadBytes)
   )
  }
 }

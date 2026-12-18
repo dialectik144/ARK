@@ -66,6 +66,14 @@ class RulesetIntegrityVerifierTest {
   assertArrayEquals(bytes,verified.payloadBytes)
  }
 
+ @Test fun verifiedPayloadDoesNotExposeMutableBackingBytes() {
+  val verified=(RulesetIntegrityVerifier.verify(manifest(),bytes) as RulesetIntegrityResult.Verified).payload
+  val exposed=verified.payloadBytes
+  exposed[0]='X'.code.toByte()
+  assertArrayEquals(bytes,verified.payloadBytes)
+  assertEquals(sha(bytes),verified.payloadSha256)
+ }
+
  @Test fun integrityFactDoesNotEnableSemanticAuthority() {
   assertTrue(RulesetIntegrityVerifier.verify(manifest(),bytes) is RulesetIntegrityResult.Verified)
   val source=SourceRef("knowledge.pack","doc","rev","span")
