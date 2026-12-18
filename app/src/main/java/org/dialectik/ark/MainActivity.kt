@@ -93,12 +93,16 @@ class MainActivity : AppCompatActivity() {
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
      val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("managed",false)
-     line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) integrityLabel(a.optString("integrity")) else "Access not retained; reselect file.")
-     action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
-     action("Check archive") { if(!busy) checkAccess(uri) }
-     action("Preview archive entries") { if(!busy) previewEntries(uri) }
-     action("Read first available entry") { if(!busy) readFirstEntry(uri) }
-     action("View first entry source") { if(!busy) readFirstEntry(uri,originalOnly=true) }
+     val state=when {
+      !granted -> "Access not retained; reselect file."
+      !a.has("contentSha256") -> "Revalidation required. Import the archive again."
+      else -> integrityLabel(a.optString("integrity"))
+     }
+     line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+state)
+     action("Check archive") { if(!busy) checkAccess(a) }
+     action("Preview archive entries") { if(!busy) previewEntries(a) }
+     action("Read first available entry") { if(!busy) readFirstEntry(a) }
+     action("View first entry source") { if(!busy) readFirstEntry(a,originalOnly=true) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
      action("Remove from library") {
       if(!busy) {
@@ -118,15 +122,11 @@ class MainActivity : AppCompatActivity() {
   worker.execute {
    val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
     ExactEvidenceArchive(archive.optString("name","Archive")) {
-     val uri=Uri.parse(archive.optString("uri"))
-     SafRandomAccessSource(contentResolver,uri).use { source ->
-      val report=ZimArchiveProbe.probe(source,source.reportedLength)
-      require(report.offsetsInRange) { report.reason }
-      val found=ZimDirectory.findExact(source,report.header,query) ?: return@use null
-      val entry=ZimDirectory.resolveRedirect(source,report.header,found)
+     withInstalledArchive(archive) { source,header,packageId ->
+      val found=ZimDirectory.findExact(source,header,query) ?: return@withInstalledArchive null
+      val entry=ZimDirectory.resolveRedirect(source,header,found)
       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
-      val packageId=archive.optString("packageId").takeIf(String::isNotBlank) ?: "zim."+report.header.archiveId
-      ZimCluster.readBlobWithProvenance(source,report.header,entry,packageId,report.header.archiveId)
+      ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
      }
     }
    })
@@ -154,7 +154,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun integrityLabel(state:String):String = when(state) {
-  "publisher-verified" -> "Publisher size and SHA-256 verified."
+  "publisher-verified" -> "Publisher size and SHA-256 matched at registration."
   "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
   else -> "Integrity has not been verified."
  }
@@ -242,10 +242,14 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun addDownloadedTask(task:KiwixDownloadTask, integrity:String) {
-  downloadQueue.completedUri(task)?.let { inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity) }
+  if(busy) return
+  downloadQueue.completedUri(task)?.let {
+   inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint)
+  }
    ?: run { status.text="Completed file is not available; try downloading again." }
  }
  private fun verifyDownloadedTask(task:KiwixDownloadTask) {
+  if(busy) return
   val checksumUrl=task.checksumUrl ?: return
   val expectedBytes=task.expectedBytes ?: return
   val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available."; return }
@@ -255,12 +259,12 @@ class MainActivity : AppCompatActivity() {
     val expected=KiwixChecksumClient.fetch(checksumUrl)
     contentResolver.openInputStream(uri)?.use {
      PackageIntegrity.verify(it,expectedBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
-    } ?: error("Cannot open downloaded file")
+    }?.let { it to expected } ?: error("Cannot open downloaded file")
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    status.text=when(result.getOrNull()) {
-     IntegrityResult.MATCH -> { downloadQueue.markVerified(task.id); render(); "Matches the publisher size and SHA-256." }
+    status.text=when(result.getOrNull()?.first) {
+     IntegrityResult.MATCH -> { downloadQueue.markVerified(task.id,result.getOrThrow().second); render(); "Matches the publisher size and SHA-256." }
      IntegrityResult.SIZE_MISMATCH -> "Verification failed: file size does not match the publisher record."
      IntegrityResult.HASH_MISMATCH -> "Verification failed: SHA-256 does not match the publisher record."
      IntegrityResult.CANCELLED -> "Verification cancelled."
@@ -403,27 +407,37 @@ class MainActivity : AppCompatActivity() {
    startActivity(Intent(Intent.ACTION_VIEW,uri))
   } catch (_:Exception) { status.text="No browser available to open this source." }
  }
- private fun checkAccess(uri:Uri) {
-  busy=true; status.text="Checking archive structure…"
+ private fun <T> withInstalledArchive(
+  archive:JSONObject,
+  read:(BoundZimArchive,ZimHeader,String)->T
+ ):T {
+  val bytes=archive.optLong("contentBytes",-1)
+  val hash=archive.optString("contentSha256")
+  val packageId=archive.optString("packageId")
+  require(bytes>0 && hash.isNotBlank() && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
+  val uri=Uri.parse(archive.optString("uri"))
+  return SafRandomAccessSource(contentResolver,uri).use { source ->
+   val bound=BoundZimArchive.open(source,ArchiveFingerprint(bytes,hash))
+   read(bound,bound.header,packageId)
+  }
+ }
+ private fun checkAccess(archive:JSONObject) {
+  busy=true; status.text="Checking installed archive…"
   worker.execute {
    val result=runCatching {
-    SafRandomAccessSource(contentResolver,uri).use { source ->
-     val report=ZimArchiveProbe.probe(source,source.reportedLength)
-     require(report.offsetsInRange) { report.reason }
-     "Archive structure looks readable. "+report.header.entries+" entries and "+report.header.clusters+" data groups found. Archive structure is readable; article decoding depends on the entry compression and current safety bounds."
+    withInstalledArchive(archive) { _,header,_ ->
+     "Archive binding and structure verified. "+header.entries+" entries and "+header.clusters+" data groups found. Article decoding depends on the entry compression and current safety bounds."
     }
    }
    runOnUiThread { if(!isDestroyed) { busy=false; status.text=result.getOrElse { "Archive check failed: "+(it.message ?: "This storage provider does not support the needed file access.") } } }
   }
  }
- private fun previewEntries(uri:Uri) {
+ private fun previewEntries(archive:JSONObject) {
   busy=true; status.text="Reading archive index…"
   worker.execute {
    val result=runCatching {
-    SafRandomAccessSource(contentResolver,uri).use { source ->
-     val report=ZimArchiveProbe.probe(source,source.reportedLength)
-     require(report.offsetsInRange) { report.reason }
-     ZimDirectory.preview(source,report.header,12).joinToString("\n") { entry ->
+    withInstalledArchive(archive) { source,header,_ ->
+     ZimDirectory.preview(source,header,12).joinToString("\n") { entry ->
       val name=entry.title.ifBlank { entry.path }.take(96)
       entry.kind.label+": "+name
      }
@@ -435,18 +449,14 @@ class MainActivity : AppCompatActivity() {
    ) } }
   }
  }
- private fun readFirstEntry(uri:Uri,originalOnly:Boolean=false) {
+ private fun readFirstEntry(archive:JSONObject,originalOnly:Boolean=false) {
   busy=true; status.text="Opening archive entry…"
   worker.execute {
    val result=runCatching {
-    SafRandomAccessSource(contentResolver,uri).use { source ->
-     val report=ZimArchiveProbe.probe(source,source.reportedLength)
-     require(report.offsetsInRange) { report.reason }
-     val entry=ZimDirectory.preview(source,report.header,48).firstOrNull { it.kind==ZimEntryKind.CONTENT }
+    withInstalledArchive(archive) { source,header,packageId ->
+     val entry=ZimDirectory.preview(source,header,48).firstOrNull { it.kind==ZimEntryKind.CONTENT }
       ?: error("No content entry was found in the first part of the index.")
-     val registered=archives.firstOrNull { it.optString("uri")==uri.toString() }
-     val packageId=registered?.optString("packageId")?.takeIf(String::isNotBlank) ?: "zim."+report.header.archiveId
-     val read=ZimCluster.readBlobWithProvenance(source,report.header,entry,packageId,report.header.archiveId)
+     val read=ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
      val bytes=read.bytes
      val raw=String(bytes,Charsets.UTF_8)
      val text=if(originalOnly) raw else raw.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")," ").trim()
@@ -497,18 +507,22 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- private fun inspect(uri:Uri, persistRequested:Boolean=true, managed:Boolean=false, packageId:String?=null, integrity:String="unverified") {
-  busy=true; status.text="Checking archive header…"
+ private fun inspect(
+  uri:Uri,persistRequested:Boolean=true,managed:Boolean=false,packageId:String?=null,
+  integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null
+ ) {
+  busy=true; status.text="Checking archive content and header…"
   worker.execute {
    val result=runCatching {
-    val report=SafRandomAccessSource(contentResolver,uri).use { source ->
-     ZimArchiveProbe.probe(source,source.reportedLength)
+    require(integrity!="publisher-verified" || publisherFingerprint!=null) { BoundZimArchive.REVALIDATION_REQUIRED }
+    val (header,fingerprint)=SafRandomAccessSource(contentResolver,uri).use { source ->
+     val bound=BoundZimArchive.open(source,publisherFingerprint)
+     bound.header to bound.fingerprint
     }
-    require(report.offsetsInRange) { report.reason }
-    val header=report.header
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
     JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
+     .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
    }
    runOnUiThread {
     if(!isDestroyed) {
@@ -519,7 +533,7 @@ class MainActivity : AppCompatActivity() {
        if(persistRequested) retained=runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
        a.put("retained",retained)
        archives.removeAll { it.optString("uri")==uri.toString() }; archives.add(a); save()
-       status.text=if(retained) "Added to library." else "Opened successfully. To keep access after restart, add the file from ARK’s file picker."
+       status.text=if(retained || managed) "Added to library." else "Opened successfully. To keep access after restart, add the file from ARK’s file picker."
        page="Library"; render()
       } catch (_:Exception) { status.text="The file was recognized, but ARK could not add it to the library." }
      }.onFailure { status.text="Unable to register archive: "+(it.message ?: "Read failed") }

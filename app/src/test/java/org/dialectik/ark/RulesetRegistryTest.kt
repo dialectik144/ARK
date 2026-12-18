@@ -54,6 +54,29 @@ class RulesetRegistryTest {
   val rule=(RulesetRegistry.register(verified(json)) as RulesetRegistrationResult.Registered).ruleset.rules.single()
   assertEquals("r😀",rule.ruleId)
  }
+ @Test fun asciiHexDigitsDecodeIncludingEscapedSurrogatePair() {
+  val json=valid.replace("\"r1\"",""" "\u00aF\uD83d\uDe00" """.trim())
+  val rule=(RulesetRegistry.register(verified(json)) as RulesetRegistrationResult.Registered).ruleset.rules.single()
+  assertEquals("¯😀",rule.ruleId)
+ }
+ @Test fun unicodeHexDigitsFailInBothPartsOfAnEscape() {
+  for(escape in listOf("""\u００41""","""\u00Ａ1""","""\u00ｆ1""","""\u٠٠41""","""\uD83D\uＤE00""")) {
+   val result=RulesetRegistry.register(verified(valid.replace("\"r1\"","\"$escape\"")))
+   assertEquals(escape,RulesetRegistrationResult.Rejected("Invalid Unicode escape."),result)
+  }
+ }
+ @Test fun schemaDepthFourRegistersButEitherFifthContainerIsRejected() {
+  assertTrue(RulesetRegistry.register(verified(valid)) is RulesetRegistrationResult.Registered)
+  for(container in listOf("[]","{}")) {
+   val result=RulesetRegistry.register(verified(valid.replace("\"spanId\":null","\"spanId\":$container")))
+   assertEquals(RulesetRegistrationResult.Rejected("RULESET JSON nesting limit exceeded."),result)
+  }
+ }
+ @Test fun excessiveNestingReturnsTypedRejection() {
+  val nested="[".repeat(20_000)+"null"+"]".repeat(20_000)
+  val result=RulesetRegistry.register(verified(valid.replace("\"spanId\":null","\"spanId\":$nested")))
+  assertEquals(RulesetRegistrationResult.Rejected("RULESET JSON nesting limit exceeded."),result)
+ }
  @Test fun nullAndEmptySpanRemainDistinct() {
   val empty=valid.replace("\"spanId\":null","\"spanId\":\"\"")
   val a=(RulesetRegistry.register(verified(valid)) as RulesetRegistrationResult.Registered).ruleset.rules.single().source

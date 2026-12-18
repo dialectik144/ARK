@@ -1,6 +1,8 @@
 package org.dialectik.ark
 
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -64,6 +66,37 @@ class RulesetIntegrityVerifierTest {
   val verified=(RulesetIntegrityVerifier.verify(manifest(mutable),mutable) as RulesetIntegrityResult.Verified).payload
   mutable[0]='X'.code.toByte()
   assertArrayEquals(bytes,verified.payloadBytes)
+ }
+
+ @Test fun successfulVerificationRetainsTheHashedBytesDuringConcurrentMutation() {
+  val input=ByteArray(512*1024)
+  val expected=manifest(input)
+  val running=AtomicBoolean(true)
+  val started=CountDownLatch(1)
+  val mutator=Thread {
+   started.countDown()
+   while(running.get()) {
+    input[0]=1
+    input[0]=0
+   }
+  }
+  mutator.start()
+  try {
+   started.await()
+   repeat(60) {
+    val result=RulesetIntegrityVerifier.verify(expected,input)
+    if(result is RulesetIntegrityResult.Verified) {
+     val retained=result.payload.payloadBytes
+     assertEquals(expected.bytes,retained.size.toLong())
+     assertEquals(expected.sha256,sha(retained))
+    }
+   }
+  } finally {
+   running.set(false)
+   mutator.join()
+  }
+  val verified=(RulesetIntegrityVerifier.verify(expected,input) as RulesetIntegrityResult.Verified).payload
+  assertEquals(expected.sha256,sha(verified.payloadBytes))
  }
 
  @Test fun verifiedPayloadDoesNotExposeMutableBackingBytes() {

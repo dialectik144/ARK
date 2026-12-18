@@ -84,36 +84,40 @@ private object StrictRulesetParser {
 private class RulesetParseException(message:String):RuntimeException(message)
 
 private class StrictJson(private val input:String) {
+ // The deepest schema-v1 container is root → rules → rule → source.
+ private val maxContainerDepth=4
  private var p=0
  fun parseObject():Map<String,Any?> {
-  val value=parseValue(); ws()
+  val value=parseValue(0); ws()
   if(p!=input.length) fail("Trailing RULESET data.")
   @Suppress("UNCHECKED_CAST")
   return value as? Map<String,Any?> ?: fail("RULESET root must be an object.")
  }
- private fun parseValue():Any? {
+ private fun parseValue(containerDepth:Int):Any? {
   ws(); if(p>=input.length) fail("Unexpected end of RULESET.")
-  return when(input[p]) {
-   '{'->objectValue(); '['->arrayValue(); '"'->stringValue()
+  val token=input[p]
+  if((token=='{' || token=='[') && containerDepth>=maxContainerDepth) fail("RULESET JSON nesting limit exceeded.")
+  return when(token) {
+   '{'->objectValue(containerDepth+1); '['->arrayValue(containerDepth+1); '"'->stringValue()
    'n'->{literal("null");null}; 't'->{literal("true");true}; 'f'->{literal("false");false}
    '-',in '0'..'9'->numberValue(); else->fail("Invalid RULESET JSON token.")
   }
  }
- private fun objectValue():Map<String,Any?> {
+ private fun objectValue(containerDepth:Int):Map<String,Any?> {
   expect('{'); ws(); val out=linkedMapOf<String,Any?>()
   if(take('}')) return out
   while(true) {
    ws(); if(p>=input.length || input[p]!='"') fail("Object key must be a string.")
    val key=stringValue(); if(out.containsKey(key)) fail("Duplicate JSON object key.")
-   ws(); expect(':'); out[key]=parseValue(); ws()
+   ws(); expect(':'); out[key]=parseValue(containerDepth); ws()
    if(take('}')) return out
    expect(',')
   }
  }
- private fun arrayValue():List<Any?> {
+ private fun arrayValue(containerDepth:Int):List<Any?> {
   expect('['); ws(); val out=mutableListOf<Any?>()
   if(take(']')) return out
-  while(true) { out+=parseValue(); ws(); if(take(']')) return out; expect(',') }
+  while(true) { out+=parseValue(containerDepth); ws(); if(take(']')) return out; expect(',') }
  }
  private fun stringValue():String {
   expect('"'); val out=StringBuilder()
@@ -147,7 +151,17 @@ private class StrictJson(private val input:String) {
  }
  private fun hex4():Int {
   if(p+4>input.length) fail("Truncated Unicode escape.")
-  var n=0; repeat(4){ val d=input[p++].digitToIntOrNull(16)?:fail("Invalid Unicode escape."); n=(n shl 4) or d }; return n
+  var value=0
+  repeat(4) {
+   val digit=when(val c=input[p++]) {
+    in '0'..'9' -> c-'0'
+    in 'A'..'F' -> c-'A'+10
+    in 'a'..'f' -> c-'a'+10
+    else -> fail("Invalid Unicode escape.")
+   }
+   value=(value shl 4) or digit
+  }
+  return value
  }
  private fun numberValue():Long {
   val start=p; take('-'); if(p>=input.length) fail("Invalid number.")

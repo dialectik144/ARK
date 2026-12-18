@@ -95,6 +95,8 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Ambiguous lineage identity:** duplicate claim IDs or collisions with external parameter IDs can lend grounding to rejected claims or seed cycles. Reject ambiguous identities before resolving dependencies; saved synthesis must not seed grounded derivations. Regression: `ProvenanceTest`.
 - **Nullable provenance identity collapse:** serialising nullable provenance fields by replacing null with an ordinary string value can collapse distinct supported references. Encode nullability explicitly and frame every identity component unambiguously.
 - **Partial text-safety filters:** rejecting malformed UTF-8 and only a subset of C0 controls can still admit DEL/C1 controls; truncating UTF-16 by code unit can split a surrogate pair. Text evidence conversion must reject disallowed ISO controls and preserve Unicode scalar boundaries when bounding excerpts.
+- **Unbound content identity:** hashing mutable caller bytes and retaining a later copy can attach a digest to different bytes. Treat SAF locators as mutable too: bind the installed size and digest, and supply validated bytes to every parser read. Regressions: `RulesetIntegrityVerifierTest` and `BoundZimArchiveTest`.
+- **Implicit parser grammar and recursion:** general Unicode digit helpers can accept characters outside the JSON escape grammar, and schema validation follows parsing. Enforce ASCII escape digits and bound container depth at descent. Regression: `RulesetRegistryTest`.
 - **UI mode flag without behavioural separation:** a source/original-view control must exercise a distinct source-preserving path; accepting a mode flag and ignoring it creates a false capability boundary.
 
 ## Decision register

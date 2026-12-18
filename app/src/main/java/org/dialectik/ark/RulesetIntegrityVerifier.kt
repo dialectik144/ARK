@@ -10,9 +10,8 @@ class VerifiedRulesetPayload private constructor(
  val packageId:String,
  val packageVersion:String,
  val payloadSha256:String,
- payloadBytes:ByteArray
+ private val verifiedBytes:ByteArray
 ) {
- private val verifiedBytes=payloadBytes.copyOf()
  val payloadBytes:ByteArray get()=verifiedBytes.copyOf()
 
  override fun equals(other:Any?):Boolean =
@@ -28,14 +27,15 @@ class VerifiedRulesetPayload private constructor(
   fun verify(manifest:PackageManifest,payloadBytes:ByteArray):RulesetIntegrityResult {
    if(manifest.problems().isNotEmpty()) return RulesetIntegrityResult.Rejected("RULESET manifest is invalid.")
    if(manifest.payloadType!=PackagePayloadType.RULESET) return RulesetIntegrityResult.Rejected("Payload type is not RULESET.")
-   if(payloadBytes.isEmpty()) return RulesetIntegrityResult.Rejected("RULESET payload is empty.")
-   if(payloadBytes.size.toLong()!=manifest.bytes) return RulesetIntegrityResult.Rejected("RULESET payload size does not match manifest.")
-   val actual=MessageDigest.getInstance("SHA-256").digest(payloadBytes).joinToString("") { "%02x".format(it) }
+   val snapshot=payloadBytes.copyOf()
+   if(snapshot.isEmpty()) return RulesetIntegrityResult.Rejected("RULESET payload is empty.")
+   if(snapshot.size.toLong()!=manifest.bytes) return RulesetIntegrityResult.Rejected("RULESET payload size does not match manifest.")
+   val actual=MessageDigest.getInstance("SHA-256").digest(snapshot).joinToString("") { "%02x".format(it) }
    val expected=manifest.sha256.lowercase()
    if(!MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII),expected.toByteArray(Charsets.US_ASCII))) {
     return RulesetIntegrityResult.Rejected("RULESET payload SHA-256 does not match manifest.")
    }
-   return RulesetIntegrityResult.Verified(VerifiedRulesetPayload(manifest.id,manifest.version,actual,payloadBytes))
+   return RulesetIntegrityResult.Verified(VerifiedRulesetPayload(manifest.id,manifest.version,actual,snapshot))
   }
  }
 }

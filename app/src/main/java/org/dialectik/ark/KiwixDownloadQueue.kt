@@ -13,8 +13,12 @@ data class KiwixDownloadTask(
     val title:String,
     val expectedBytes:Long?,
     val checksumUrl:String?,
-    val verified:Boolean
-)
+    val verifiedSha256:String?
+) {
+    internal val verifiedFingerprint:ArchiveFingerprint?
+        get()=if(expectedBytes!=null && verifiedSha256!=null) ArchiveFingerprint(expectedBytes,verifiedSha256) else null
+    val verified:Boolean get()=verifiedFingerprint!=null
+}
 
 data class KiwixDownloadProgress(val label:String,val complete:Boolean)
 
@@ -30,7 +34,7 @@ class KiwixDownloadQueue(private val context:Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,filename)
         val id=manager.enqueue(request)
-        val task=KiwixDownloadTask(id,"kiwix.wikipedia.en",entry.title,entry.bytes,entry.checksumUrl,false)
+        val task=KiwixDownloadTask(id,"kiwix.wikipedia.en",entry.title,entry.bytes,entry.checksumUrl,null)
         val list=JSONArray(prefs.getString("tasks","[]") ?: "[]")
         list.put(task.toJson())
         prefs.edit().putString("tasks",list.toString()).apply()
@@ -42,9 +46,9 @@ class KiwixDownloadQueue(private val context:Context) {
         return (0 until list.length()).mapNotNull { i -> list.optJSONObject(i)?.toTask() }
     }
 
-    fun markVerified(id:Long) {
+    fun markVerified(id:Long,sha256:String) {
         val updated=JSONArray()
-        tasks().forEach { task -> updated.put(task.copy(verified=task.id==id || task.verified).toJson()) }
+        tasks().forEach { task -> updated.put((if(task.id==id) task.copy(verifiedSha256=sha256.lowercase()) else task).toJson()) }
         prefs.edit().putString("tasks",updated.toString()).apply()
     }
 
@@ -67,12 +71,12 @@ class KiwixDownloadQueue(private val context:Context) {
         if(progress(task).complete) manager.getUriForDownloadedFile(task.id) else null
 
     private fun KiwixDownloadTask.toJson()=JSONObject().put("id",id).put("packageId",packageId).put("title",title)
-        .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verified",verified)
+        .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verifiedSha256",verifiedSha256)
     private fun JSONObject.toTask():KiwixDownloadTask? {
         val id=optLong("id",-1); val title=optString("title")
         return KiwixDownloadTask(id,optString("packageId"),title,
             if(has("expectedBytes")) optLong("expectedBytes").takeIf { it>0 } else null,
-            optString("checksumUrl").takeIf { it.isNotBlank() },optBoolean("verified",false)
+            optString("checksumUrl").takeIf { it.isNotBlank() },optString("verifiedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
         ).takeIf { it.id>=0 && it.title.isNotBlank() }
     }
 }

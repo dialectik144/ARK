@@ -19,6 +19,8 @@ Compressed cluster reads are bounded before and after decompression. ARK current
 
 The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer. Reference libzim treats checksumPos as the start of the trailing 16-byte checksum, so no checksum subtraction belongs in the cluster extent.
 
+Installed ZIM entries bind their package ID to the archive's byte length and SHA-256. Exact search and library previews scan the reopened SAF document against that binding and check the chunks they actually parse. They use the archive SHA-256 as the source revision. Files stay in place. Existing entries without a binding require re-import. Downloads previously verified by a saved flag alone require publisher checksum verification again before verified registration. Local imports establish a content binding under the user's local selection policy. Publisher-verified registration additionally matches the recorded publisher size and digest against the same content.
+
 Each provenance-aware blob read returns extracted blob bytes (after cluster decompression where applicable) plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span. The library currently presents a bounded UTF-8 decoded source preview (up to 4,000 characters, potentially with replacement characters for invalid UTF-8), separately from the control-character-normalized and trimmed readable preview. Neither is byte-for-byte archive storage or a full original-document renderer; neither is synthesis. The archive remains unchanged.
 
 ## Dependency correction
