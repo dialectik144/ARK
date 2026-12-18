@@ -1,7 +1,7 @@
 # Cluster-reader slice
 
-ARK can now follow a ZIM directory entry into an uncompressed cluster, validate that cluster's offset table, select the requested blob and return it under a 2 MiB preview limit. The reader rejects malformed pointers, unordered offsets, oversized entries and unsupported codecs.
+The active Phase 1B reader follows ZIM directory entries into bounded clusters, validates blob offset tables, extracts blobs, and can decode the currently selected modern compression paths through the JVM reader. The authoritative compression architecture, codec choices, memory bounds, format arbitration and physical-device gate live in `docs/NATIVE_ACCESS.md`.
 
-This is intentionally not a pretend implementation of compressed Wikipedia reading. Current mainstream ZIM archives commonly use zstd or LZMA; the openZIM reference library handles those codecs through libzim. ARK reports that boundary plainly until a native implementation is integrated and tested on the target device.
+This slice must not be used to claim production compressed-ZIM support by itself. CI/fixture coverage and physical target-device verification are distinct evidence layers. The physical compressed-ZIM gate in `docs/NATIVE_ACCESS.md` remains outstanding until recorded otherwise in `CONTINUATION.md`.
 
-Together with the directory slice, an uncompressed archive can now move from SAF URI → validated header → directory entry → cluster/blob → displayed text without a copy into app storage.
+Together with the directory and provenance work, article reads can feed provenance-bearing evidence while untouched original article/source access remains separately available. Unsupported or malformed archive structures must fail openly rather than silently degrading provenance.

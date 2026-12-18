@@ -2,13 +2,13 @@
 
 Offline-first human knowledge preservation, discovery and distribution.
 
-**Status:** v0.1 specification; no working application yet.
+**Status:** active Android prototype on `dev/phase1b`. Capability confidence is tracked in `CONTINUATION.md`; do not infer production readiness from branch HEAD alone.
 
 ## Mission
 Preserve knowledge, democratise access and propagate understanding. Enable people to access and voluntarily redistribute lawful knowledge without internet, accounts or central servers.
 
 ## Initial target
-Android, with local browser access for other platforms. Reuse existing ZIM archives through libzim/libkiwix where feasible; validate Android storage permissions before selecting integration architecture. Never require duplicate archives.
+Android, with local browser access for other platforms. Reuse existing ZIM archives without duplicate archive copies where feasible; validate Android storage behaviour empirically. Never require duplicate archives.
 
 ## Knowledge packs
 Wikipedia (illustrated), essential medical references, survival and sustainable living, engineering and mechanics, agriculture and food production, Australian maps, science and education, offline AI. Initial illustrative budget 150 GB including Wikipedia; actual sizes and licences must be verified.
@@ -35,3 +35,5 @@ Seed, Survival, Core and Complete tiers. Every recipient may redistribute permit
 
 ## Acceptance principles
 Core reading, search and sharing work without AI or WAN. Missing knowledge is disclosed, not invented. Medical and safety-critical guidance prioritises authoritative sources. No credentials, personal documents or user archives committed. No claims of verified functionality until tested. Source-code licence to be selected before public distribution; third-party content retains its own terms.
+
+Development agents start with `AGENTS.md`.
