@@ -7,7 +7,14 @@ import android.os.Environment
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class KiwixDownloadTask(val id:Long,val packageId:String,val title:String)
+data class KiwixDownloadTask(
+    val id:Long,
+    val packageId:String,
+    val title:String,
+    val expectedBytes:Long?,
+    val checksumUrl:String?,
+    val verified:Boolean
+)
 
 data class KiwixDownloadProgress(val label:String,val complete:Boolean)
 
@@ -23,19 +30,22 @@ class KiwixDownloadQueue(private val context:Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,filename)
         val id=manager.enqueue(request)
-        val task=KiwixDownloadTask(id,"kiwix.wikipedia.en",entry.title)
+        val task=KiwixDownloadTask(id,"kiwix.wikipedia.en",entry.title,entry.bytes,entry.checksumUrl,false)
         val list=JSONArray(prefs.getString("tasks","[]") ?: "[]")
-        list.put(JSONObject().put("id",id).put("packageId",task.packageId).put("title",task.title))
+        list.put(task.toJson())
         prefs.edit().putString("tasks",list.toString()).apply()
         return task
     }
 
     fun tasks():List<KiwixDownloadTask> {
         val list=runCatching { JSONArray(prefs.getString("tasks","[]") ?: "[]") }.getOrElse { JSONArray() }
-        return (0 until list.length()).mapNotNull { i ->
-            val item=list.optJSONObject(i) ?: return@mapNotNull null
-            KiwixDownloadTask(item.optLong("id",-1),item.optString("packageId"),item.optString("title")).takeIf { it.id>=0 && it.title.isNotBlank() }
-        }
+        return (0 until list.length()).mapNotNull { i -> list.optJSONObject(i)?.toTask() }
+    }
+
+    fun markVerified(id:Long) {
+        val updated=JSONArray()
+        tasks().forEach { task -> updated.put(task.copy(verified=task.id==id || task.verified).toJson()) }
+        prefs.edit().putString("tasks",updated.toString()).apply()
     }
 
     fun progress(task:KiwixDownloadTask):KiwixDownloadProgress {
@@ -55,4 +65,14 @@ class KiwixDownloadQueue(private val context:Context) {
 
     fun completedUri(task:KiwixDownloadTask):Uri? =
         if(progress(task).complete) manager.getUriForDownloadedFile(task.id) else null
+
+    private fun KiwixDownloadTask.toJson()=JSONObject().put("id",id).put("packageId",packageId).put("title",title)
+        .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verified",verified)
+    private fun JSONObject.toTask():KiwixDownloadTask? {
+        val id=optLong("id",-1); val title=optString("title")
+        return KiwixDownloadTask(id,optString("packageId"),title,
+            if(has("expectedBytes")) optLong("expectedBytes").takeIf { it>0 } else null,
+            optString("checksumUrl").takeIf { it.isNotBlank() },optBoolean("verified",false)
+        ).takeIf { it.id>=0 && it.title.isNotBlank() }
+    }
 }

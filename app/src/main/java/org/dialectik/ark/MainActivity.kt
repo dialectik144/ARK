@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
      val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("managed",false)
-     line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) "Saved read permission; header only, integrity unverified." else "Access not retained; reselect file.")
+     line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+if(granted) integrityLabel(a.optString("integrity")) else "Access not retained; reselect file.")
      action("Recheck "+a.optString("name")) { if(!busy) inspect(uri) }
      action("Check archive") { if(!busy) checkAccess(uri) }
      action("Preview archive entries") { if(!busy) previewEntries(uri) }
@@ -107,6 +107,11 @@ class MainActivity : AppCompatActivity() {
     }
    }
   }
+ }
+ private fun integrityLabel(state:String):String = when(state) {
+  "publisher-verified" -> "Publisher size and SHA-256 verified."
+  "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
+  else -> "Integrity has not been verified."
  }
  private fun readinessPanel() {
   val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
@@ -182,10 +187,42 @@ class MainActivity : AppCompatActivity() {
   tasks.forEach { task ->
    val progress=downloadQueue.progress(task)
    line(task.title+"\n"+progress.label)
-   if(progress.complete) action("Add "+task.title+" to library") {
-    downloadQueue.completedUri(task)?.let { inspect(it,persistRequested=false,managed=true,packageId=task.packageId) }
-     ?: run { status.text="Completed file is not available; try downloading again." }
+   if(progress.complete) {
+    when {
+     task.verified -> action("Add verified "+task.title+" to library") { addDownloadedTask(task,"publisher-verified") }
+     task.checksumUrl!=null && task.expectedBytes!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
+     else -> action("Add "+task.title+" without publisher hash") { addDownloadedTask(task,"publisher-hash-unavailable") }
+    }
    }
+  }
+ }
+ private fun addDownloadedTask(task:KiwixDownloadTask, integrity:String) {
+  downloadQueue.completedUri(task)?.let { inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity) }
+   ?: run { status.text="Completed file is not available; try downloading again." }
+ }
+ private fun verifyDownloadedTask(task:KiwixDownloadTask) {
+  val checksumUrl=task.checksumUrl ?: return
+  val expectedBytes=task.expectedBytes ?: return
+  val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available."; return }
+  busy=true; cancelVerification=false; status.text="Getting publisher checksum…"
+  worker.execute {
+   val result=runCatching {
+    val expected=KiwixChecksumClient.fetch(checksumUrl)
+    contentResolver.openInputStream(uri)?.use {
+     PackageIntegrity.verify(it,expectedBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
+    } ?: error("Cannot open downloaded file")
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    status.text=when(result.getOrNull()) {
+     IntegrityResult.MATCH -> { downloadQueue.markVerified(task.id); render(); "Matches the publisher size and SHA-256." }
+     IntegrityResult.SIZE_MISMATCH -> "Verification failed: file size does not match the publisher record."
+     IntegrityResult.HASH_MISMATCH -> "Verification failed: SHA-256 does not match the publisher record."
+     IntegrityResult.CANCELLED -> "Verification cancelled."
+     IntegrityResult.INVALID_EXPECTATION -> "Publisher verification details were invalid."
+     null -> "Verification failed: "+(result.exceptionOrNull()?.message ?: "Unknown error")
+    }
+   } }
   }
  }
  private fun resourceInventory() {
@@ -335,7 +372,7 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
- private fun inspect(uri:Uri, persistRequested:Boolean=true, managed:Boolean=false, packageId:String?=null) {
+ private fun inspect(uri:Uri, persistRequested:Boolean=true, managed:Boolean=false, packageId:String?=null, integrity:String="unverified") {
   busy=true; status.text="Checking archive header…"
   worker.execute {
    val result=runCatching {
@@ -346,7 +383,7 @@ class MainActivity : AppCompatActivity() {
     val header=report.header
     var name="ZIM archive"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: "")
+    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: "").put("integrity",integrity)
    }
    runOnUiThread {
     if(!isDestroyed) {
