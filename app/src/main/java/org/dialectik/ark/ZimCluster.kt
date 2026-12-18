@@ -9,7 +9,7 @@ import org.tukaani.xz.XZInputStream
 
 data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int) {
     fun evidenceItem(text:String):EvidenceItem = EvidenceItem(
-        id="zim:"+sourceRef.documentId+":"+sourceRef.spanId,
+        id="zim:"+sourceRef.packageId+":"+sourceRef.documentId+":"+sourceRef.spanId,
         text=text,
         source=sourceRef,
         relevanceScore=1.0,

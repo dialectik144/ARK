@@ -114,37 +114,40 @@ class MainActivity : AppCompatActivity() {
 
  private fun qFor(input:EditText)=input.text.toString().trim()
  private fun searchArticles(query:String,results:TextView) {
-  busy=true; status.text="Searching local archive indexes…"
+  busy=true; status.text="Searching and reading exact local matches…"
   worker.execute {
-   val outcomes=archives.map { archive ->
-    ExactArticleSearch.lookup(archive.optString("name","Archive")) {
+   val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
+    ExactEvidenceArchive(archive.optString("name","Archive")) {
      val uri=Uri.parse(archive.optString("uri"))
      SafRandomAccessSource(contentResolver,uri).use { source ->
       val report=ZimArchiveProbe.probe(source,source.reportedLength)
       require(report.offsetsInRange) { report.reason }
       val found=ZimDirectory.findExact(source,report.header,query) ?: return@use null
-      ZimDirectory.resolveRedirect(source,report.header,found)
+      val entry=ZimDirectory.resolveRedirect(source,report.header,found)
+      require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
+      val packageId=archive.optString("packageId").takeIf(String::isNotBlank) ?: "zim."+report.header.archiveId
+      ZimCluster.readBlobWithProvenance(source,report.header,entry,packageId,report.header.archiveId)
      }
     }
-   }
+   })
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    val matches=outcomes.filterIsInstance<ArchiveLookupOutcome.Match>()
-    val unavailable=outcomes.filterIsInstance<ArchiveLookupOutcome.Unavailable>()
-    val misses=outcomes.filterIsInstance<ArchiveLookupOutcome.NoMatch>()
-    val details=outcomes.map { outcome ->
+    val matches=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Match>()
+    val unavailable=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Unavailable>()
+    val misses=selection.outcomes.filterIsInstance<ArchiveEvidenceOutcome.NoMatch>()
+    val details=selection.outcomes.map { outcome ->
      when(outcome) {
-      is ArchiveLookupOutcome.Match -> outcome.archiveName+": "+outcome.entry.title.ifBlank { outcome.entry.path }+" ["+outcome.entry.path+"]"
-      is ArchiveLookupOutcome.NoMatch -> outcome.archiveName+": No exact index match"
-      is ArchiveLookupOutcome.Unavailable -> outcome.archiveName+": Search incomplete — "+outcome.reason
+      is ArchiveEvidenceOutcome.Match -> outcome.archiveName+": evidence selected — "+outcome.evidence.source.documentId
+      is ArchiveEvidenceOutcome.NoMatch -> outcome.archiveName+": No exact index match"
+      is ArchiveEvidenceOutcome.Unavailable -> outcome.archiveName+": Search/read incomplete — "+outcome.reason
      }
     }
     if(details.isNotEmpty()) results.text=(results.text.toString()+"\n"+details.joinToString("\n")).trim()
     status.text=when {
-     outcomes.isEmpty() -> "No local archives registered."
-     unavailable.isNotEmpty() -> "Exact search incomplete: "+matches.size+" matched, "+misses.size+" no match, "+unavailable.size+" unavailable."
-     matches.isEmpty() -> "No exact match reported by the local indexes."
-     else -> "Found "+matches.size+" local article match"+if(matches.size==1) "." else "es."
+     selection.outcomes.isEmpty() -> "No local archives registered."
+     unavailable.isNotEmpty() -> "Exact evidence selection incomplete: "+matches.size+" read, "+misses.size+" no match, "+unavailable.size+" unavailable."
+     matches.isEmpty() -> "No exact match reported by the local indexes. Semantic coverage was not evaluated."
+     else -> "Selected "+selection.bundle.evidence.size+" provenance-bearing evidence item"+if(selection.bundle.evidence.size==1) ". Semantic coverage was not evaluated." else "s. Semantic coverage was not evaluated."
     }
    } }
   }
