@@ -213,3 +213,19 @@ Starting SHA: `b341f88912f71bcb9f8679bb37f39cf33d6394c2` (CI #82 passed).
 - AUTHENTICITY LIMIT: this bridge does not add publisher/authorship authenticity. It consumes only the previously established integrity-bound policy capability.
 - TESTS ADDED: exact authority produces SUPPORTS/SUPPORTED; detached rules/assessments remain fail-closed; SourceRef replacement cannot borrow evidence identity; cross-instance authority swapping is rejected; ambiguous evidence IDs fail closed.
 - RETROSPECTIVE AUDIT: this Instant-built slice remains inside the later Sol audit range beginning at `d8bd10d3f2ce58781de15d705b8bebbf72d49bf6`.
+
+
+## Phase 1B targeted re-audit remediation — implementation handover
+
+Failed audit target: `c267bdf1604102d56263809b076bbec2e6ee4377`.
+
+- APPROVAL/AUTHORITY: exact user approval and the two semantic capability layers now use opaque interfaces backed by file-private implementations. Approval is created only by `RulesetApprovalStore.approveExact` after exact payload verification; reload reconstructs only an exact stored approval. Policy and semantic authority re-check exact package/version/digest and eligibility inside their production construction paths.
+- EVIDENCE SNAPSHOT: authoritative evaluation owns copied evidence/source/list state before assessment. Assessments bind proposition ID, exact source, text digest and semantic-authority instance. Production coverage requires the exact proposition and rejects stale, foreign, changed or ambiguous evidence.
+- SYNTHESIS PRESENTATION: model output remains a SELECT-only control signal. ARK renders source text without appending citation-looking text into the quote; generated source controls are displayed separately with citation ID, support and exact source identity. Conflict state directs the user to the source cards.
+- RUNTIME: request deadline/cancellation remains caller-visible and fail-closed. LiteRT-LM close is non-blocking for the Assistant result path; active generation owns its conversation, and engine cleanup is scheduled only after active calls finish.
+- MODEL PUBLICATION: validated models are published as immutable digest-named generations. A single atomically replaced active-generation pointer is the commit point. Candidate validation occurs before publication; reload verifies generation identity, metadata, size and full SHA-256.
+- RULESET REPLACEMENT: Android exposes an import/replace approval flow. A candidate is verified before confirmation, installed only after exact approval, and catalogue publication replaces the prior active entry with the same package lineage only after successful installation. Cancellation/failure leaves the prior catalogue entry active.
+- REGRESSIONS: updated model-store, trust-policy, semantic-authority, synthesis-output and catalogue tests cover explicit candidate validation, same-length model tampering, failed-candidate preservation, proposition-bound assessments, literal citation-like source text and single-active-entry RULESET replacement.
+- IMPLEMENTATION HEAD: `258412cc5eade97a7e9ad9793a0fa2b64d0f93e3`.
+- EXACT-SHA CI: workflow #141 completed successfully with `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon`.
+- STATUS: implementation and configured tests are green. Phase 1B is NOT declared complete here; a fresh independent targeted re-audit is still required. Phase 2 has not started.
