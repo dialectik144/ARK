@@ -31,7 +31,7 @@ class SemanticAuthorityBridgeTest {
   val production=DeterministicAssessmentProducer.produce("p1",bundle(),authority)
   assertEquals(1,production.assessments.size)
   assertEquals(EvidenceSupport.SUPPORTS,production.assessments.single().support)
-  assertEquals(CoverageState.SUPPORTED,DeterministicCoverageEvaluator.evaluate(bundle(),production.assessments,authority).coverage)
+  assertEquals(CoverageState.SUPPORTED,DeterministicCoverageEvaluator.evaluate("p1",bundle(),production.assessments,authority).coverage)
  }
 
  @Test fun detachedAvailableRulesetAndAssessmentRemainFailClosed() {
@@ -50,7 +50,7 @@ class SemanticAuthorityBridgeTest {
   val first=authority()
   val second=authority()
   val assessments=DeterministicAssessmentProducer.produce("p1",bundle(),first).assessments
-  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(bundle(),assessments,second).coverage)
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate("p1",bundle(),assessments,second).coverage)
  }
 
  @Test fun ambiguousEvidenceIdentityFailsClosed() {
@@ -59,14 +59,20 @@ class SemanticAuthorityBridgeTest {
   val ambiguous=EvidenceBundle("test",emptyList(),listOf(item,item.copy(text="other")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())
   val production=DeterministicAssessmentProducer.produce("p1",ambiguous,authority)
   assertTrue(production.assessments.isEmpty())
-  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(ambiguous,production.assessments,authority).coverage)
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate("p1",ambiguous,production.assessments,authority).coverage)
  }
  @Test fun assessmentCannotReplayAgainstChangedTextWithSameIdAndSource() {
   val authority=authority()
   val original=bundle()
   val assessments=DeterministicAssessmentProducer.produce("p1",original,authority).assessments
   val changed=original.copy(evidence=listOf(original.evidence.single().copy(text="changed text")))
-  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate(changed,assessments,authority).coverage)
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate("p1",changed,assessments,authority).coverage)
+ }
+ @Test fun assessmentCannotReplayForDifferentProposition() {
+  val authority=authority()
+  val original=bundle()
+  val assessments=DeterministicAssessmentProducer.produce("p1",original,authority).assessments
+  assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate("p2",original,assessments,authority).coverage)
  }
 }
 

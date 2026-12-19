@@ -37,7 +37,7 @@ class RulesetTrustPolicyTest {
   assertEquals(RulesetTrustBasis.EXACT_USER_APPROVAL,cap.basis)
   assertFalse(cap.publisherAuthenticityEstablished)
   assertTrue(cap.semanticAuthorityEligible)
-  assertSame(predecessor,cap.exactLifecyclePredecessor())
+  assertSame(predecessor,cap.lifecyclePredecessor())
  }
 
  @Test fun identitySubstitutionFailsClosed() {
@@ -53,8 +53,8 @@ class RulesetTrustPolicyTest {
   val firstCap=(RulesetTrustPolicy.evaluate(first,manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
   val secondCap=(RulesetTrustPolicy.evaluate(second,manifest(),approval()) as RulesetTrustPolicyResult.Authorized).ruleset
   assertNotSame(firstCap,secondCap)
-  assertSame(first,firstCap.exactLifecyclePredecessor())
-  assertSame(second,secondCap.exactLifecyclePredecessor())
+  assertSame(first,firstCap.lifecyclePredecessor())
+  assertSame(second,secondCap.lifecyclePredecessor())
  }
 
  @Test fun integrityPolicyDoesNotClaimPublisherOrLocalImportAuthenticity() {

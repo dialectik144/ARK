@@ -47,4 +47,18 @@ class RulesetCatalogueTest {
   assertFalse(text.contains("SemanticAuthorityRuleset"))
   assertFalse(text.contains("PolicyAuthorizedRuleset"))
  }
+ @Test fun replacementWithSameLineageLeavesOneActiveEntry() {
+  val root=root()
+  val first=installed(root)
+  assertTrue(RulesetCatalogue.record(root,first) is RulesetCatalogueResult.Loaded)
+  val secondBytes=bytes.clone()
+  val secondManifest=manifest().copy(version="2")
+  val secondApproval=RulesetApprovalStore.approveExact(root,secondManifest,secondBytes)
+  val second=(RulesetInstaller.install(root,secondManifest,secondBytes,secondApproval) as RulesetInstallResult.Installed).record
+  assertTrue(RulesetCatalogue.record(root,second) is RulesetCatalogueResult.Loaded)
+  val loaded=RulesetCatalogue.load(root) as RulesetCatalogueResult.Loaded
+  assertEquals(1,loaded.entries.size)
+  assertEquals("2",loaded.entries.single().manifest.version)
+  assertTrue(RulesetCatalogue.loadAuthorities(root).single() is RulesetAuthorityPipelineResult.Authorized)
+ }
 }

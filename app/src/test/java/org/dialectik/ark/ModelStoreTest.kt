@@ -8,24 +8,24 @@ import org.junit.Test
 class ModelStoreTest {
  @Test fun installsAndReloadsExactLocalBundleMetadata() {
   val root=Files.createTempDirectory("ark-model").toFile()
-  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray()))
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
   val loaded=ModelStore.active(root)
   assertNotNull(loaded); assertEquals(installed.sha256,loaded!!.sha256); assertEquals(11,loaded.bytes)
  }
  @Test(expected=IllegalArgumentException::class)
  fun rejectsWrongModelExtension() {
   val root=Files.createTempDirectory("ark-model").toFile()
-  ModelStore.install(root,"fixture.gguf",ByteArrayInputStream(byteArrayOf(1)))
+  ModelStore.install(root,"fixture.gguf",ByteArrayInputStream(byteArrayOf(1))) { }
  }
  @Test fun sameLengthTamperingFailsReload() {
   val root=Files.createTempDirectory("ark-model").toFile()
-  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray()))
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
   installed.file.writeBytes("tampr-bytes".toByteArray())
   assertNull(ModelStore.active(root))
  }
  @Test fun failedCandidateValidationPreservesPreviousModel() {
   val root=Files.createTempDirectory("ark-model").toFile()
-  val first=ModelStore.install(root,"first.litertlm",ByteArrayInputStream("first-model".toByteArray()))
+  val first=ModelStore.install(root,"first.litertlm",ByteArrayInputStream("first-model".toByteArray())) { }
   assertThrows(IllegalArgumentException::class.java) {
    ModelStore.install(root,"bad.litertlm",ByteArrayInputStream("bad-model!!".toByteArray())) { throw IllegalArgumentException("malformed") }
   }
