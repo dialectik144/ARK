@@ -1,6 +1,16 @@
 # Active ARK checkpoint
 
-Active branch dev/phase1b. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
+Active branch dev/phase1c. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
+
+## Phase 1C — Consumer Experience Foundation
+
+- BASELINE: dev/phase1b at `dc7a594c0886a55fefee038684b9d737223c1c55`, CI #143. This entry covers the consumer UI branch only.
+- IMPLEMENTED: Home, Library, Search, Ask ARK and More tabs. Setup and preparedness have their own screens. The library presents offline knowledge packs and keeps original previews and file checks accessible. Exact search separates saved articles, pack names and online sources.
+- IMPLEMENTED: Answer blocks render the existing validated lines with one evidence-bound button per source. Opening a source shows that exact excerpt and source identity. Refusals replace the previous answer and controls. Knowledge rules still require approval of the exact file, with its checksum shown at confirmation.
+- IMPLEMENTED: Shared day and night styles, scrollable layouts with a width cap, keyboard insets, larger touch targets and plain-language labels. Technical diagnostics remain accessible through details.
+- SELF-VERIFICATION: Review the changed Android presentation code and compare the unchanged handlers for archive binding, model publication, rules installation and answer generation with the baseline.
+- TESTING: The build workflow targets this branch and runs the existing unit suite, including consumer navigation and first-run presentation tests, then packages a debug APK. Check the exact implementation SHA for the CI result.
+- INDEPENDENTLY AUDITED and PHYSICALLY DEVICE-VERIFIED: Pending for Phase 1C. Review the narrow-screen layout, keyboard, empty/populated library, source buttons and post-refusal state on the target phone before promoting confidence.
 
 ## Confidence state — 2026-12-19 fresh independent evidence-boundary audit
 
