@@ -1,7 +1,7 @@
 name: Build debug APK
 on:
   push:
-    branches: [main, dev/phase1a, dev/phase1b, dev/phase1c]
+    branches: [main, dev/phase1a, dev/phase1b, dev/phase1c, dev/phase1d]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android-smoke:
-    if: github.ref == 'refs/heads/dev/phase1c'
+    if: github.ref == 'refs/heads/dev/phase1c' || github.ref == 'refs/heads/dev/phase1d'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15

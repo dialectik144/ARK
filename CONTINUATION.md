@@ -1,4 +1,4 @@
-# Active ARK checkpoint
+# Phase 1D — In-app acquisition foundation\n\nActive development branch: dev/phase1d\nBaseline: Phase 1C HEAD 613147591b3136fa5861cfb7d9583875a2a4d4ad.\n\nGoal: make normal setup download offline AI models and knowledge packs inside ARK while preserving existing verification/install boundaries. Manual file import remains an Advanced fallback. Do not call Phase 1D GREEN before independent audit.\n\n# Active ARK checkpoint
 
 Active branch dev/phase1c. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.
 

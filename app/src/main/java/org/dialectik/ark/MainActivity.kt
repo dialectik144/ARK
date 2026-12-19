@@ -20,6 +20,7 @@ class MainActivity : AppCompatActivity() {
  private val readinessPrefs by lazy { getSharedPreferences("readiness", MODE_PRIVATE) }
  private val assistantPrefs by lazy { getSharedPreferences("assistant_scope", MODE_PRIVATE) }
  private val downloadQueue by lazy { KiwixDownloadQueue(this) }
+ private val modelDownloadQueue by lazy { ModelDownloadQueue(this) }
  private val archives = mutableListOf<JSONObject>()
  private lateinit var body: LinearLayout
  private lateinit var status: TextView
@@ -572,10 +573,11 @@ class MainActivity : AppCompatActivity() {
 
  private fun assistantSettings() {
   val installed = ModelStore.active(filesDir)
-  val model = ui.card(body, "Offline AI model", if (installed == null) "No model installed. Choose a compatible model file already on your device." else installed.originalName + " · " + formatBytes(installed.bytes))
-  model.addView(ui.button(if (installed == null) "Add offline AI model" else "Replace offline AI model", primary = true) {
-   if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*"))
+  val model = ui.card(body, "Offline AI model", if (installed == null) "No model installed. Download a recommended model inside ARK." else installed.originalName + " · " + formatBytes(installed.bytes))
+  model.addView(ui.button(if (installed == null) "Download offline AI" else "Change offline AI model", primary = true) {
+   if (!busy) fetchModelOptions()
   })
+  modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   val rulesetState = RulesetCatalogue.load(filesDir)
   val rules = ui.card(body, "Knowledge rules", when (rulesetState) {
@@ -589,6 +591,7 @@ class MainActivity : AppCompatActivity() {
   val access = ui.card(body, "What ARK can access", if (scope.includeKnowledgeReferences) "Offline library access is on." else "Offline library access is off.")
   access.addView(ui.button("Change access") { chooseAssistantScope() })
   val advanced = ui.card(body, "Advanced")
+  advanced.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
   advanced.addView(ui.button("Review information included") {
    val profile = ReadinessCatalog.profile(readinessPrefs.getString("profile", "general") ?: "general")
    val packet = AssistantContextBuilder.build(profile, archives.map {
@@ -619,11 +622,77 @@ class MainActivity : AppCompatActivity() {
    else -> "Suggested model tier: " + recommendation.title + "\nAbout " + formatBytes(recommendation.downloadBytes) + " of storage. " + recommendation.description
   }
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Works on this device")
-   .setMessage(guidance + "\n\n" + device.summary() + "\n\nModel downloads are unavailable in ARK. Adding a model uses a file on your device.")
+   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK can download a recommended model directly. Manual file import remains available under Advanced.")
    .setNeutralButton("Set priority") { _, _ -> chooseModelPreference() }
    .setPositiveButton("Close", null).show()
  }
 
+ private fun fetchModelOptions() {
+  busy=true; status.text="Checking available offline AI models…"
+  worker.execute {
+   val result=runCatching { ModelCatalogClient.recommended() }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { entries ->
+     if(entries.isEmpty()) report("No compatible model downloads are currently available.")
+     else chooseModelOption(entries)
+    }.onFailure { report("Couldn’t load offline AI models. Tap for details.", it.message) }
+   } }
+  }
+ }
+ private fun chooseModelOption(entries:List<ModelCatalogEntry>) {
+  val device=DeviceProfileCollector.collect(this)
+  val available=availableDownloadBytes()
+  val shown=entries.filter { it.bytes <= 8L*1024*1024*1024 }.take(6)
+  if(shown.isEmpty()) { report("No downloadable model fits ARK’s current model limit."); return }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI")
+   .setItems(shown.map { it.title+" · "+formatBytes(it.bytes)+(if(it.recommended) " · Recommended" else "") }.toTypedArray()) { _,which ->
+    val entry=shown[which]
+    val enough=available==null || available>entry.bytes
+    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
+     .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable app storage: "+formatBytes(available)+"\n\nThe model stays on this device and runs offline after installation."+
+      if(enough) "" else "\n\nNot enough app storage is currently available.")
+     .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
+      if(enough) runCatching { modelDownloadQueue.enqueue(entry) }
+       .onSuccess { report("Offline AI download queued. Open this screen again to see progress."); render() }
+       .onFailure { report("Couldn’t queue the model download. Tap for details.",it.message) }
+     }.show()
+   }.setNegativeButton("Cancel",null).show()
+ }
+ private fun modelDownloadPanel() {
+  val tasks=modelDownloadQueue.tasks()
+  if(tasks.isEmpty()) return
+  body.addView(ui.label("AI downloads", ArkUi.TextRole.SECTION))
+  tasks.forEach { task ->
+   val progress=modelDownloadQueue.progress(task)
+   val card=ui.card(body,task.title,progress.label)
+   if(progress.complete) card.addView(ui.button("Verify and install",primary=true) { installDownloadedModel(task) })
+  }
+  action("Refresh AI downloads") { render() }
+ }
+ private fun installDownloadedModel(task:ModelDownloadTask) {
+  if(busy) return
+  val uri=modelDownloadQueue.completedUri(task) ?: run { report("Downloaded model is no longer available."); return }
+  busy=true; status.text="Verifying downloaded AI model…"
+  worker.execute {
+   val result=runCatching {
+    val integrity=contentResolver.openInputStream(uri)?.use { PackageIntegrity.verify(it,task.bytes,task.sha256) }
+     ?: error("Cannot open downloaded model.")
+    require(integrity==IntegrityResult.MATCH) { "Downloaded model does not match the catalogue size and SHA-256." }
+    contentResolver.openInputStream(uri)?.use { input ->
+     ModelStore.install(filesDir,task.filename,input) { candidate ->
+      LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().timeoutMillis).use { }
+     }
+    } ?: error("Cannot reopen downloaded model.")
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.fold({ report("Offline AI is installed and ready."); modelDownloadQueue.remove(task.id) },
+     { report("Couldn’t install the downloaded AI model. Tap for details.",it.message) })
+    render()
+   } }
+  }
+ }
  private fun importLocalModel(uri:Uri) {
   busy=true; status.text="Adding offline AI model…"
   worker.execute {
