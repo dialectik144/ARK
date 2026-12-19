@@ -10,6 +10,7 @@ Active branch dev/phase1c. Canonical development control: AGENTS.md + docs/DEVEL
 - IMPLEMENTED: Shared day and night styles, scrollable layouts with a width cap, keyboard insets, larger touch targets and plain-language labels. Technical diagnostics remain accessible through details.
 - SELF-VERIFIED: Reviewed the screen paths and compared the unchanged handlers for archive binding, model publication, rules installation and answer generation with the baseline. The four focused consumer presentation tests passed independently with Kotlin/JUnit. The first CI run caught an Android view/background property ambiguity in the new palette code, corrected in the current implementation.
 - TESTING: The build workflow targets this branch and runs the existing unit suite, including consumer navigation and first-run presentation tests, then packages a debug APK. Check the exact implementation SHA for the CI result.
+- EMULATOR SMOKE: CI installs the exact build artifact on Android 35 and checks Home, Library, Search, Ask ARK, settings, More, preparedness, dark mode, and larger text. Results and screenshots are attached to the CI run. The smoke test uses a fresh install with no knowledge packs or AI model.
 - INDEPENDENTLY AUDITED and PHYSICALLY DEVICE-VERIFIED: Pending for Phase 1C. Review the narrow-screen layout, keyboard, empty/populated library, source buttons and post-refusal state on the target phone before promoting confidence.
 
 ## Confidence state — 2026-12-19 fresh independent evidence-boundary audit

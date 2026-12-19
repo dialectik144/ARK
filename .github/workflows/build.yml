@@ -38,3 +38,44 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+  android-smoke:
+    if: github.ref == 'refs/heads/dev/phase1c'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ark-debug-apk
+          path: ${{ runner.temp }}/ark-apk
+      - name: Boot Android 35
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          avdmanager="$(dirname "$sdkmanager")/avdmanager"
+          sudo chmod a+rw /dev/kvm
+          "$sdkmanager" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          export PATH="$sdk/platform-tools:$PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          echo no | "$avdmanager" create avd --force --name ark-smoke --package 'system-images;android-35;google_apis;x86_64'
+          nohup "$sdk/emulator/emulator" -avd ark-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ark-emulator.log" 2>&1 < /dev/null &
+          timeout 240 "$sdk/platform-tools/adb" wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Install and exercise the APK
+        run: |
+          adb install "$RUNNER_TEMP"/ark-apk/*.apk
+          python3 tools/android_ui_smoke.py "$RUNNER_TEMP/ark-ui"
+      - name: Upload emulator screenshots and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-android-smoke
+          path: |
+            ${{ runner.temp }}/ark-ui
+            ${{ runner.temp }}/ark-emulator.log
+          retention-days: 14
