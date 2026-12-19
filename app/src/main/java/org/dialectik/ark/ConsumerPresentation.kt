@@ -7,7 +7,7 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  ASK("Ask ARK", HOME),
  MORE("More", HOME),
  ACQUIRE("Add offline knowledge", LIBRARY),
- SETUP("Offline AI settings", MORE),
+ SETUP("Offline setup", MORE),
  PREPAREDNESS("Preparedness", MORE),
  SUPPLIES("My supplies", PREPAREDNESS),
  CALCULATOR("Supply duration", PREPAREDNESS),
@@ -24,10 +24,10 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
 
 internal fun knowledgeAvailability(accessRetained: Boolean, hasFileBinding: Boolean, publisherVerified: Boolean): String =
  when {
-  !accessRetained -> "File access needs renewal. Add the file again."
-  !hasFileBinding -> "This pack needs to be added again before reading."
-  publisherVerified -> "File access saved · Publisher verified at import"
-  else -> "File access saved · Publisher verification unavailable"
+  !accessRetained -> "Reconnect this download to keep using it."
+  !hasFileBinding -> "This download needs to be added again."
+  publisherVerified -> "Ready offline · Verified download"
+  else -> "Ready offline"
  }
 
 internal fun packCountLabel(count: Int): String =

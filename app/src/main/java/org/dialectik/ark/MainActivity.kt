@@ -203,12 +203,12 @@ class MainActivity : AppCompatActivity() {
  private fun renderHome() {
   body.addView(ui.label("Your offline knowledge library", ArkUi.TextRole.LEAD))
   body.addView(ui.label("Read saved knowledge, look up a topic, or prepare this device for when you’re offline."))
-  val knowledge = ui.card(body, "Offline knowledge", packCountLabel(archives.size))
+  val knowledge = ui.card(body, "Your library", packCountLabel(archives.size))
   knowledge.addView(ui.button(if (archives.isEmpty()) "Add offline knowledge" else "Open library", primary = true) {
    navigate(if (archives.isEmpty()) ArkPage.ACQUIRE else ArkPage.LIBRARY)
   })
   val model = ModelStore.active(filesDir)
-  val ai = ui.card(body, "Offline AI", if (model == null) "Optional. Set up an AI model to ask about your saved knowledge." else "Model installed. Ask ARK uses your saved knowledge and approved knowledge rules.")
+  val ai = ui.card(body, "Offline AI", if (model == null) "Download AI once, then Ask ARK can answer using your offline library." else "Ready for offline questions.")
   ai.addView(ui.button(if (model == null) "Set up offline AI" else "Open Ask ARK") {
    navigate(if (model == null) ArkPage.SETUP else ArkPage.ASK)
   })
@@ -268,23 +268,30 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderAcquire() {
-  val local = ui.card(body, "From your device", "Add a knowledge pack you already have. ARK reads the original file where it is stored.")
-  local.addView(ui.button("Choose a file", primary = true) { if (!busy) picker.launch(arrayOf("*/*")) })
-  val downloads = ui.card(body, "Download knowledge", "An internet connection is needed to find or download new packs.")
-  downloads.addView(ui.button("Find Wikipedia downloads") { if (!busy) fetchWikipediaOptions() })
-  KnowledgeCatalog.sources.forEach { source ->
-   val card = ui.card(body, source.name, source.description)
-   card.addView(ui.button("Visit website") { openSource(source.url) })
-  }
+  body.addView(ui.label("Build your offline library", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Choose a collection and ARK will download it for offline use."))
+  val downloads = ui.card(body, "Wikipedia", "Download an offline edition from Kiwix.")
+  downloads.addView(ui.button("Choose a Wikipedia download", primary = true) { if (!busy) fetchWikipediaOptions() })
+  val local = ui.card(body, "Already have a knowledge file?", "Importing files is an advanced option.")
+  local.addView(ui.button("Import from device") { if (!busy) picker.launch(arrayOf("*/*")) })
+  val sources=ui.card(body,"More knowledge sources","Browse other supported public collections.")
+  sources.addView(ui.button("Browse sources") { showKnowledgeSources() })
  }
 
+ private fun showKnowledgeSources() {
+  val labels=KnowledgeCatalog.sources.map { it.name+" — "+it.description }.toTypedArray()
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("More knowledge sources")
+   .setItems(labels) { _,which -> openSource(KnowledgeCatalog.sources[which].url) }
+   .setNegativeButton("Close",null).show()
+ }
  private fun renderMore() {
-  val prep = ui.card(body, "Preparedness", "Plans, checklists and supplies.")
+  body.addView(ui.label("Tools & settings", ArkUi.TextRole.LEAD))
+  val prep = ui.card(body, "Preparedness", "Plans, checklists and household supplies.")
   prep.addView(ui.button("Open preparedness") { navigate(ArkPage.PREPAREDNESS) })
-  val settings = ui.card(body, "Settings", "Manage offline AI, knowledge rules and what ARK can access.")
-  settings.addView(ui.button("Offline AI settings") { navigate(ArkPage.SETUP) })
-  val about = ui.card(body, "About ARK", "Version " + BuildConfig.VERSION_NAME)
-  about.addView(ui.button("Sharing availability") { navigate(ArkPage.SHARE) })
+  val settings = ui.card(body, "Offline setup", "Manage downloaded AI and what Ask ARK can use.")
+  settings.addView(ui.button("Open offline setup") { navigate(ArkPage.SETUP) })
+  val about = ui.card(body, "About", "ARK "+BuildConfig.VERSION_NAME+" · built for offline use")
+  about.addView(ui.button("About sharing") { navigate(ArkPage.SHARE) })
  }
 
  private fun renderPreparedness() {
@@ -572,25 +579,27 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun assistantSettings() {
+  body.addView(ui.label("Offline setup", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Download what ARK needs once, then use it without an internet connection."))
   val installed = ModelStore.active(filesDir)
-  val model = ui.card(body, "Offline AI model", if (installed == null) "No model installed. Download a recommended model inside ARK." else installed.originalName + " · " + formatBytes(installed.bytes))
+  val model = ui.card(body, "AI", if (installed == null) "Not downloaded yet." else "Ready · " + formatBytes(installed.bytes))
   model.addView(ui.button(if (installed == null) "Download offline AI" else "Change offline AI model", primary = true) {
    if (!busy) fetchModelOptions()
   })
   modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   val rulesetState = RulesetCatalogue.load(filesDir)
-  val rules = ui.card(body, "Knowledge rules", when (rulesetState) {
-   is RulesetCatalogueResult.Loaded -> if (rulesetState.entries.isEmpty()) "No rules added. Ask ARK needs approved rules before it can use sources in an answer." else "Approved knowledge rules are available."
-   is RulesetCatalogueResult.Rejected -> "ARK could not load your knowledge rules."
+  val rules = ui.card(body, "Answer checks", when (rulesetState) {
+   is RulesetCatalogueResult.Loaded -> if (rulesetState.entries.isEmpty()) "Setup needed before Ask ARK can produce checked answers." else "Ready."
+   is RulesetCatalogueResult.Rejected -> "Needs attention."
   })
-  rules.addView(ui.button("Add or replace knowledge rules") {
-   if (!busy) rulesetPicker.launch(arrayOf("application/json", "text/plain", "*/*"))
-  })
+  if (rulesetState !is RulesetCatalogueResult.Loaded || rulesetState.entries.isEmpty()) {
+   rules.addView(ui.button("Finish answer setup") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
+  }
   val scope = assistantScope()
-  val access = ui.card(body, "What ARK can access", if (scope.includeKnowledgeReferences) "Offline library access is on." else "Offline library access is off.")
-  access.addView(ui.button("Change access") { chooseAssistantScope() })
-  val advanced = ui.card(body, "Advanced")
+  val access = ui.card(body, "Ask ARK access", if (scope.includeKnowledgeReferences) "Your offline library is available to Ask ARK." else "Offline library access is off.")
+  access.addView(ui.button("Choose what Ask ARK can use") { chooseAssistantScope() })
+  val advanced = ui.card(body, "Advanced", "Manual files, diagnostics and technical details.")
   advanced.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
   advanced.addView(ui.button("Review information included") {
    val profile = ReadinessCatalog.profile(readinessPrefs.getString("profile", "general") ?: "general")

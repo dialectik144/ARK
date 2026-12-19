@@ -23,10 +23,10 @@ class ConsumerPresentationTest {
  }
 
  @Test fun missingAccessOrLegacyBindingTakesPriorityOverPriorVerification() {
-  assertEquals("File access needs renewal. Add the file again.", knowledgeAvailability(false, true, true))
-  assertEquals("This pack needs to be added again before reading.", knowledgeAvailability(true, false, true))
-  assertEquals("File access saved · Publisher verified at import", knowledgeAvailability(true, true, true))
-  assertEquals("File access saved · Publisher verification unavailable", knowledgeAvailability(true, true, false))
+  assertEquals("Reconnect this download to keep using it.", knowledgeAvailability(false, true, true))
+  assertEquals("This download needs to be added again.", knowledgeAvailability(true, false, true))
+  assertEquals("Ready offline · Verified download", knowledgeAvailability(true, true, true))
+  assertEquals("Ready offline", knowledgeAvailability(true, true, false))
  }
 
  @Test fun firstRunLibraryLabelsDistinguishEmptySingularAndPluralStates() {

@@ -19,14 +19,14 @@ internal class ArkUi(private val context: Context) {
  enum class TextRole { TITLE, LEAD, SECTION, BODY, MUTED }
 
  val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
- val background = colour("#F2F5F3", "#101816")
- val surface = colour("#FFFFFF", "#192521")
+ val background = colour("#F7F9F8", "#0D1512")
+ val surface = colour("#FFFFFF", "#17211D")
  private val text = colour("#172721", "#E9F2ED")
  private val secondary = colour("#465D54", "#B0C5BB")
- private val outline = colour("#B6C8BF", "#536B61")
+ private val outline = colour("#DCE5E1", "#344A41")
  private val accent = colour("#146049", "#ADDDC7")
  private val onAccent = colour("#FFFFFF", "#132B22")
- private val selected = colour("#D6EBE1", "#27473B")
+ private val selected = colour("#E1F3EB", "#203D32")
  private val ripple = ColorStateList.valueOf(colour("#25146049", "#36ADDDC7"))
 
  private fun colour(light: String, night: String) = Color.parseColor(if (dark) night else light)
@@ -36,8 +36,8 @@ internal class ArkUi(private val context: Context) {
  fun label(value: String, role: TextRole = TextRole.BODY): TextView = TextView(context).apply {
   text = value
   textSize = when (role) {
-   TextRole.TITLE -> 29f
-   TextRole.LEAD -> 23f
+   TextRole.TITLE -> 30f
+   TextRole.LEAD -> 24f
    TextRole.SECTION -> 18f
    TextRole.BODY -> 16f
    TextRole.MUTED -> 14f
@@ -99,12 +99,12 @@ internal class ArkUi(private val context: Context) {
  fun card(parent: LinearLayout, title: String, description: String? = null): LinearLayout {
   val card = LinearLayout(context).apply {
    orientation = LinearLayout.VERTICAL
-   setPadding(dp(16), dp(12), dp(16), dp(14))
+   setPadding(dp(18), dp(16), dp(18), dp(18))
    background = shape(surface, outline)
   }
   card.addView(label(title, TextRole.SECTION).also { ViewCompat.setAccessibilityHeading(it, true) })
   description?.let { card.addView(label(it)) }
-  parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+  parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
   return card
  }
 
@@ -120,7 +120,7 @@ internal class ArkUi(private val context: Context) {
  }
 
  private fun shape(fill: Int, border: Int? = null) = GradientDrawable().apply {
-  cornerRadius = dp(14).toFloat()
+  cornerRadius = dp(20).toFloat()
   setColor(fill)
   border?.let { setStroke(dp(1), it) }
  }
