@@ -16,7 +16,7 @@ object RulesetCatalogue {
    is RulesetCatalogueResult.Loaded -> loaded.entries.toMutableList()
    is RulesetCatalogueResult.Rejected -> return loaded
   }
-  existing.removeAll { it.manifest.id==record.manifest.id && it.manifest.version==record.manifest.version }
+  existing.removeAll { it.manifest.id==record.manifest.id }
   existing += InstalledRulesetCatalogueEntry(record.manifest,record.payloadFile)
   return write(root,existing)
  }
