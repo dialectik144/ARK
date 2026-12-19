@@ -289,3 +289,8 @@ Founder screenshot shows Wiktionary in Simple English marked Downloaded; tapping
 ### Physical-device report — downloaded AI model unavailable
 
 Founder reports an AI model had previously downloaded but did not appear accessible for use. Model identity, exact error, installation status and runtime initialization are not yet confirmed. Investigate download persistence, verification, registration, selection, runtime compatibility and initialization, including restart and in-place APK upgrade. Require a real downloaded supported model to become selectable and produce an offline response through Ask ARK; catalogue confirmation alone is insufficient. Provide actionable status and retry without unnecessary redownload. Do not mark Phase 1D GREEN until the consumer path is verified.
+
+
+### Physical-device report — model recommendation and Ask ARK readiness
+
+Founder reports the recommended AI model remains identical regardless of selected priority, and Ask ARK appeared unchanged after model download. Investigate priority state propagation, candidate eligibility, ranking and refresh; recommendations should respond to actual priority tradeoffs where eligible alternatives exist, and explain when the same model remains best or is the only compatible option. Verify downloaded model registration, active selection, runtime initialization and reactive readiness updates in Ask ARK, including restart and upgrade. Show distinct downloading, downloaded, verifying, installed, initializing, ready and failure states as applicable. Test priority changes against multiple eligible candidates and actual download-to-offline-response on Android. These are reported symptoms, not confirmed root causes or completed fixes.
