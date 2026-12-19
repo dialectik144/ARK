@@ -119,8 +119,13 @@ object KiwixOpdsParser {
         val direct=if(metalink) URI(uri.scheme,uri.authority,uri.path.removeSuffix(".meta4"),null,null) else uri
         val checksum=links.mapNotNull { downloadUri(it.getAttribute("href")) }
             .firstOrNull { it.path==direct.path+".sha256" && it.host==direct.host }?.toString()
-        val edition=text(entry,"name")?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
-            ?: direct.path.substringAfterLast('/').removeSuffix(".zim")
+        // Kiwix reuses <name> across flavours and dates (for example
+        // wikipedia_en_all nopic/maxi). The exact archive filename uniquely
+        // identifies the edition, flavour and snapshot being installed.
+        val filenameStem=direct.path.substringAfterLast('/').removeSuffix(".zim")
+        val edition=filenameStem.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
+            ?: text(entry,"name")?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
+            ?: return null
         return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull()?.takeIf { it>0 },
             direct.toString(),checksum,uri.toString().takeIf { metalink },
             packageId="kiwix."+edition.lowercase())

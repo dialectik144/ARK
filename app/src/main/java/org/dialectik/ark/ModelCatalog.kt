@@ -81,10 +81,11 @@ object ModelCatalogClient {
     break
    }
    require(bytes>0) { "Model file size is unavailable for "+candidate.filename }
-   require(sha?.matches(Regex("[0-9a-f]{64}"))==true) { "Publisher SHA-256 is unavailable for "+candidate.filename }
+   val digest=sha ?: error("Publisher SHA-256 is unavailable for "+candidate.filename)
+   require(digest.matches(Regex("[0-9a-f]{64}"))) { "Publisher SHA-256 is unavailable for "+candidate.filename }
    return ModelCatalogEntry(
     candidate.repository+"/"+candidate.filename,candidate.title,candidate.description,candidate.repository,candidate.filename,
-    bytes,sha,downloadUrl,candidate.recommended
+    bytes,digest,downloadUrl,candidate.recommended
    )
   } finally { connection.disconnect() }
  }

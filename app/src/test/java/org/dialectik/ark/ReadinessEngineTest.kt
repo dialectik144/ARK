@@ -17,6 +17,10 @@ class ReadinessEngineTest {
         assertFalse(plan.recommendations.any { it.packageId=="kiwix.wikipedia.en" })
         assertTrue(plan.missingPlannedContent)
     }
+    @Test fun installedEditionStemSatisfiesWikipediaPreparationNeed() {
+        val plan=ReadinessEngine.plan(ReadinessCatalog.profile("general"),setOf("kiwix.wikipedia_en_all_nopic_2026-06"))
+        assertFalse(plan.recommendations.any { it.packageId=="kiwix.wikipedia.en" })
+    }
     @Test fun unknownProfileFallsBackToGeneral() {
         assertEquals("general",ReadinessCatalog.profile("not-a-profile").id)
     }

@@ -84,10 +84,10 @@ object ZimDirectory {
         return null
     }
 
-    /** Finds content entries whose stored path starts with the given lowercase prefix. */
+    /** Finds content entries whose stored path starts with the given exact-case prefix; spaces become underscores. */
     fun findPathPrefix(source:RandomAccessSource,header:ZimHeader,namespace:Char,prefix:String,limit:Int):List<ZimEntry> {
         if(prefix.isBlank() || limit<=0 || header.entries<=0) return emptyList()
-        val wanted=prefix.lowercase(java.util.Locale.ROOT).replace(' ','_')
+        val wanted=prefix.replace(' ','_')
         var low=0L; var high=header.entries-1; var start=header.entries
         while(low<=high) {
             val mid=low+(high-low)/2

@@ -63,8 +63,11 @@ object QuestionRetriever {
   consider(ZimDirectory.findExact(source,header,fullQuery))
   for(term in terms) {
    consider(ZimDirectory.findExact(source,header,term))
-   ZimDirectory.findPathPrefix(source,header,'C',term,limit*2).forEach(::consider)
-   ZimDirectory.findPathPrefix(source,header,'A',term,limit*2).forEach(::consider)
+   val variants=listOf(term,term.replaceFirstChar { it.titlecase() },term.uppercase(java.util.Locale.ROOT)).distinct()
+   for(variant in variants) {
+    ZimDirectory.findPathPrefix(source,header,'C',variant,limit*2).forEach(::consider)
+    ZimDirectory.findPathPrefix(source,header,'A',variant,limit*2).forEach(::consider)
+   }
   }
   val ranked=candidates.values
    .filter { it.kind==ZimEntryKind.CONTENT || it.kind==ZimEntryKind.REDIRECT }

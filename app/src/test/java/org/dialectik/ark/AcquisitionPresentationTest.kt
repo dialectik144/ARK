@@ -31,22 +31,24 @@ class AcquisitionPresentationTest {
   assertEquals("https://lbo.download.kiwix.org/zim/wikipedia/sample.zim",entry.downloadUrl)
   assertEquals(entry.downloadUrl+".meta4",entry.metalinkUrl)
   assertEquals(1234L,entry.bytes)
-  assertEquals("kiwix.wikipedia_en_all",entry.packageId)
+  assertEquals("kiwix.sample",entry.packageId)
   assertNull(entry.expectedSha256)
  }
 
- @Test fun distinctEditionsReceiveDistinctPackageIdentities() {
+ @Test fun distinctArchivesReceiveDistinctPackageIdentitiesEvenWhenKiwixReusesName() {
   val feed="""<feed xmlns="http://www.w3.org/2005/Atom">
-   <entry><id>a</id><title>Wiktionary</title><name>wiktionary_en_all</name>
-    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/a.zim" length="10"/></entry>
-   <entry><id>b</id><title>Wiktionary in Simple English</title><name>wiktionary_en-simple_all</name>
-    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/b.zim" length="10"/></entry>
-   <entry><id>c</id><title>No name field</title>
-    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/wikipedia/wikipedia_es_all_nopic_2026-01.zim" length="10"/></entry>
+   <entry><id>a</id><title>Wikipedia no pictures</title><name>wikipedia_en_all</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/wikipedia/wikipedia_en_all_nopic_2026-06.zim" length="10"/></entry>
+   <entry><id>b</id><title>Wikipedia maxi</title><name>wikipedia_en_all</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/wikipedia/wikipedia_en_all_maxi_2026-08.zim" length="10"/></entry>
+   <entry><id>c</id><title>Wiktionary in Simple English</title><name>wiktionary_en-simple_all</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/wiktionary/wiktionary_en-simple_all_maxi_2026-09.zim" length="10"/></entry>
+   <entry><id>d</id><title>Unsafe name fallback</title><name>unsafe name</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/other/unsafe name.zim" length="10"/></entry>
   </feed>"""
   val entries=KiwixOpdsParser.parse(feed.byteInputStream())
-  assertEquals(listOf("kiwix.wiktionary_en_all","kiwix.wiktionary_en-simple_all",
-   "kiwix.wikipedia_es_all_nopic_2026-01"),entries.map { it.packageId })
+  assertEquals(listOf("kiwix.wikipedia_en_all_nopic_2026-06","kiwix.wikipedia_en_all_maxi_2026-08",
+   "kiwix.wiktionary_en-simple_all_maxi_2026-09"),entries.map { it.packageId })
   assertEquals(3,entries.map { it.packageId }.distinct().size)
  }
 
@@ -72,6 +74,18 @@ class AcquisitionPresentationTest {
   assertFalse(kiwixCatalogueSizeMatches(listed,listed+1024))
   assertFalse(kiwixCatalogueSizeMatches(listed+7,listed))
   assertFalse(kiwixCatalogueSizeMatches(listed,0))
+ }
+
+ @Test fun checksumParserReadsPlainPublisherHashAndRejectsMissingHash() {
+  val digest="A".repeat(64)
+  assertEquals(digest.lowercase(),KiwixChecksumClient.parse(digest+"  sample.zim\n"))
+  assertThrows(IllegalStateException::class.java) { KiwixChecksumClient.parse("no checksum here") }
+ }
+
+ @Test fun catalogueRejectsUnsupportedCategoryLanguageAndCountBeforeAnyRequest() {
+  assertThrows(IllegalArgumentException::class.java) { KiwixCatalogClient.entries("wikipedia","english") }
+  assertThrows(IllegalArgumentException::class.java) { KiwixCatalogClient.entries("Wikipedia","eng") }
+  assertThrows(IllegalArgumentException::class.java) { KiwixCatalogClient.entries("wikipedia","eng",0) }
  }
 
  @Test fun nonZimLinksAreNotDownloadOptions() {

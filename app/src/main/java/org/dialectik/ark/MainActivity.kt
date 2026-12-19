@@ -46,6 +46,9 @@ class MainActivity : AppCompatActivity() {
  private var busy = false
  private var modelOptions: List<ModelCatalogEntry> = emptyList()
  private var modelActivity: String? = null
+ private var directoryQuery = ""
+ private var directoryCategory: KnowledgeTopic? = null
+ private var supplyQuery = ""
  private var cancelVerification = false
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
@@ -201,6 +204,7 @@ class MainActivity : AppCompatActivity() {
    ArkPage.ASK -> renderAsk()
    ArkPage.MORE -> renderMore()
    ArkPage.ACQUIRE -> renderAcquire()
+   ArkPage.KNOWLEDGE_DIRECTORY -> renderKnowledgeDirectory()
    ArkPage.SETUP -> assistantSettings()
    ArkPage.PREPAREDNESS -> renderPreparedness()
    ArkPage.SUPPLIES -> resourceInventory()
@@ -290,41 +294,144 @@ class MainActivity : AppCompatActivity() {
   val local = ui.card(body, "Already have a knowledge file?", "Select a ZIM file saved on this device.")
   local.addView(ui.button("Import from device") { if (!busy) picker.launch(arrayOf("*/*")) })
   downloadPanel()
-  val sources=ui.card(body,"Online reference websites","These links open websites. Use the download options above to add offline knowledge.")
-  sources.addView(ui.button("Browse websites") { showKnowledgeSources() })
+  val sources=ui.card(body,"Knowledge source directory","Find official collections and supported offline downloads by topic and region.")
+  sources.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
  }
 
- private fun showKnowledgeSources() {
-  val labels=KnowledgeCatalog.sources.map { it.name+" — "+it.description }.toTypedArray()
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("More knowledge sources")
-   .setItems(labels) { _,which -> openSource(KnowledgeCatalog.sources[which].url) }
-   .setNegativeButton("Close",null).show()
+ private fun currentRegion():String=cataloguePrefs.getString("region","Global")?.takeIf { it in KnowledgeCatalog.regions } ?: "Global"
+ private fun openKnowledgeDirectory() {
+  directoryQuery=""
+  directoryCategory=null
+  navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+ }
+
+ private fun renderKnowledgeDirectory() {
+  body.addView(ui.label("Official sources for preparedness, health, water, food and learning. Global knowledge stays visible for every region.", ArkUi.TextRole.LEAD))
+  val search = ui.field("Search knowledge sources", directoryQuery)
+  body.addView(search)
+  val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  search.addTextChangedListener(object : android.text.TextWatcher {
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+    directoryQuery = s?.toString() ?: ""
+    drawDirectoryResults(results)
+   }
+   override fun afterTextChanged(s:android.text.Editable?) {}
+  })
+  body.addView(ui.button("Topic: " + (directoryCategory?.label ?: "All topics")) { chooseDirectoryTopic() })
+  body.addView(ui.button("Region: " + currentRegion()) { chooseDirectoryRegion() })
+  body.addView(results)
+  drawDirectoryResults(results)
+ }
+
+ private fun chooseDirectoryTopic() {
+  val options = listOf<KnowledgeTopic?>(null) + KnowledgeTopic.entries
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Knowledge topic")
+   .setSingleChoiceItems(options.map { it?.label ?: "All topics" }.toTypedArray(),
+    options.indexOf(directoryCategory).coerceAtLeast(0)) { dialog, which ->
+    directoryCategory = options[which]
+    dialog.dismiss(); render()
+   }.setNegativeButton("Cancel", null).show()
+ }
+
+ private fun chooseDirectoryRegion() {
+  val regions = KnowledgeCatalog.regions
+  val current = regions.indexOf(currentRegion()).coerceAtLeast(0)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Region relevance")
+   .setSingleChoiceItems(regions.toTypedArray(), current) { dialog, which ->
+    cataloguePrefs.edit().putString("region", regions[which]).apply()
+    dialog.dismiss(); render()
+   }.setNegativeButton("Cancel", null).show()
+ }
+
+ private fun drawDirectoryResults(results:LinearLayout) {
+  results.removeAllViews()
+  val region = currentRegion()
+  val matches = KnowledgeCatalog.search(directoryQuery, directoryCategory, region)
+  if (matches.isEmpty()) {
+   val card = ui.card(results, "No matching sources", "Try a different word, or clear the topic filter. Global knowledge remains available.")
+   card.addView(ui.button("Clear filters") { directoryQuery = ""; directoryCategory = null; render() })
+   return
+  }
+  if (matches.any { it.region == region }) {
+   results.addView(ui.label(if (region == "Global") "Global sources" else "Relevant to $region", ArkUi.TextRole.SECTION))
+   matches.filter { it.region == region }.forEach { results.addView(directorySourceCard(results, it)) }
+  }
+  val rest = matches.filter { it.region != region }
+  if (rest.isNotEmpty()) {
+   results.addView(ui.label("Global and other regions", ArkUi.TextRole.SECTION))
+   rest.forEach { results.addView(directorySourceCard(results, it)) }
+  }
+ }
+
+ private fun directorySourceCard(parent:LinearLayout, source:KnowledgeSource):LinearLayout {
+  val card = ui.card(parent, source.name, source.description)
+  card.addView(ui.label(source.topic.label + " · " + source.region + " · " + source.access.label + " · " + source.formatNote, ArkUi.TextRole.MUTED))
+  card.addView(ui.button(when (source.access) {
+   KnowledgeAccess.IN_APP -> "Get offline copy in ARK"
+   KnowledgeAccess.MANUAL -> "Open source collection"
+   KnowledgeAccess.ONLINE -> "Open official source"
+  }) {
+   when (source.access) {
+    KnowledgeAccess.IN_APP -> navigate(ArkPage.ACQUIRE)
+    else -> openSource(source.url)
+   }
+  })
+  return card
  }
  private fun renderMore() {
   body.addView(ui.label("Tools & settings", ArkUi.TextRole.LEAD))
-  val prep = ui.card(body, "Preparedness", "Plans, checklists and household supplies.")
+  val prep = ui.card(body, "Preparedness", "Plans, household supplies and category coverage.")
   prep.addView(ui.button("Open preparedness") { navigate(ArkPage.PREPAREDNESS) })
+  val sources = ui.card(body, "Knowledge sources", "Find official global and regional collections by topic.")
+  sources.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
   val settings = ui.card(body, "Offline setup", "Manage downloaded AI and what Ask ARK can use.")
   settings.addView(ui.button("Open offline setup") { navigate(ArkPage.SETUP) })
   val about = ui.card(body, "About", "ARK "+BuildConfig.VERSION_NAME+" · built for offline use")
   about.addView(ui.button("About sharing") { navigate(ArkPage.SHARE) })
  }
 
+ private fun householdSize():Int=readinessPrefs.getInt("household_size",4).coerceIn(1,20)
+ private fun chooseHouseholdSize() {
+  val sizes=(1..12).toList()
+  val current=sizes.indexOf(householdSize()).coerceAtLeast(0)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Household size")
+   .setSingleChoiceItems(sizes.map { it.toString()+" "+(if(it==1) "person" else "people") }.toTypedArray(),current) { dialog,which ->
+    readinessPrefs.edit().putInt("household_size",sizes[which]).apply()
+    dialog.dismiss(); render()
+   }.setNegativeButton("Cancel",null).show()
+ }
+ private fun loadSupplies():JSONArray=try {
+  JSONArray(getSharedPreferences("resources",MODE_PRIVATE).getString("items","[]") ?: "[]")
+ } catch (_:Exception) { JSONArray() }
+ private fun parsedSupplies(items:JSONArray):List<Pair<Int,SupplyItem>> =
+  (0 until items.length()).mapNotNull { index ->
+   items.optJSONObject(index)?.let { SupplyCatalog.fromJson(it) }?.let { index to it }
+  }
+
  private fun renderPreparedness() {
   body.addView(ui.label("Be ready before you need it", ArkUi.TextRole.LEAD))
   body.addView(ui.label("Build an offline plan for your household, supplies and essential information."))
   val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
-  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
-  val checklistCount=(0 until 8).count { checks.getBoolean("v1_item_"+it,false) }
-  val resourceCount=runCatching { JSONArray(getSharedPreferences("resources",MODE_PRIVATE).getString("items","[]") ?: "[]").length() }.getOrDefault(0)
-  val overview=ui.card(body,"Readiness overview",profile.title+" · "+checklistCount+"/8 checklist items · "+resourceCount+" supplies recorded")
+  val supplies=parsedSupplies(loadSupplies()).map { it.second }
+  val coverage=SupplyCatalog.coverage(supplies,householdSize())
+  val recorded=coverage.count { it.itemCount>0 }
+  val overview=ui.card(body,"Readiness overview",profile.title+" · "+supplies.size+" supply items in "+recorded+" categories · "+packCountLabel(archives.size))
   overview.addView(ui.button("Change situation") { chooseReadinessProfile() })
   overview.addView(ui.button("View recommended plan",primary=true) { showPreparationPlan(profile) })
-  val essentials=ui.card(body,"Household essentials","Work through the checklist and keep it updated before an outage or disruption.")
-  essentials.addView(ui.button("Review checklist") { showPreparednessChecklist() })
-  val supplies = ui.card(body, "Supplies", if(resourceCount==0) "Start an offline inventory of water, food, batteries and other essentials." else resourceCount.toString()+" supply items saved on this device.")
-  supplies.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
-  supplies.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
+  overview.addView(ui.button("Household size: "+householdSize()+" "+(if(householdSize()==1) "person" else "people")) { chooseHouseholdSize() })
+  val categories=ui.card(body,"Preparedness categories","Supplies and knowledge for the main household needs. Coverage is a rough planning estimate, not a safe ration.")
+  coverage.filter { it.category!=SupplyCategory.OTHER }.forEach { entry ->
+   categories.addView(ui.label(entry.category.label+" — "+entry.summary))
+   categories.addView(ui.button(entry.category.label+" knowledge") {
+    directoryQuery=entry.category.knowledgeQuery
+    directoryCategory=entry.category.knowledgeTopic
+    navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+   })
+  }
+  val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
+  suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
+  suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
   val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+if(ModelStore.installedMetadata(filesDir)==null) "Offline AI not set up" else "Offline AI installed")
   offline.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
   if(ModelStore.installedMetadata(filesDir)==null) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
@@ -668,7 +775,6 @@ class MainActivity : AppCompatActivity() {
   val draftView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
   body.addView(draftView)
   draftAnswerView = draftView
-  draftFailureView = draftView
   updateDraftAnswer()
   val checking=checkingStatus()
   if(checking==AnswerCheckingStatus.AVAILABLE) {
@@ -1198,32 +1304,151 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun resourceInventory() {
-  line("Keep a list of household supplies. Your list stays on this device.")
-  val store=getSharedPreferences("resources",MODE_PRIVATE)
-  val items=try { JSONArray(store.getString("items","[]") ?: "[]") } catch (_:Exception) { JSONArray() }
-  if (items.length() == 0) ui.card(body, "No supplies yet", "Add an item and the amount you have.")
-  for(i in 0 until items.length()) {
-   val item=items.optJSONObject(i) ?: continue
-   val card = ui.card(body, item.optString("name"), item.optString("quantity")+" "+item.optString("unit"))
-   card.addView(ui.button("Remove "+item.optString("name")) {
-    val updated=JSONArray()
-    for(j in 0 until items.length()) if(j!=i) updated.put(items.get(j))
-    store.edit().putString("items",updated.toString()).apply(); render()
-   })
+  body.addView(ui.label("Keep a list of household supplies. Your list stays on this device.", ArkUi.TextRole.LEAD))
+  val search=ui.field("Search supplies", supplyQuery)
+  body.addView(search)
+  val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+  body.addView(list)
+  search.addTextChangedListener(object : android.text.TextWatcher {
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+    supplyQuery=s?.toString() ?: ""
+    drawSupplies(list)
+   }
+   override fun afterTextChanged(s:android.text.Editable?) {}
+  })
+  drawSupplies(list)
+  action("Browse common supplies", primary = true) { if(!busy) showCommonSupplyPicker() }
+  action("Add a supply") { if(!busy) showSupplyForm() }
+ }
+
+ private fun supplySummary(item:SupplyItem):String=buildString {
+  append(SupplyCatalog.formatQuantity(item.quantity)).append(' ').append(item.unit)
+  append(" · ").append(item.category.label)
+  if(item.location.isNotBlank()) append(" · ").append(item.location)
+  if(item.expiry.isNotBlank()) append(" · Expires ").append(item.expiry)
+ }
+
+ private fun drawSupplies(list:LinearLayout) {
+  list.removeAllViews()
+  val raw=loadSupplies()
+  val all=parsedSupplies(raw)
+  val entries=all.filter { SupplyCatalog.matchesQuery(it.second,supplyQuery) }
+  if(raw.length()==0) ui.card(list,"No supplies yet","Add an item and the amount you have.")
+  else if(entries.isEmpty()) ui.card(list,"No matching supplies","Try a different search or clear it to see all supplies.")
+  if(all.isNotEmpty()) {
+   val coverage=SupplyCatalog.coverage(all.map { it.second },householdSize()).filter { it.itemCount>0 && it.category!=SupplyCategory.OTHER }
+   if(coverage.isNotEmpty()) {
+    val card=ui.card(list,"Supplies coverage","Planning estimates for a household of "+householdSize()+" "+(if(householdSize()==1) "person" else "people")+".")
+    coverage.forEach { entry -> card.addView(ui.label(entry.category.label+" — "+entry.summary)) }
+    card.addView(ui.button("Change household size") { if(!busy) chooseHouseholdSize() })
+   }
   }
-  action("Add a supply", primary = true) {
-   val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-   val name=EditText(this).apply { hint="Supply name"; setSingleLine(true) }
-   val quantity=EditText(this).apply { hint="Quantity"; inputType=8194 }
-   val unit=EditText(this).apply { hint="Unit (L, kg, items)"; setSingleLine(true) }
-   fields.addView(name); fields.addView(quantity); fields.addView(unit)
-   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Add a supply").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
-    val n=name.text.toString().trim(); val u=unit.text.toString().trim(); val q=quantity.text.toString().toDoubleOrNull()
-    if(n.isBlank() || u.isBlank() || n.length>100 || u.length>30 || q==null || !q.isFinite() || q<0 || items.length()>=500) status.text="Check the supply name, amount and unit. The list holds up to 500 items."
-    else { items.put(JSONObject().put("name",n).put("quantity",q).put("unit",u)); store.edit().putString("items",items.toString()).apply(); render() }
-   }.show()
+  entries.forEach { (index,item) ->
+   val card=ui.card(list,item.name,supplySummary(item))
+   card.addView(ui.button("Add 1 to "+item.name) { adjustSupply(index,1.0) })
+   card.addView(ui.button("Remove 1 from "+item.name) { adjustSupply(index,-1.0) })
+   card.addView(ui.button("Edit "+item.name) { if(!busy) showSupplyForm(item,index) })
+   card.addView(ui.button("Remove "+item.name) { removeSupply(index) })
   }
  }
+
+ private fun adjustSupply(index:Int,delta:Double) {
+  if(busy) return
+  val store=getSharedPreferences("resources",MODE_PRIVATE)
+  val items=loadSupplies()
+  val current=items.optJSONObject(index)?.let { SupplyCatalog.fromJson(it) } ?: run {
+   report("That supply is no longer available."); return
+  }
+  val adjusted=SupplyCatalog.adjusted(current.quantity,delta) ?: run {
+   status.text="Quantity cannot go below zero."; return
+  }
+  val updated=JSONArray()
+  for(i in 0 until items.length()) updated.put(if(i==index) SupplyCatalog.toJson(current.copy(quantity=adjusted)) else items.get(i))
+  store.edit().putString("items",updated.toString()).apply(); render()
+ }
+
+ private fun removeSupply(index:Int) {
+  if(busy) return
+  val store=getSharedPreferences("resources",MODE_PRIVATE)
+  val items=loadSupplies()
+  val updated=JSONArray()
+  for(i in 0 until items.length()) if(i!=index) updated.put(items.get(i))
+  store.edit().putString("items",updated.toString()).apply(); render()
+ }
+
+ private fun showSupplyForm(initial:SupplyItem?=null,index:Int=-1,prefillName:String="",prefillUnit:String="") {
+  val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,8,32,8) }
+  val name=EditText(this).apply { hint="Supply name"; setSingleLine(true); setText(initial?.name ?: prefillName) }
+  val quantity=EditText(this).apply {
+   hint="Quantity"; inputType=8194
+   initial?.let { setText(SupplyCatalog.formatQuantity(it.quantity)) }
+  }
+  val unit=EditText(this).apply { hint="Unit (L, kg, items)"; setSingleLine(true); setText(initial?.unit ?: prefillUnit) }
+  val expiry=EditText(this).apply { hint="Expiry (YYYY-MM-DD, optional)"; setSingleLine(true); setText(initial?.expiry ?: "") }
+  val location=EditText(this).apply { hint="Location (optional)"; setSingleLine(true); setText(initial?.location ?: "") }
+  fields.addView(name);fields.addView(quantity);fields.addView(unit);fields.addView(expiry);fields.addView(location)
+  androidx.appcompat.app.AlertDialog.Builder(this)
+   .setTitle(if(initial==null) "Add a supply" else "Edit "+initial.name)
+   .setView(ScrollView(this).apply { addView(fields) })
+   .setNegativeButton("Cancel",null)
+   .setPositiveButton("Save") { _,_ ->
+    val n=name.text.toString().trim()
+    val u=unit.text.toString().trim()
+    val q=quantity.text.toString().toDoubleOrNull()
+    val normalizedExpiry=SupplyCatalog.normalizeExpiry(expiry.text.toString())
+    val loc=location.text.toString().trim()
+    val store=getSharedPreferences("resources",MODE_PRIVATE)
+    val items=loadSupplies()
+    if(n.isBlank() || u.isBlank() || n.length>100 || u.length>30 || q==null || !q.isFinite() || q<0 ||
+       q>1_000_000_000 || normalizedExpiry==null || loc.length>80 || (initial==null && items.length()>=500)) {
+     status.text="Check the supply name, amount, unit, date (YYYY-MM-DD) and location. The list holds up to 500 items."
+    } else {
+     val item=SupplyItem(n,q,u,initial?.category ?: SupplyCatalog.inferCategory(n,u),normalizedExpiry,loc)
+     val updated=JSONArray()
+     if(initial!=null && index in 0 until items.length()) {
+      for(i in 0 until items.length()) updated.put(if(i==index) SupplyCatalog.toJson(item) else items.get(i))
+     } else {
+      for(i in 0 until items.length()) updated.put(items.get(i))
+      updated.put(SupplyCatalog.toJson(item))
+     }
+     store.edit().putString("items",updated.toString()).apply(); render()
+    }
+   }.show()
+ }
+
+ private fun showCommonSupplyPicker() {
+  val container=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,8,32,8) }
+  val search=EditText(this).apply { hint="Search common supplies"; setSingleLine(true) }
+  val results=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+  container.addView(search)
+  container.addView(ScrollView(this).apply {
+   layoutParams=LinearLayout.LayoutParams(-1, ui.dp(320))
+   addView(results, android.view.ViewGroup.LayoutParams(-1,-2))
+  })
+  lateinit var dialog:androidx.appcompat.app.AlertDialog
+  fun draw() {
+   results.removeAllViews()
+   val matches=SupplyCatalog.searchCommon(search.text.toString())
+   if(matches.isEmpty()) results.addView(ui.label("No matching common supplies. Use Add a supply for a custom item.",ArkUi.TextRole.MUTED))
+   matches.forEach { supply ->
+    results.addView(ui.button(supply.name+" · "+supply.unit+" · "+supply.category.label) {
+     dialog.dismiss()
+     showSupplyForm(prefillName=supply.name,prefillUnit=supply.unit)
+    })
+   }
+  }
+  search.addTextChangedListener(object : android.text.TextWatcher {
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { draw() }
+   override fun afterTextChanged(s:android.text.Editable?) {}
+  })
+  draw()
+  dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Common supplies").setView(container)
+   .setNegativeButton("Close",null).create()
+  dialog.show()
+ }
+
  private fun resourceCalculator() {
   line("Estimate how long your supplies will last at the usage rate you enter.")
   val stock=EditText(this).apply { hint="Available quantity (litres, kg, or units)"; inputType=8194 }
@@ -1235,26 +1460,6 @@ class MainActivity : AppCompatActivity() {
    val days=ResourceMath.days(stock.text.toString().toDoubleOrNull(),people.text.toString().toIntOrNull(),rate.text.toString().toDoubleOrNull())
    result.text=if(days==null) "Enter valid positive quantities and a whole number of people." else "Estimated duration: "+java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=2 }.format(days)+" days at the entered usage rate. This does not establish a safe ration."
   }
- }
- private fun preparednessChecklist() {
-  val items=listOf("Emergency contacts recorded","Household meeting plan recorded","Essential medication list available","Drinking water supplies checked","Food supplies checked","Lighting and batteries checked","Important documents accessible","Offline knowledge files available")
-  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
-  items.forEachIndexed { index,item ->
-   body.addView(CheckBox(this).apply {
-    text=item; minimumHeight=ui.dp(48); isChecked=checks.getBoolean("v1_item_"+index,false)
-    setOnCheckedChangeListener { _,checked -> checks.edit().putBoolean("v1_item_"+index,checked).apply() }
-   })
-  }
- }
- private fun showPreparednessChecklist() {
-  val items=listOf("Emergency contacts recorded","Household meeting plan recorded","Essential medication list available","Drinking water supplies checked","Food supplies checked","Lighting and batteries checked","Important documents accessible","Offline knowledge files available")
-  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
-  val checked=BooleanArray(items.size) { checks.getBoolean("v1_item_"+it,false) }
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Household checklist")
-   .setMultiChoiceItems(items.toTypedArray(),checked) { _,which,value -> checked[which]=value }
-   .setNegativeButton("Close",null).setPositiveButton("Save") { _,_ ->
-    val edit=checks.edit(); checked.forEachIndexed { i,value -> edit.putBoolean("v1_item_"+i,value) }; edit.apply(); render()
-   }.show()
  }
  private fun openSource(url:String) {
   try {

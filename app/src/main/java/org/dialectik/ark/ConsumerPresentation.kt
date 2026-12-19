@@ -7,6 +7,7 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  ASK("Ask ARK", HOME),
  MORE("More", HOME),
  ACQUIRE("Add offline knowledge", LIBRARY),
+ KNOWLEDGE_DIRECTORY("Knowledge sources", MORE),
  SETUP("Offline setup", MORE),
  PREPAREDNESS("Preparedness", MORE),
  SUPPLIES("My supplies", PREPAREDNESS),

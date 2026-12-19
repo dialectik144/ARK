@@ -59,7 +59,10 @@ object ReadinessCatalog {
 
 object ReadinessEngine {
     fun plan(profile:ScenarioProfile, installed:Set<String>):PreparationPlan {
-        val ranked=ReadinessCatalog.packages.filter { it.id !in installed }.sortedWith(
+        fun isInstalled(pkg:KnowledgePackage):Boolean=installed.any { id ->
+            id==pkg.id || (pkg.id=="kiwix.wikipedia.en" && id.startsWith("kiwix.wikipedia_"))
+        }
+        val ranked=ReadinessCatalog.packages.filterNot { isInstalled(it) }.sortedWith(
             compareBy<KnowledgePackage> { if(it.id=="kiwix.wikipedia.en") 0 else 1 }
                 .thenBy { profile.priority.indexOfFirst { area -> area in it.areas }.let { if(it<0) Int.MAX_VALUE else it } }
                 .thenBy { it.title }

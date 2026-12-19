@@ -20,6 +20,8 @@ class ConsumerPresentationTest {
   assertEquals(ArkPage.MORE, ArkPage.SUPPLIES.tab)
   assertEquals(ArkPage.PREPAREDNESS, ArkPage.SUPPLIES.backDestination())
   assertEquals(ArkPage.PREPAREDNESS, ArkPage.CALCULATOR.backDestination())
+  assertEquals(ArkPage.MORE, ArkPage.KNOWLEDGE_DIRECTORY.tab)
+  assertEquals(ArkPage.MORE, ArkPage.KNOWLEDGE_DIRECTORY.backDestination())
  }
 
  @Test fun missingAccessOrLegacyBindingTakesPriorityOverPriorVerification() {

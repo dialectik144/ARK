@@ -1,3 +1,7 @@
-# Source catalogue preview
+# Knowledge source directory
 
-Bundled discovery metadata for five established knowledge providers. Links are discovery entry points, not verified package downloads, reviewed emergency content, or permission to redistribute. Source metadata is searchable offline. No content downloaded, no network permission added. Package manifests, licence review, freshness and integrity verification remain outstanding. Automated tests added; CI pending. Founder deferred manual testing until larger milestones.
+The static "More knowledge sources" text dialog has been replaced by a searchable directory under More, Acquire and preparedness categories. Sources are filtered by free-text terms and topic, and ordered with the user's locally persisted region first while global and other-region collections remain visible.
+
+Each entry states its topic, region, access path and format note. In-app entries (Kiwix ZIM downloads) lead to the existing acquisition screen. Online entries open the official HTTPS collection in a browser and require network access. Manual entries (Project Gutenberg) state that licensing and availability vary and that import is not automatically performed. Nothing in the directory is bundled knowledge, an installed pack or a reviewed emergency corpus.
+
+The current 12 entries cover Kiwix, WHO, IFRC, FAO, Project Gutenberg, Australian Red Cross, NSW SES, US CDC, US Ready.gov, Get Prepared Canada, GOV.UK and EU Civil Protection. URLs were checked during implementation where reachable; IFRC blocks automated HEAD requests but its preparedness page was confirmed by title through a text-rendering fetch. Links can change over time and there is no runtime link checker or freshness timestamp yet. Regional and language coverage remains incomplete; founders request repair, sanitation and offline map sources as well as jurisdiction-level emergency contacts as future work.

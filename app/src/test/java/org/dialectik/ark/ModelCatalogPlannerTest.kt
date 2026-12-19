@@ -38,7 +38,7 @@ class ModelCatalogPlannerTest {
  }
 
  @Test fun singleEligibleModelIsExplainedAsOnlyCompatibleOption() {
-  val device=DeviceProfile(12_000_000_000,6_000_000_000,500_000_000,arm64,35)
+  val device=DeviceProfile(12_000_000_000,6_000_000_000,1_500_000_000,arm64,35)
   val plan=ModelCatalogPlanner.plan(listOf(small,medium,large),device,ModelPreference.SPEED)
   assertEquals(small,plan.recommended)
   assertTrue(plan.explanation,plan.explanation.contains("only compatible listed model"))

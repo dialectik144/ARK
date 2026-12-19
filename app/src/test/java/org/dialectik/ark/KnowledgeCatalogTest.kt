@@ -6,4 +6,21 @@ class KnowledgeCatalogTest {
  @Test fun searchesTags() { assertTrue(KnowledgeCatalog.search("WATER").any { it.id=="who" }) }
  @Test fun unknownReturnsEmpty() { assertTrue(KnowledgeCatalog.search("zzzzunknown").isEmpty()) }
  @Test fun blankReturnsAll() { assertEquals(KnowledgeCatalog.sources,KnowledgeCatalog.search(" ")) }
+ @Test fun directoryFiltersTopicAndOrdersSelectedRegionBeforeGlobalAndOthers() {
+  val australia=KnowledgeCatalog.search("",null,"Australia")
+  assertEquals("Australia",australia.first().region)
+  assertTrue(australia.any { it.region=="Global" })
+  assertTrue(australia.indexOfFirst { it.region=="Global" }<australia.indexOfFirst { it.region=="United States" })
+  val water=KnowledgeCatalog.search("water",KnowledgeTopic.WATER,"Global")
+  assertTrue(water.any { it.id=="who" })
+  assertTrue(water.all { it.covers(KnowledgeTopic.WATER) })
+  assertTrue(KnowledgeCatalog.search("no-such-source-zz",null,"Global").isEmpty())
+ }
+ @Test fun regionalPreferenceNeverHidesGlobalSources() {
+  val globalIds=KnowledgeCatalog.search("",null,"Global").filter { it.region=="Global" }.map { it.id }.toSet()
+  for(region in KnowledgeCatalog.regions) {
+   val visible=KnowledgeCatalog.search("",null,region).map { it.id }.toSet()
+   assertTrue(region,visible.containsAll(globalIds))
+  }
+ }
 }
