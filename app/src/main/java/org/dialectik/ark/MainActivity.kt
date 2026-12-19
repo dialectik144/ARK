@@ -295,14 +295,24 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderPreparedness() {
-  ui.card(body, "Emergency information", "ARK includes planning tools. Emergency guidance is not bundled. If you are in immediate danger, contact local emergency services.")
-  body.addView(ui.label("Your plan", ArkUi.TextRole.SECTION))
-  readinessPanel()
-  body.addView(ui.label("Household checklist", ArkUi.TextRole.SECTION))
-  preparednessChecklist()
-  val supplies = ui.card(body, "Supplies", "Record what you have or estimate how long it will last.")
-  supplies.addView(ui.button("My supplies") { navigate(ArkPage.SUPPLIES) })
-  supplies.addView(ui.button("Supply duration calculator") { navigate(ArkPage.CALCULATOR) })
+  body.addView(ui.label("Be ready before you need it", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Build an offline plan for your household, supplies and essential information."))
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
+  val checklistCount=(0 until 8).count { checks.getBoolean("v1_item_"+it,false) }
+  val resourceCount=runCatching { JSONArray(getSharedPreferences("resources",MODE_PRIVATE).getString("items","[]") ?: "[]").length() }.getOrDefault(0)
+  val overview=ui.card(body,"Readiness overview",profile.title+" · "+checklistCount+"/8 checklist items · "+resourceCount+" supplies recorded")
+  overview.addView(ui.button("Change situation") { chooseReadinessProfile() })
+  overview.addView(ui.button("View recommended plan",primary=true) { showPreparationPlan(profile) })
+  val essentials=ui.card(body,"Household essentials","Work through the checklist and keep it updated before an outage or disruption.")
+  essentials.addView(ui.button("Review checklist") { showPreparednessChecklist() })
+  val supplies = ui.card(body, "Supplies", if(resourceCount==0) "Start an offline inventory of water, food, batteries and other essentials." else resourceCount.toString()+" supply items saved on this device.")
+  supplies.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
+  supplies.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
+  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+if(ModelStore.active(filesDir)==null) "Offline AI not set up" else "Offline AI ready")
+  offline.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+  if(ModelStore.active(filesDir)==null) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
+  ui.card(body, "Emergency help", "ARK is a preparedness tool, not an emergency service. If you are in immediate danger, contact local emergency services.")
  }
 
  private fun renderSearch() {
@@ -589,18 +599,19 @@ class MainActivity : AppCompatActivity() {
   modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   val rulesetState = RulesetCatalogue.load(filesDir)
-  val rules = ui.card(body, "Answer checks", when (rulesetState) {
-   is RulesetCatalogueResult.Loaded -> if (rulesetState.entries.isEmpty()) "Setup needed before Ask ARK can produce checked answers." else "Ready."
-   is RulesetCatalogueResult.Rejected -> "Needs attention."
-  })
-  if (rulesetState !is RulesetCatalogueResult.Loaded || rulesetState.entries.isEmpty()) {
-   rules.addView(ui.button("Finish answer setup") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
-  }
+  val rulesReady = rulesetState is RulesetCatalogueResult.Loaded && rulesetState.entries.isNotEmpty()
+  ui.card(body, "Answer checking", if (rulesReady) "Ready. ARK will use the checking information installed with your compatible setup." else "Not ready yet. Compatible answer-checking information will be offered with supported knowledge packs.")
   val scope = assistantScope()
-  val access = ui.card(body, "Ask ARK access", if (scope.includeKnowledgeReferences) "Your offline library is available to Ask ARK." else "Offline library access is off.")
-  access.addView(ui.button("Choose what Ask ARK can use") { chooseAssistantScope() })
+  val enabledAccess = listOfNotNull(
+   "Offline library".takeIf { scope.includeKnowledgeReferences },
+   "Your situation".takeIf { scope.includeSituation },
+   "My supplies".takeIf { scope.includeResourceInventory }
+  )
+  val access = ui.card(body, "Ask ARK can use", if (enabledAccess.isEmpty()) "Nothing selected." else enabledAccess.joinToString(" · "))
+  access.addView(ui.button("Change") { chooseAssistantScope() })
   val advanced = ui.card(body, "Advanced", "Manual files, diagnostics and technical details.")
   advanced.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
+  advanced.addView(ui.button("Import answer-checking file") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
   advanced.addView(ui.button("Review information included") {
    val profile = ReadinessCatalog.profile(readinessPrefs.getString("profile", "general") ?: "general")
    val packet = AssistantContextBuilder.build(profile, archives.map {
@@ -895,13 +906,14 @@ class MainActivity : AppCompatActivity() {
  )
  private fun chooseAssistantScope() {
   val scope=assistantScope()
-  val labels=arrayOf("Your situation","Offline library","My supplies")
-  val checked=booleanArrayOf(scope.includeSituation,scope.includeKnowledgeReferences,scope.includeResourceInventory)
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What ARK can access")
-   .setMessage("Choose what to include when reviewing Ask ARK’s local context.")
+  val labels=arrayOf("Offline library — needed to answer from downloaded knowledge","Your situation — preparedness profile only","My supplies — items you recorded on this device")
+  val checked=booleanArrayOf(scope.includeKnowledgeReferences,scope.includeSituation,scope.includeResourceInventory)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What Ask ARK can use")
+   .setMessage("Everything stays on this device. Turn off anything you don’t want included in local answers.")
    .setMultiChoiceItems(labels,checked) { _,which,isChecked -> checked[which]=isChecked }
    .setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
-    assistantPrefs.edit().putBoolean("situation",checked[0]).putBoolean("knowledge",checked[1]).putBoolean("resources",checked[2]).apply()
+    assistantPrefs.edit().putBoolean("knowledge",checked[0]).putBoolean("situation",checked[1]).putBoolean("resources",checked[2]).apply()
+    report("Ask ARK access updated: "+listOfNotNull("library".takeIf{checked[0]},"situation".takeIf{checked[1]},"supplies".takeIf{checked[2]}).joinToString().ifBlank{"nothing selected"})
     render()
    }.show()
  }
@@ -955,20 +967,24 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun preparednessChecklist() {
-  line("Tick off steps as your household completes them.")
   val items=listOf("Emergency contacts recorded","Household meeting plan recorded","Essential medication list available","Drinking water supplies checked","Food supplies checked","Lighting and batteries checked","Important documents accessible","Offline knowledge files available")
   val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
   items.forEachIndexed { index,item ->
    body.addView(CheckBox(this).apply {
-    text=item
-    minimumHeight=ui.dp(48)
-    isChecked=checks.getBoolean("v1_item_"+index,false)
+    text=item; minimumHeight=ui.dp(48); isChecked=checks.getBoolean("v1_item_"+index,false)
     setOnCheckedChangeListener { _,checked -> checks.edit().putBoolean("v1_item_"+index,checked).apply() }
    })
   }
-  action("Reset checklist") {
-   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Reset preparedness checklist?").setNegativeButton("Cancel",null).setPositiveButton("Reset") { _,_ -> checks.edit().clear().apply(); render() }.show()
-  }
+ }
+ private fun showPreparednessChecklist() {
+  val items=listOf("Emergency contacts recorded","Household meeting plan recorded","Essential medication list available","Drinking water supplies checked","Food supplies checked","Lighting and batteries checked","Important documents accessible","Offline knowledge files available")
+  val checks=getSharedPreferences("preparedness",MODE_PRIVATE)
+  val checked=BooleanArray(items.size) { checks.getBoolean("v1_item_"+it,false) }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Household checklist")
+   .setMultiChoiceItems(items.toTypedArray(),checked) { _,which,value -> checked[which]=value }
+   .setNegativeButton("Close",null).setPositiveButton("Save") { _,_ ->
+    val edit=checks.edit(); checked.forEachIndexed { i,value -> edit.putBoolean("v1_item_"+i,value) }; edit.apply(); render()
+   }.show()
  }
  private fun openSource(url:String) {
   try {
