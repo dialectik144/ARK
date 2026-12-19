@@ -26,7 +26,7 @@ class MainActivity : AppCompatActivity() {
  private val archives = mutableListOf<JSONObject>()
  private lateinit var body: LinearLayout
  private lateinit var status: TextView
- private var page = "Library"
+ private var page = "Home"
  private var busy = false
  @Volatile private var cancelVerification = false
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -48,16 +48,34 @@ class MainActivity : AppCompatActivity() {
    v.setPadding(b.left,b.top,b.right,b.bottom); i
   }
   ViewCompat.requestApplyInsets(root)
-  root.addView(TextView(this).apply { text = "ARK"; textSize = 30f; setPadding(24,16,24,8) })
-  val nav = HorizontalScrollView(this)
-  val buttons = LinearLayout(this)
-  listOf("Emergency","Search","Library","Acquire","Assistant","Share").forEach { name ->
-   buttons.addView(Button(this).apply { text = name; setOnClickListener { page=name; render() } })
+  root.setBackgroundColor(android.graphics.Color.rgb(15,18,22))
+  root.addView(TextView(this).apply {
+   text = "ARK"; textSize = 30f; setTextColor(android.graphics.Color.WHITE)
+   setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(32,24,32,4)
+  })
+  root.addView(TextView(this).apply {
+   text = "Knowledge that stays with you."; textSize = 14f
+   setTextColor(android.graphics.Color.rgb(170,178,188)); setPadding(32,0,32,16)
+  })
+  val nav = LinearLayout(this).apply {
+   orientation = LinearLayout.HORIZONTAL
+   setPadding(16,4,16,8)
   }
-  nav.addView(buttons); root.addView(nav)
-  status = TextView(this).apply { setPadding(24,8,24,8) }; root.addView(status)
+  listOf("Home","Library","Search","Ask ARK","More").forEach { name ->
+   nav.addView(Button(this).apply {
+    text = name
+    textSize = 12f
+    isAllCaps = false
+    setOnClickListener { page=name; render() }
+   }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+  }
+  root.addView(nav)
+  status = TextView(this).apply {
+   setPadding(32,8,32,8); textSize=13f
+   setTextColor(android.graphics.Color.rgb(174,184,194))
+  }; root.addView(status)
   val scroll = ScrollView(this)
-  body = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,16,24,24) }
+  body = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,20,32,40) }
   scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
   try { val a=JSONArray(prefs.getString("archives","[]") ?: "[]"); for(i in 0 until a.length()) archives.add(a.getJSONObject(i)) } catch (_: Exception) { status.text="Saved library metadata could not be loaded." }
   render()
@@ -75,31 +93,42 @@ class MainActivity : AppCompatActivity() {
   status.text="Checking shared knowledge file…"
   inspect(uri, persistRequested = (incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0)
  }
- private fun line(s:String) { body.addView(TextView(this).apply { text=s; textSize=16f; setPadding(0,8,0,12) }) }
- private fun action(s:String, f:()->Unit) { body.addView(Button(this).apply { text=s; setOnClickListener { f() } }) }
+ private fun line(s:String) { body.addView(TextView(this).apply {
+  text=s; textSize=16f; setTextColor(android.graphics.Color.rgb(232,236,240)); setPadding(0,10,0,14)
+ }) }
+ private fun heading(s:String) { body.addView(TextView(this).apply {
+  text=s; textSize=24f; setTextColor(android.graphics.Color.WHITE)
+  setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,8,0,10)
+ }) }
+ private fun action(s:String, f:()->Unit) { body.addView(Button(this).apply {
+  text=s; isAllCaps=false; textSize=15f; minHeight=56
+  setOnClickListener { f() }
+ }, LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,5,0,5) }) }
  private fun save() { prefs.edit().putString("archives",JSONArray(archives).toString()).apply() }
  private fun render() {
   body.removeAllViews()
-  line(page)
   when(page) {
+   "Home" -> homePanel()
+   "More" -> morePanel()
    "Emergency" -> { line("Emergency knowledge is not bundled yet. ARK is a development prototype, not an emergency resource."); line("If you are in immediate danger, contact your local emergency service when available."); preparednessChecklist(); resourceInventory(); resourceCalculator() }
-   "Acquire" -> { line("Import an existing local ZIM archive without copying it. You can also send a compatible file here from another app, such as a knowledge reader."); action("Find Wikipedia options") { if(!busy) fetchWikipediaOptions() }; action("Open from another app") { picker.launch(arrayOf("application/x-zim", "application/octet-stream", "*/*")) }; line("Knowledge sources (internet required to acquire):"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) } }
-   "Assistant" -> assistantPanel()
+   "Acquire" -> { line("Import an existing local ZIM archive without copying it. You can also send a compatible file here from another app, such as a knowledge reader."); action("Add Wikipedia") { if(!busy) fetchWikipediaOptions() }; action("Choose a file") { picker.launch(arrayOf("application/x-zim", "application/octet-stream", "*/*")) }; line("Get offline knowledge"); KnowledgeCatalog.sources.forEach { source -> line(source.name+" — "+source.description+"\n"+source.url); action("Open "+source.name+" website") { openSource(source.url) } }; action("Add offline knowledge") { if(!busy) picker.launch(arrayOf("*/*")) } }
+   "Ask ARK" -> assistantPanel()
    "Share" -> line("Local distribution is planned. No files or private information are shared by this build.")
    "Search" -> {
     line("Search local archive titles or paths exactly, plus saved archive names and known knowledge sources.")
-    val input=EditText(this).apply { hint="Archive or knowledge topic"; setSingleLine(true) }; body.addView(input)
+    val input=EditText(this).apply { hint="Search offline knowledge"; setSingleLine(true) }; body.addView(input)
     val results=TextView(this); body.addView(results)
     fun search() { val q=input.text.toString().trim(); results.text=(archives.filter { it.optString("name").contains(q,true) }.map { "Local archive: "+it.optString("name") } + KnowledgeCatalog.search(q).map { "Source: "+it.name+" — "+it.description }).joinToString("\n").ifEmpty { "No matches" } }
-    action("Search library") { search(); if(qFor(input).isNotEmpty() && !busy) searchArticles(qFor(input),results) }; search()
+    action("Search") { search(); if(qFor(input).isNotEmpty() && !busy) searchArticles(qFor(input),results) }; search()
    }
    else -> {
-    line("Preserve knowledge. Empower humanity. Eliminate barriers.")
-    line(BuildConfig.VERSION_NAME+" • "+archives.size+" registered archives")
+    heading("Your library")
+    line(if(archives.isEmpty()) "Your offline knowledge will appear here." else archives.size.toString()+" offline knowledge pack"+if(archives.size==1) "" else "s"+" available on this device.")
+    line(BuildConfig.VERSION_NAME+" • stored locally")
     readinessPanel()
     downloadPanel()
-    action("Select ZIM archive") { if(!busy) picker.launch(arrayOf("*/*")) }
-    if(archives.isEmpty()) line("No archives registered.")
+    action("Add offline knowledge") { if(!busy) picker.launch(arrayOf("*/*")) }
+    if(archives.isEmpty()) line("No offline knowledge added yet.")
     archives.toList().forEach { a ->
      val uri=Uri.parse(a.optString("uri"))
      val granted=contentResolver.persistedUriPermissions.any { it.uri==uri && it.isReadPermission } || a.optBoolean("managed",false)
@@ -109,12 +138,12 @@ class MainActivity : AppCompatActivity() {
       else -> integrityLabel(a.optString("integrity"))
      }
      line(a.optString("name")+"\nFormat "+a.optString("format")+" • "+a.optLong("entries")+" entries\n"+state)
-     action("Check archive") { if(!busy) checkAccess(a) }
-     action("Preview archive entries") { if(!busy) previewEntries(a) }
-     action("Read first available entry") { if(!busy) readFirstEntry(a) }
-     action("View first entry source") { if(!busy) readFirstEntry(a,originalOnly=true) }
+     action("Check availability") { if(!busy) checkAccess(a) }
+     action("Browse contents") { if(!busy) previewEntries(a) }
+     action("Open a sample article") { if(!busy) readFirstEntry(a) }
+     action("View source details") { if(!busy) readFirstEntry(a,originalOnly=true) }
      action("Verify against expected SHA-256") { if(!busy) verificationDialog(uri) }
-     action("Remove from library") {
+     action("Remove") {
       if(!busy) {
        archives.remove(a); save()
        try { contentResolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
@@ -126,6 +155,28 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
+ private fun homePanel() {
+  heading("Ready offline")
+  line("ARK keeps useful knowledge and tools available on this device, even when a connection is not.")
+  val knowledge = archives.size
+  line((if(knowledge==0) "No offline knowledge yet" else knowledge.toString()+" knowledge pack"+if(knowledge==1) "" else "s")+"  •  "+(if(ModelStore.active(filesDir)==null) "Offline AI not set up" else "Offline AI ready"))
+  action(if(knowledge==0) "Add your first knowledge pack" else "Open library") { page="Library"; render() }
+  action("Search offline knowledge") { page="Search"; render() }
+  action("Ask ARK") { page="Ask ARK"; render() }
+  line("Preparedness")
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  line(profile.title+"\nBuild and keep a practical plan on this device.")
+  action("Open preparedness tools") { page="Emergency"; render() }
+ }
+ private fun morePanel() {
+  heading("More")
+  line("Setup, preparedness and advanced controls.")
+  action("Preparedness") { page="Emergency"; render() }
+  action("Add offline knowledge") { if(!busy) picker.launch(arrayOf("*/*")) }
+  action("Offline AI & knowledge rules") { page="Ask ARK"; render() }
+  action("Get knowledge") { page="Acquire"; render() }
+  action("Sharing") { page="Share"; render() }
+ }
  private fun qFor(input:EditText)=input.text.toString().trim()
  private fun searchArticles(query:String,results:TextView) {
   busy=true; status.text="Searching and reading exact local matches…"
@@ -294,7 +345,7 @@ class MainActivity : AppCompatActivity() {
   val scope=assistantScope()
   val preference=modelPreference()
   val plan=LocalModelPlanner.plan(device,preference)
-  line("Optional offline assistant")
+  line("Ask ARK")
   line("ARK works without an AI model. A future assistant can help organise and explain your locally available information, but it cannot replace the readiness plan, source material or emergency advice.")
   line(device.summary())
   val recommendation=plan.recommended
@@ -307,23 +358,23 @@ class MainActivity : AppCompatActivity() {
   }
   action("Choose model preference") { chooseModelPreference() }
   val installedModel=ModelStore.active(filesDir)
-  line(if(installedModel==null) "No local synthesis model installed." else "Installed local model: "+installedModel.originalName+" • "+formatBytes(installedModel.bytes))
-  action("Import .litertlm model") { if(!busy) modelPicker.launch(arrayOf("application/octet-stream","*/*")) }
-  action("Import or replace approved RULESET") { if(!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) }
+  line(if(installedModel==null) "Offline AI is not set up yet." else "Offline AI model: "+installedModel.originalName+" • "+formatBytes(installedModel.bytes))
+  action("Add offline AI model") { if(!busy) modelPicker.launch(arrayOf("application/octet-stream","*/*")) }
+  action("Manage knowledge rules") { if(!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) }
   val rulesetState=RulesetCatalogue.load(filesDir)
   line(when(rulesetState) {
-   is RulesetCatalogueResult.Loaded -> "Installed RULESETs: "+rulesetState.entries.size
-   is RulesetCatalogueResult.Rejected -> "RULESET catalogue unavailable: "+rulesetState.reason
+   is RulesetCatalogueResult.Loaded -> "Knowledge rules installed: "+rulesetState.entries.size
+   is RulesetCatalogueResult.Rejected -> "Knowledge rules unavailable: "+rulesetState.reason
   })
   if(installedModel!=null) {
    val question=EditText(this).apply { hint="Exact local article/topic"; setSingleLine(true) }; body.addView(question)
    val answer=TextView(this).apply { setPadding(0,8,0,12) }; body.addView(answer)
-   action("Ask local assistant") { askLocalAssistant(question.text.toString().trim(),answer) }
+   action("Ask ARK") { askLocalAssistant(question.text.toString().trim(),answer) }
   }
   line("Compatibility uses current available memory, free storage with working margin, Android version and processor interface. Charging state does not change compatibility.")
   line("Model downloads are not configured in this build. A recommendation never starts a download, and this screen sends no device or personal information anywhere.")
-  line("Assistant access: "+scope.summary())
-  action("Choose assistant access") { chooseAssistantScope() }
+  line("What ARK can access: "+scope.summary())
+  action("Choose what ARK can access") { chooseAssistantScope() }
   action("Review assistant context") {
    val packet=AssistantContextBuilder.build(profile,archives.map {
     AssistantArchiveCandidate(it.optString("name","Knowledge archive"),it.optString("packageId").takeIf(String::isNotBlank),it.optString("integrity"))
@@ -410,7 +461,7 @@ class MainActivity : AppCompatActivity() {
   if(busy) return
   clearAssistantAnswerInteractions(answer)
   if(!assistantScope().includeKnowledgeReferences) { answer.text="Assistant knowledge access is disabled."; return }
-  val model=ModelStore.active(filesDir) ?: run { answer.text="Install a local .litertlm model first."; return }
+  val model=ModelStore.active(filesDir) ?: run { answer.text="Set up Offline AI first."; return }
   if(question.isBlank()) { answer.text="Enter a question."; return }
   busy=true; status.text="Selecting exact local evidence…"
   worker.execute {
@@ -440,8 +491,8 @@ class MainActivity : AppCompatActivity() {
     result.onSuccess { run -> when(run) {
      is SynthesisRunResult.Completed -> renderSynthesisAnswer(answer,run)
      is SynthesisRunResult.Refused -> setPlainAssistantAnswer(answer,"No validated answer: "+run.reasons.joinToString("; "))
-    } }.onFailure { setPlainAssistantAnswer(answer,"No validated answer: "+(it.message ?: "Local synthesis failed.")) }
-    status.text="Assistant finished locally."
+    } }.onFailure { setPlainAssistantAnswer(answer,"No validated answer: "+(it.message ?: "Offline AI could not complete the answer.")) }
+    status.text="Answer completed on this device."
    } }
   }
  }
@@ -486,7 +537,7 @@ class MainActivity : AppCompatActivity() {
    box.addView(TextView(this).apply { text=e.citationId+" • "+(e.support?.name ?: "UNASSESSED")+"\n"+e.source.packageId+" → "+e.source.documentId+" → "+e.source.revision+" → "+(e.source.spanId ?: "");setPadding(0,12,0,4) })
    box.addView(TextView(this).apply { text=e.text;setTextIsSelectable(true);setPadding(0,0,0,12) })
   }
-  val title=if(evidence.size==1) "Exact synthesis source" else "Exact synthesis sources"
+  val title=if(evidence.size==1) "Source details" else "Source detailss"
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Close",null).show()
  }
 
@@ -510,7 +561,7 @@ class MainActivity : AppCompatActivity() {
   val scope=assistantScope()
   val labels=arrayOf("Starting situation","Knowledge references","Resource inventory")
   val checked=booleanArrayOf(scope.includeSituation,scope.includeKnowledgeReferences,scope.includeResourceInventory)
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Assistant access")
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What ARK can access")
    .setMessage("Choose what a future local assistant may use. You can change this at any time.")
    .setMultiChoiceItems(labels,checked) { _,which,isChecked -> checked[which]=isChecked }
    .setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
