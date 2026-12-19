@@ -1,6 +1,6 @@
 package org.dialectik.ark
 
-import com.qyntrax.unzstd.ZstdInputStream
+import com.github.luben.zstd.ZstdInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -42,7 +42,6 @@ object ZimCluster {
         val info=readExact(source,start,1)[0].toInt() and 0xff
         val compression=info and 0x0f
         val extended=(info and 0x10)!=0
-        require(!extended) { "Extended ZIM clusters (8-byte blob offsets) are not supported yet" }
         val bodyLength=end-start-1
         require(bodyLength in 1..MAX_COMPRESSED_CLUSTER.toLong()) { "Compressed cluster exceeds ARK's current safety bound" }
         val body=readExact(source,start+1,bodyLength.toInt())
@@ -58,6 +57,29 @@ object ZimCluster {
         val ref=SourceRef(packageId,entry.path.ifBlank { "entry-"+entry.index },revision,"cluster:"+clusterIndex+"/blob:"+blobIndex)
         return ZimBlobRead(blob,ref,compression)
     }
+    /**
+     * Absolute file position and length of a blob stored in an uncompressed, non-extended cluster,
+     * so very large index blobs can be read by position instead of being loaded whole.
+     */
+    fun uncompressedBlobSpan(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry):Pair<Long,Long>? {
+        val clusterIndex=entry.cluster ?: return null
+        val blobIndex=entry.blob ?: return null
+        require(clusterIndex in 0 until header.clusters) { "Cluster index is outside the archive" }
+        val start=readU64(source,header.clusterPointerPosition+clusterIndex*8)
+        val info=readExact(source,start,1)[0].toInt() and 0xff
+        if((info and 0x0f)!=1 || (info and 0x10)!=0) return null
+        val end=clusterEnd(source,header,clusterIndex,start)
+        val offsets=readExact(source,start+1,8*1).let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
+        val first=offsets.int.toLong() and 0xffffffffL
+        require(first>=8 && first%4==0L && start+1+first<=end) { "Invalid first blob offset" }
+        require(blobIndex in 0 until first/4-1) { "Blob index is outside the cluster" }
+        val pair=ByteBuffer.wrap(readExact(source,start+1+blobIndex*4,8)).order(ByteOrder.LITTLE_ENDIAN)
+        val a=pair.int.toLong() and 0xffffffffL
+        val b=pair.int.toLong() and 0xffffffffL
+        require(a in first..b && start+1+b<=end) { "Invalid blob bounds" }
+        return (start+1+a) to (b-a)
+    }
+
     private fun clusterEnd(source:RandomAccessSource,header:ZimHeader,index:Long,start:Long):Long {
         if(index+1<header.clusters) return readU64(source,header.clusterPointerPosition+(index+1)*8)
         require(header.checksumPosition>start) { "Last cluster boundary is unavailable" }

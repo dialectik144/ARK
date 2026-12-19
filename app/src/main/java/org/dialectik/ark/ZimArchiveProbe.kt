@@ -25,9 +25,9 @@ object ZimArchiveProbe {
         val count=source.read(0,bytes)
         require(count==HEADER_BYTES.toInt()) { "Incomplete ZIM header" }
         val header=ZimHeader.parse(bytes)
-        val tables=listOf(
+        val tables=listOfNotNull(
             header.urlPointerPosition to tableBytes(header.entries,POINTER_BYTES),
-            header.titlePointerPosition to tableBytes(header.entries,TITLE_POINTER_BYTES),
+            (header.titlePointerPosition to tableBytes(header.entries,TITLE_POINTER_BYTES)).takeIf { header.hasLegacyTitleTable },
             header.clusterPointerPosition to tableBytes(header.clusters,POINTER_BYTES)
         )
         val offsetsValid=tables.all { (start, size) -> start>=HEADER_BYTES && size!=null && fits(start,size,length) } &&

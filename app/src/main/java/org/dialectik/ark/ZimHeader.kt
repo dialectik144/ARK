@@ -17,7 +17,14 @@ data class ZimHeader(
 ) {
     val format:String get() = "$major.$minor"
 
+    /**
+     * Modern archives (ZIM 6.x written by current libzim) store no legacy title pointer table:
+     * the header field holds all ones and titles are listed in `X/listing/titleOrdered/v1`.
+     */
+    val hasLegacyTitleTable:Boolean get() = titlePointerPosition!=ABSENT_POSITION
+
     companion object {
+        const val ABSENT_POSITION:Long = -1L
         fun parse(bytes:ByteArray):ZimHeader {
             require(bytes.size==80) { "Incomplete or oversized header" }
             val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)

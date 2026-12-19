@@ -9,8 +9,8 @@ Current ZIM cluster handling:
 - compression 2: legacy zip, rejected explicitly;
 - compression 3: legacy bzip2, rejected explicitly;
 - compression 4: XZ/LZMA2 via XZ for Java;
-- compression 5: Zstandard via qyntrax unzstd;
-- extended clusters: currently rejected explicitly; 8-byte blob-offset support is not yet implemented in the active reader;
+- compression 5: Zstandard via zstd-jni (native libzstd, no window-size cap; qyntrax unzstd rejected frames declaring windows above 8 MiB, which Kiwix archives use);
+- extended clusters: 8-byte blob offsets are supported (uncompressed, XZ and Zstandard);
 - unsupported/legacy compression: fail openly.
 
 Both selected decoders are Java/JVM dependencies and do not require ARK to bridge SAF file descriptors into libzim. The existing SAF RandomAccessSource remains the only archive I/O path.
@@ -27,7 +27,7 @@ Each provenance-aware blob read returns extracted blob bytes (after cluster deco
 
 Do not use Aircompressor for Android. Its current Java implementation requires JVM facilities that are not a safe fit for Android ART. ARK instead uses:
 - org.tukaani:xz for XZ/LZMA2;
-- com.qyntrax:unzstd for pure-Java Zstandard decoding.
+- com.github.luben:zstd-jni (AAR) for Zstandard. Replaced com.qyntrax:unzstd, whose hard 8 MiB window cap failed on real archives.
 
 ## Native fallback
 

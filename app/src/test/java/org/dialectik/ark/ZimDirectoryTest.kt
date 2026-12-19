@@ -69,7 +69,7 @@ class ZimDirectoryTest {
         b.putLong(80,256); b.putLong(88,384)
         b.putInt(96,0); b.putInt(100,1)
         putEntry(256,0,"alpha","Alpha")
-        putEntry(384,0,"zeta","Zeta")
+        putEntry(384,0,"zeta","Zulu sample")
         fun find(query:String)=ZimDirectory.findExact(source(),header(),query)?.let {
             ZimDirectory.resolveRedirect(source(),header(),it)
         }
@@ -78,7 +78,7 @@ class ZimDirectoryTest {
         assertEquals("alpha",(match as ArchiveLookupOutcome.Match).entry.path)
         assertEquals(ArchiveLookupOutcome.NoMatch("readable"),ExactArticleSearch.lookup("readable") { find("missing") })
         b.putInt(100,99)
-        val unavailable=ExactArticleSearch.lookup("broken") { find("Zeta") }
+        val unavailable=ExactArticleSearch.lookup("broken") { find("Zulu sample") }
         assertTrue(unavailable is ArchiveLookupOutcome.Unavailable)
         assertEquals("broken",unavailable.archiveName)
     }

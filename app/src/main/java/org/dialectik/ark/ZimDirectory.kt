@@ -48,18 +48,33 @@ object ZimDirectory {
     }
 
 
+    /** Namespaces holding reader-visible articles: `C` in current archives, `A` in legacy ones. */
+    private val CONTENT_NAMESPACES=charArrayOf('C','A')
+    private const val TITLE_LISTING_PATH="listing/titleOrdered/v1"
+
     fun findExact(source:RandomAccessSource,header:ZimHeader,query:String):ZimEntry? {
         val needle=query.trim()
         if(needle.isEmpty()) return null
-        return findByPath(source,header,needle) ?: findByTitle(source,header,needle)
+        val variants=listOf(needle,needle.replace(' ','_'),needle.replaceFirstChar { it.titlecase() },needle.lowercase(),needle.lowercase().replace(' ','_'))
+            .distinct()
+        for(variant in variants) findByPath(source,header,variant)?.let { return it }
+        for(variant in listOf(needle,needle.replaceFirstChar { it.titlecase() },needle.lowercase()).distinct())
+            findByTitle(source,header,variant)?.let { return it }
+        return null
     }
 
     fun findByPath(source:RandomAccessSource,header:ZimHeader,path:String):ZimEntry? {
+        for(namespace in CONTENT_NAMESPACES) findByPath(source,header,namespace,path)?.let { return it }
+        return null
+    }
+
+    /** Binary search ordered by namespace then UTF-8 path bytes, as the ZIM directory is stored. */
+    fun findByPath(source:RandomAccessSource,header:ZimHeader,namespace:Char,path:String):ZimEntry? {
         var low=0L; var high=header.entries-1
         while(low<=high) {
             val mid=low+(high-low)/2
             val entry=readEntry(source,header,mid)
-            val comparison=entry.path.compareTo(path)
+            val comparison=if(entry.namespace!=namespace) entry.namespace.compareTo(namespace) else compareUtf8(entry.path,path)
             when {
                 comparison<0 -> low=mid+1
                 comparison>0 -> high=mid-1
@@ -69,17 +84,15 @@ object ZimDirectory {
         return null
     }
 
-    fun findByTitle(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
+    fun findByTitle(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? =
+        if(header.hasLegacyTitleTable) findByLegacyTitleTable(source,header,title) else findByTitleListing(source,header,title)
+
+    private fun findByLegacyTitleTable(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
         var low=0L; var high=header.entries-1
         while(low<=high) {
             val mid=low+(high-low)/2
-            val pointer=ByteArray(4)
-            val at=checkedAdd(header.titlePointerPosition,checkedMultiply(mid,4L))
-            require(source.read(at,pointer)==4) { "Could not read title index." }
-            val entryIndex=ByteBuffer.wrap(pointer).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
-            require(entryIndex<header.entries) { "Title index points outside the archive." }
-            val entry=readEntry(source,header,entryIndex)
-            val comparison=entry.title.compareTo(title)
+            val entry=readEntry(source,header,titleIndexEntry(source,header,mid))
+            val comparison=compareUtf8(entry.title,title)
             when {
                 comparison<0 -> low=mid+1
                 comparison>0 -> high=mid-1
@@ -87,6 +100,53 @@ object ZimDirectory {
             }
         }
         return null
+    }
+
+    private fun titleIndexEntry(source:RandomAccessSource,header:ZimHeader,position:Long):Long {
+        val pointer=ByteArray(4)
+        val at=checkedAdd(header.titlePointerPosition,checkedMultiply(position,4L))
+        require(source.read(at,pointer)==4) { "Could not read title index." }
+        val entryIndex=ByteBuffer.wrap(pointer).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
+        require(entryIndex<header.entries) { "Title index points outside the archive." }
+        return entryIndex
+    }
+
+    /** Current archives list article entry numbers in title order inside `X/listing/titleOrdered/v1`. */
+    private fun findByTitleListing(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
+        val listing=findByPath(source,header,'X',TITLE_LISTING_PATH) ?: return null
+        require(listing.kind==ZimEntryKind.CONTENT) { "Title listing is not content." }
+        val span=ZimCluster.uncompressedBlobSpan(source,header,listing)
+        val blob=if(span==null) ZimCluster.readBlob(source,header,listing) else null
+        val count=(span?.second ?: blob!!.size.toLong())/4
+        fun entryAt(position:Long):Long {
+            val bytes=if(span!=null) ByteArray(4).also { require(source.read(span.first+position*4,it)==4) { "Could not read title listing." } }
+                else blob!!.copyOfRange((position*4).toInt(),(position*4).toInt()+4)
+            val value=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
+            require(value<header.entries) { "Title listing points outside the archive." }
+            return value
+        }
+        var low=0L; var high=count-1
+        while(low<=high) {
+            val mid=low+(high-low)/2
+            val entry=readEntry(source,header,entryAt(mid))
+            val comparison=compareUtf8(entry.title,title)
+            when {
+                comparison<0 -> low=mid+1
+                comparison>0 -> high=mid-1
+                else -> return entry
+            }
+        }
+        return null
+    }
+
+    /** The ZIM directory orders text by UTF-8 bytes (code-point order), not by UTF-16 units. */
+    internal fun compareUtf8(a:String,b:String):Int {
+        val x=a.toByteArray(Charsets.UTF_8); val y=b.toByteArray(Charsets.UTF_8)
+        for(i in 0 until min(x.size,y.size)) {
+            val d=(x[i].toInt() and 0xff)-(y[i].toInt() and 0xff)
+            if(d!=0) return d
+        }
+        return x.size-y.size
     }
 
     fun resolveRedirect(source:RandomAccessSource, header:ZimHeader, entry:ZimEntry, maxHops:Int=16):ZimEntry {
@@ -120,7 +180,7 @@ object ZimDirectory {
         val titleEnd=cStringEnd(bytes,titleStart,extra)
         require(titleEnd+1+extra<=bytes.size) { "Archive entry parameters are incomplete." }
         val path=String(bytes,fixed,pathEnd-fixed,Charsets.UTF_8)
-        val title=String(bytes,titleStart,titleEnd-titleStart,Charsets.UTF_8)
+        val title=String(bytes,titleStart,titleEnd-titleStart,Charsets.UTF_8).ifEmpty { path }
         return when(kind) {
             ZimEntryKind.REDIRECT -> ZimEntry(index,kind,namespace,mime,path,title,redirectIndex=u32(data,8))
             ZimEntryKind.CONTENT -> ZimEntry(index,kind,namespace,mime,path,title,cluster=u32(data,8),blob=u32(data,12))
