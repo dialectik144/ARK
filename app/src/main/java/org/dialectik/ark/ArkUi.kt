@@ -111,7 +111,7 @@ internal class ArkUi(private val context: Context) {
  fun answerBlock(parent: LinearLayout, value: String): LinearLayout {
   val block = LinearLayout(context).apply {
    orientation = LinearLayout.VERTICAL
-   background = shape(background)
+   background = shape(this@ArkUi.background)
    setPadding(dp(12), dp(8), dp(12), dp(12))
    addView(label(value).apply { setTextIsSelectable(true) })
   }

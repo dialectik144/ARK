@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity() {
    .setView(ScrollView(this).apply { addView(content) })
    .setPositiveButton("Close", null).show()
  }
- 
+
  private fun searchArticles(query:String,results:LinearLayout) {
   busy=true; status.text="Searching your offline library…"
   worker.execute {
