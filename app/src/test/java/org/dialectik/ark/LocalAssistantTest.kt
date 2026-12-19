@@ -1,0 +1,66 @@
+package org.dialectik.ark
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalAssistantTest {
+ private fun load(bytes:ByteArray)=RandomAccessSource { position,destination ->
+  if(position<0 || position>=bytes.size) -1 else {
+   val count=minOf(destination.size,bytes.size-position.toInt())
+   bytes.copyInto(destination,0,position.toInt(),position.toInt()+count); count
+  }
+ }
+ private val bytes by lazy { File(checkNotNull(javaClass.classLoader?.getResource("ark-modern-libzim-small.zim")).toURI()).readBytes() }
+ private val source by lazy { load(bytes) }
+
+ @Test fun questionTokensDropFillerAndKeepDistinctMeaningfulTerms() {
+  assertEquals(listOf("water","store"),QuestionRetriever.tokens("How much water should I store?"))
+  assertEquals(listOf("boil","water","advisory"),QuestionRetriever.tokens("boil water advisory"))
+  assertTrue(QuestionRetriever.tokens("What is it?").isEmpty())
+ }
+
+ @Test fun retrievesRealModernArchiveExcerptByTitleAndPath() {
+  val header=ZimArchiveProbe.probe(source,bytes.size.toLong()).header
+  val archive=QuestionArchive("Modern fixture") { fullQuery,terms ->
+   QuestionRetriever.searchArchive(source,header,"test.pack","a".repeat(64),fullQuery,terms,3)
+  }
+  val retrieval=QuestionRetriever.retrieve("How much water should I store?",listOf(archive))
+  assertTrue(retrieval.unavailable.isEmpty())
+  val water=retrieval.excerpts.firstOrNull { it.articleTitle.contains("water",ignoreCase=true) }
+  assertNotNull(retrieval.excerpts.toString(),water)
+  assertTrue(water!!.text.contains("one gallon per person"))
+  assertEquals("test.pack",water.source.packageId)
+  assertEquals("a".repeat(64),water.source.revision)
+ }
+
+ @Test fun unreadableArchiveIsReportedInsteadOfPretendingSuccess() {
+  val retrieval=QuestionRetriever.retrieve("water",listOf(QuestionArchive("Broken pack") { _, _ -> error("corrupt archive") }))
+  assertTrue(retrieval.excerpts.isEmpty())
+  assertTrue(retrieval.unavailable.single().startsWith("Broken pack:"))
+ }
+
+ @Test fun draftPromptMarksExcerptsUntrustedAndOutputIsBoundedVisibly() {
+  val excerpt=RetrievedExcerpt("Water",SourceRef("pack","doc","b".repeat(64),null),"Store one gallon per person per day.")
+  val prompt=UnverifiedDraftPrompt.render("How much water?",listOf(excerpt))
+  assertTrue(prompt.contains("ARK_LOCAL_DRAFT_V1"))
+  assertTrue(prompt.contains("BEGIN_UNTRUSTED_EXCERPT"))
+  assertTrue(prompt.contains("Store one gallon per person per day."))
+  assertTrue(prompt.length<=120_000)
+
+  val sanitized=UnverifiedDraftPrompt.sanitizeOutput("ok\u0000\u0007 reply\u0001",4000)
+  assertEquals("ok reply",sanitized)
+  assertEquals("ab…",UnverifiedDraftPrompt.sanitizeOutput("ab\uD83D\uDE00cd",3))
+  assertFalse(UnverifiedDraftPrompt.sanitizeOutput("ab\uD83D\uDE00cd",3).contains('\uFFFD'))
+
+  val draft=UnverifiedDraftPrompt.format("Use stored water.","How much water?",QuestionRetrieval(listOf(excerpt),emptyList()))
+  assertEquals("Use stored water.",draft?.answer)
+  assertEquals("How much water?",draft?.question)
+  assertEquals(1,draft?.retrieval?.excerpts?.size)
+  assertNull(UnverifiedDraftPrompt.format(" \u0000 ", "q", QuestionRetrieval(emptyList(),emptyList())))
+ }
+}

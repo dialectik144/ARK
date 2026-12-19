@@ -36,6 +36,10 @@ class MainActivity : AppCompatActivity() {
  private var searchResultsView: LinearLayout? = null
  private var assistantAnswerView: LinearLayout? = null
  private var lastAssistantResult: Result<SynthesisRunResult>? = null
+ private var draftAnswerView: LinearLayout? = null
+ private var lastDraftResult: Result<DraftAnswer>? = null
+ private var lastDraftQuestion = ""
+ private var pendingDraft = false
  private var lastQuestion = ""
  private var pendingQuestion = false
  private var statusDetails: String? = null
@@ -174,6 +178,9 @@ class MainActivity : AppCompatActivity() {
    lastQuestion = ""
    lastAssistantResult = null
    pendingQuestion = false
+   lastDraftQuestion = ""
+   lastDraftResult = null
+   pendingDraft = false
   }
   page = destination
   render(resetScroll = true)
@@ -212,8 +219,8 @@ class MainActivity : AppCompatActivity() {
   })
   val model = ModelStore.installedMetadata(filesDir)
   val ai = ui.card(body, "Offline AI", if (model == null) "Download a model to use the offline assistant."
-    else if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI installed · checking available for supported articles."
-    else "AI installed · answer checking still needs setup.")
+    else if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI installed · unverified drafts and checked answers available."
+    else "AI installed · drafts answers from library excerpts; checking files not installed.")
   ai.addView(ui.button(if (model == null) "Set up offline AI" else "Open Ask ARK") {
    navigate(if (model == null) ArkPage.SETUP else ArkPage.ASK)
   })
@@ -628,7 +635,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderAsk() {
-  line("Ask questions about the knowledge available on this device.")
+  body.addView(ui.label("Ask questions using the knowledge on this device.", ArkUi.TextRole.LEAD))
   val model = ModelStore.installedMetadata(filesDir)
   if (model == null) {
    val card = ui.card(body, "Set up offline AI", "Add a compatible model to use Ask ARK. You can already read and search your library.")
@@ -645,30 +652,90 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Open settings") { navigate(ArkPage.SETUP) })
    return
   }
-  val checking=checkingStatus()
-  if(checking!=AnswerCheckingStatus.AVAILABLE) {
-   val card=ui.card(body,"Answer checking needs setup",checking.description+" You can search and read articles now.")
-   card.addView(ui.button("Set up answer checking",primary=true) { navigate(ArkPage.SETUP) })
-   card.addView(ui.button("Search my library") { navigate(ArkPage.SEARCH) })
-   return
-  }
-  line("Checked answers are available for specific articles. Enter an exact title.")
-  val question = ui.field("Enter an exact article title", lastQuestion)
+  val aiHeading = ui.card(body, "Offline AI", "Installed · "+formatBytes(model.bytes)+" · "+model.originalName)
+  aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title. Drafts can be wrong and are not checked against source claims."))
+  val question = ui.field("Ask a question", lastDraftQuestion)
   body.addView(question)
-  fun submit() {
+  fun submitDraft() {
    dismissKeyboard(question)
    askLocalAssistant(question.text.toString().trim())
   }
   question.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
   question.setOnEditorActionListener { _, id, _ ->
-   if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { submit(); true } else false
+   if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { submitDraft(); true } else false
   }
-  action("Ask ARK", primary = true) { submit() }
-  val answer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-  body.addView(answer)
-  assistantAnswerView = answer
-  updateAssistantAnswer()
+  action("Ask offline AI", primary = true) { submitDraft() }
+  val draftView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  body.addView(draftView)
+  draftAnswerView = draftView
+  draftFailureView = draftView
+  updateDraftAnswer()
+  val checking=checkingStatus()
+  if(checking==AnswerCheckingStatus.AVAILABLE) {
+   val checkedCard=ui.card(body,"Checked answers","Checked answers quote only sources matched by an approved checking file for this edition.")
+   val exact = ui.field("Enter an exact article title", lastQuestion)
+   checkedCard.addView(exact)
+   fun submitChecked() {
+    dismissKeyboard(exact)
+    askCheckedAnswer(exact.text.toString().trim())
+   }
+   exact.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+   exact.setOnEditorActionListener { _, id, _ ->
+    if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { submitChecked(); true } else false
+   }
+   checkedCard.addView(ui.button("Checked answer", primary = true) { submitChecked() })
+   val answer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+   checkedCard.addView(answer)
+   assistantAnswerView = answer
+   updateAssistantAnswer()
+   checkedCard.addView(ui.button("Answer checking settings") { navigate(ArkPage.SETUP) })
+  } else {
+   val checkedCard=ui.card(body,"Checked answers",checking.description+" Reading, search and unverified AI drafts remain available.")
+   checkedCard.addView(ui.button("Answer checking settings") { navigate(ArkPage.SETUP) })
+  }
   action("Ask ARK settings") { navigate(ArkPage.SETUP) }
+ }
+
+ private fun updateDraftAnswer() {
+  val answer = draftAnswerView ?: return
+  answer.removeAllViews()
+  if (pendingDraft) {
+   ui.card(answer, "Drafting with the local model…", "Reading retrieved excerpts and running inference on this device.")
+   return
+  }
+  lastDraftResult?.fold(
+   { draft -> renderDraftAnswer(answer,draft) },
+   { error -> showDraftFailure(answer,error.message ?: "The local draft could not be generated.") }
+  )
+ }
+
+ private fun renderDraftAnswer(answer:LinearLayout,draft:DraftAnswer) {
+  val card = ui.card(answer,"AI draft · unverified","Generated on this device. It may be incomplete or wrong and is not checked against source claims. The excerpts below were retrieved deterministically from your library.")
+  val text = ui.answerBlock(card,draft.answer)
+  text.setPadding(0,0,0,0)
+  if (draft.retrieval.excerpts.isEmpty()) {
+   val note = if (draft.retrieval.unavailable.isEmpty()) "No library article titles matched this question, so this draft uses model knowledge only."
+    else "No matching library excerpts could be read, so this draft uses model knowledge only."
+   card.addView(ui.label(note,ArkUi.TextRole.MUTED))
+  } else {
+   card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
+   draft.retrieval.excerpts.forEach { excerpt ->
+    val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
+    val preview = excerpt.text.take(420)
+    excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
+    excerptCard.addView(ui.button("View source") {
+     showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
+    })
+   }
+  }
+  if (draft.retrieval.unavailable.isNotEmpty()) {
+   card.addView(ui.button("Show unreadable packs") { showDetails("Unreadable packs",draft.retrieval.unavailable.joinToString("\n")) })
+  }
+ }
+
+ private fun showDraftFailure(answer:LinearLayout,details:String) {
+  val card = ui.card(answer,"ARK couldn’t generate a draft","Check that the installed model is available or review your offline setup.")
+  card.addView(ui.button("View details") { showDetails("Draft details",details) })
  }
 
  private fun assistantSettings() {
@@ -924,14 +991,72 @@ class MainActivity : AppCompatActivity() {
 
  private fun askLocalAssistant(question: String) {
   if (busy) return
+  lastDraftResult = null
+  lastDraftQuestion = question
+  if (!assistantScope().includeKnowledgeReferences) {
+   showDraftFailureNow("Allow access to the offline library in settings.")
+   return
+  }
+  if (ModelStore.installedMetadata(filesDir) == null) {
+   showDraftFailureNow("Add an offline AI model in settings.")
+   return
+  }
+  if (archives.isEmpty()) {
+   showDraftFailureNow("Add offline knowledge before asking a question.")
+   return
+  }
+  if (question.isBlank()) {
+   showDraftFailureNow("Enter a question first.")
+   return
+  }
+  busy = true
+  pendingDraft = true
+  val requestView = draftAnswerView
+  updateDraftAnswer()
+  status.text = "Drafting with the local model…"
+  worker.execute {
+   val result = runCatching {
+    val retrieval = QuestionRetriever.retrieve(question,archives.mapIndexed { index,archive ->
+     QuestionArchive(archive.optString("name","Archive "+(index+1))) { fullQuery,terms ->
+      withInstalledArchive(archive) { source,header,packageId ->
+       QuestionRetriever.searchArchive(source,header,packageId,source.fingerprint.sha256,fullQuery,terms,3)
+      }
+     }
+    })
+    val verifiedModel = ModelStore.active(filesDir)
+     ?: error("Installed model failed integrity verification. Reinstall it from Offline setup.")
+    val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
+    val raw = LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
+     ManagedRuntimeAdapter(runtime).generate(prompt)
+    }
+    UnverifiedDraftPrompt.format(raw,question,retrieval)
+     ?: error("The local model returned an empty draft.")
+   }
+   runOnUiThread { if (!isDestroyed) {
+    busy = false
+    pendingDraft = false
+    status.text = ""
+    if (draftAnswerView === requestView) {
+     lastDraftResult = result
+     updateDraftAnswer()
+    }
+   } }
+  }
+ }
+
+ private fun showDraftFailureNow(message: String) {
+  draftAnswerView?.let { answer ->
+   answer.removeAllViews()
+   ui.card(answer, message)
+  }
+ }
+
+ private fun askCheckedAnswer(question: String) {
+  if (busy) return
   lastAssistantResult = null
   lastQuestion = question
   if (!assistantScope().includeKnowledgeReferences) {
    showAssistantMessage("Allow access to the offline library in settings.")
-   return
-  }
-  val model = ModelStore.active(filesDir) ?: run {
-   showAssistantMessage("Add an offline AI model in settings.")
    return
   }
   if (checkingStatus()!=AnswerCheckingStatus.AVAILABLE) {
@@ -949,6 +1074,7 @@ class MainActivity : AppCompatActivity() {
   status.text = ""
   worker.execute {
    val result=runCatching {
+    val model=ModelStore.active(filesDir) ?: error("Installed model failed integrity verification.")
     val selection=ExactEvidenceSelector.select(question,archives.map { archive ->
      ExactEvidenceArchive(archive.optString("name","Archive")) {
       withInstalledArchive(archive) { source,header,packageId ->

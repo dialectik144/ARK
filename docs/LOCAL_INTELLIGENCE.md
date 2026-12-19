@@ -14,10 +14,12 @@ The current model planner compatibility tiers remain a low-level planning utilit
 
 The assistant must receive a bounded deterministic EvidenceBundle rather than unrestricted library access. Package evidence carries package/document/revision/span provenance where available. Model output is validated against that bundle before it may be rendered as grounded synthesis.
 
+Unverified local drafts are separate: with an installed model and library reading enabled, Ask ARK retrieves a small deterministic set of title/path-matching excerpts and sends a bounded prompt to the local LiteRT-LM runtime. The returned prose is always labelled "AI draft · unverified", never presented as checked or source-verified, and shown alongside the exact excerpts ARK retrieved. Model text creates no source claims, citations or library entries. Checked answers continue to require the validated semantic-authority path and approved checking files for the exact pack edition.
+
 Information originating from model weights is MODEL_UNVERIFIED and cannot masquerade as installed knowledge. Original source material remains accessible without AI. Generated material does not enter the authoritative corpus; a future explicit save operation must preserve it separately as USER_SAVED_SYNTHESIS.
 
 ## User-controlled assistant access
 
 The current Assistant area exposes independent choices for selected situation, knowledge references and resource inventory. Resource inventory is off by default. These controls limit what may later enter deterministic evidence construction; they do not grant a model independent retrieval authority.
 
-No current screen transmits personal information or proves that a model has been installed.
+No current screen transmits personal information. The setup screen resolves publisher model metadata and can represent an installed model from verified local metadata, but runtime readiness is established only by integrity verification and local runtime initialization before use.

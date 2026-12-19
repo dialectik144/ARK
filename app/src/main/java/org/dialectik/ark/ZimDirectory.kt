@@ -84,6 +84,27 @@ object ZimDirectory {
         return null
     }
 
+    /** Finds content entries whose stored path starts with the given lowercase prefix. */
+    fun findPathPrefix(source:RandomAccessSource,header:ZimHeader,namespace:Char,prefix:String,limit:Int):List<ZimEntry> {
+        if(prefix.isBlank() || limit<=0 || header.entries<=0) return emptyList()
+        val wanted=prefix.lowercase(java.util.Locale.ROOT).replace(' ','_')
+        var low=0L; var high=header.entries-1; var start=header.entries
+        while(low<=high) {
+            val mid=low+(high-low)/2
+            val entry=readEntry(source,header,mid)
+            val comparison=if(entry.namespace!=namespace) entry.namespace.compareTo(namespace) else compareUtf8(entry.path,wanted)
+            if(comparison<0) low=mid+1 else { start=mid; high=mid-1 }
+        }
+        val results=mutableListOf<ZimEntry>()
+        var index=start
+        while(index<header.entries && results.size<limit) {
+            val entry=readEntry(source,header,index)
+            if(entry.namespace!=namespace || !entry.path.startsWith(wanted)) break
+            results.add(entry); index++
+        }
+        return results
+    }
+
     fun findByTitle(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? =
         if(header.hasLegacyTitleTable) findByLegacyTitleTable(source,header,title) else findByTitleListing(source,header,title)
 
