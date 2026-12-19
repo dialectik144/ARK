@@ -8,7 +8,7 @@ Model eligibility and model ranking are separate. Eligibility uses device facts 
 
 If more than one tier is eligible, ARK does not recommend one until the user explicitly selects what matters most: quality, speed, battery efficiency, storage footprint or context capacity. Recommendation never starts a download.
 
-The current tiers are planning placeholders, not measured real-model benchmarks. No model runtime, provider, download source or model package is bundled by this checkpoint.
+The current model planner compatibility tiers remain a low-level planning utility; the consumer model screen ranks real publisher entries resolved at request time using actual file sizes for storage eligibility and user-priority ordering. No measured benchmark is claimed.
 
 ## Grounding boundary
 

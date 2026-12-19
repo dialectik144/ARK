@@ -24,28 +24,53 @@ internal fun modelDownloadUrl(repository:String,revision:String,filename:String)
 
 object ModelCatalogClient {
  private data class Candidate(val repository:String,val filename:String,val title:String,val description:String,val recommended:Boolean)
+ // Real publisher artifacts. Sizes, revisions and SHA-256 values are resolved
+ // from Hugging Face metadata at request time rather than hard-coded.
  private val candidates=listOf(
+  Candidate(
+   "litert-community/gemma-3-270m-it",
+   "gemma3-270m-it-q8.litertlm",
+   "Lightweight offline AI",
+   "Small Gemma model packaged for LiteRT-LM. Suits quick organisation and short replies on modest devices.",
+   false
+  ),
   Candidate(
    "litert-community/SmolLM2-1.7B-Instruct",
    "SmolLM2-1_7B-Instruct_dynamic_wi8_afp32.litertlm",
    "Balanced offline AI",
    "A compact instruction model packaged for LiteRT-LM. Good starting point for phones with enough storage.",
    true
+  ),
+  Candidate(
+   "litert-community/gemma-4-E2B-it-litert-lm",
+   "gemma-4-E2B-it-web.litertlm",
+   "Expanded offline AI",
+   "A larger instruction model for more capable synthesis where storage and memory allow.",
+   false
   )
  )
- fun recommended():List<ModelCatalogEntry> = candidates.mapNotNull(::resolve)
- private fun resolve(candidate:Candidate):ModelCatalogEntry? {
+
+ /** Resolves every listed publisher artifact independently so one unavailable file does not hide the others. */
+ fun recommended():List<ModelCatalogEntry> {
+  val results=candidates.map { candidate -> runCatching { resolve(candidate) } }
+  val entries=results.mapNotNull { it.getOrNull() }
+  if(entries.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+  return entries
+ }
+
+ private fun resolve(candidate:Candidate):ModelCatalogEntry {
   val api=URL("https://huggingface.co/api/models/"+candidate.repository+"?blobs=true")
   val connection=(api.openConnection() as HttpURLConnection).apply {
    connectTimeout=15_000;readTimeout=30_000;instanceFollowRedirects=false
    setRequestProperty("Accept","application/json")
   }
   try {
-   require(connection.responseCode==200) { "Model catalogue returned HTTP "+connection.responseCode }
+   require(connection.responseCode==200) { "Model catalogue returned HTTP "+connection.responseCode+" for "+candidate.repository }
    val json=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
    val revision=json.optString("sha")
-   val downloadUrl=modelDownloadUrl(candidate.repository,revision,candidate.filename) ?: return null
-   val siblings=json.optJSONArray("siblings") ?: return null
+   val downloadUrl=modelDownloadUrl(candidate.repository,revision,candidate.filename)
+    ?: error("Publisher revision or model filename is unavailable for "+candidate.repository)
+   val siblings=json.optJSONArray("siblings") ?: error("Publisher file listing is unavailable for "+candidate.repository)
    var bytes=-1L;var sha:String?=null
    for(i in 0 until siblings.length()) {
     val file=siblings.optJSONObject(i) ?: continue
@@ -55,7 +80,8 @@ object ModelCatalogClient {
     sha=lfs?.optString("sha256")?.lowercase()
     break
    }
-   if(bytes<=0 || sha?.matches(Regex("[0-9a-f]{64}"))!=true) return null
+   require(bytes>0) { "Model file size is unavailable for "+candidate.filename }
+   require(sha?.matches(Regex("[0-9a-f]{64}"))==true) { "Publisher SHA-256 is unavailable for "+candidate.filename }
    return ModelCatalogEntry(
     candidate.repository+"/"+candidate.filename,candidate.title,candidate.description,candidate.repository,candidate.filename,
     bytes,sha,downloadUrl,candidate.recommended
@@ -64,3 +90,58 @@ object ModelCatalogClient {
  }
 }
 
+data class ModelCatalogOption(
+ val entry:ModelCatalogEntry,
+ val eligible:Boolean,
+ val reason:String?,
+ val recommended:Boolean
+)
+data class ModelCatalogPlan(
+ val options:List<ModelCatalogOption>,
+ val recommended:ModelCatalogEntry?,
+ val explanation:String
+)
+
+/**
+ * Deterministic device compatibility and user-priority ranking over actual
+ * publisher model entries. Size and storage checks use real resolved metadata.
+ */
+object ModelCatalogPlanner {
+ private const val WORKING_MARGIN_BYTES=500_000_000L
+ fun plan(entries:List<ModelCatalogEntry>,device:DeviceProfile,preference:ModelPreference?):ModelCatalogPlan {
+  val options=entries.map { entry ->
+   val reasons=buildList {
+    if(device.apiLevel<26) add("Requires Android 8 or newer")
+    if(device.supportedAbis.none { it=="arm64-v8a" }) add("Publisher runtime requires a 64-bit ARM device")
+    val storage=device.availableStorageBytes
+    if(storage==null) add("Free storage could not be measured")
+    else if(storage<entry.bytes*2+WORKING_MARGIN_BYTES) add("Needs room for the download and a verified installed copy")
+   }
+   ModelCatalogOption(entry,reasons.isEmpty(),reasons.joinToString(". ").takeIf { it.isNotBlank() },false)
+  }
+  val eligible=options.filter { it.eligible }.map { it.entry }
+  if(entries.isEmpty()) return ModelCatalogPlan(emptyList(),null,"No downloadable models are currently listed by the configured publishers.")
+  if(eligible.isEmpty()) return ModelCatalogPlan(options,null,"No listed model is compatible with this device's processor, Android version and free storage.")
+  if(preference==null) return ModelCatalogPlan(options,null,"Choose what matters most to rank the "+eligible.size+" compatible listed model"+(if(eligible.size==1) "" else "s")+".")
+  val ranked=when(preference) {
+   ModelPreference.QUALITY,ModelPreference.CONTEXT -> eligible.sortedWith(compareByDescending<ModelCatalogEntry> { it.bytes }.thenBy { it.title })
+   ModelPreference.SPEED,ModelPreference.EFFICIENCY,ModelPreference.STORAGE -> eligible.sortedWith(compareBy<ModelCatalogEntry> { it.bytes }.thenBy { it.title })
+  }
+  val recommended=ranked.first()
+  val explanation=buildString {
+   append(recommended.title).append(" is suggested for ")
+   append(when(preference) {
+    ModelPreference.QUALITY -> "quality: the largest compatible listed model, which needs the most storage and memory."
+    ModelPreference.SPEED -> "speed: the smallest compatible listed model, which downloads and initializes most quickly."
+    ModelPreference.EFFICIENCY -> "efficiency: the smallest compatible listed model, using the least storage and memory."
+    ModelPreference.STORAGE -> "storage: the smallest compatible listed model, leaving the most free space."
+    ModelPreference.CONTEXT -> "context capacity: ARK has no measured context benchmarks, so it shows the largest compatible listed model."
+   })
+   if(eligible.size==1) append(" It is also the only compatible listed model.")
+   else append(" "+eligible.size+" compatible models were compared by actual publisher file size.")
+  }
+  val ordered=ranked.map { entry -> options.first { it.entry==entry }.copy(recommended=entry==recommended) } +
+   options.filter { !it.eligible }
+  return ModelCatalogPlan(ordered,recommended,explanation)
+ }
+}

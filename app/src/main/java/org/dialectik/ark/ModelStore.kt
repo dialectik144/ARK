@@ -49,7 +49,16 @@ object ModelStore {
   } finally { staging.delete() }
  }
 
- fun active(root:File):InstalledSynthesisModel? {
+ /**
+  * Lightweight metadata check for screen rendering. It verifies the generation
+  * pointer, metadata identity and file length without re-hashing multi-gigabyte
+  * weights on the UI thread. Use [active] before inference.
+  */
+ fun installedMetadata(root:File):InstalledSynthesisModel? = readActive(root,verifyDigest=false)
+
+ fun active(root:File):InstalledSynthesisModel? = readActive(root,verifyDigest=true)
+
+ private fun readActive(root:File,verifyDigest:Boolean):InstalledSynthesisModel? {
   val dir=File(root,DIR);val activeFile=File(dir,ACTIVE)
   if(!activeFile.isFile) return null
   return runCatching {
@@ -64,7 +73,8 @@ object ModelStore {
    val bytes=p.getProperty("bytes")?.toLongOrNull() ?: error("Invalid model size.")
    val sha=p.getProperty("sha256") ?: error("Missing model digest.")
    require(sha==generation && name.endsWith(".litertlm",true) && bytes in 1..MAX_MODEL_BYTES)
-   require(file.length()==bytes && digestFile(file)==sha) { "Stored model digest mismatch." }
+   require(file.length()==bytes) { "Stored model size mismatch." }
+   if(verifyDigest) require(digestFile(file)==sha) { "Stored model digest mismatch." }
    InstalledSynthesisModel(file,name,bytes,sha)
   }.getOrNull()
  }

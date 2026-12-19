@@ -40,7 +40,9 @@ class MainActivity : AppCompatActivity() {
  private var pendingQuestion = false
  private var statusDetails: String? = null
  private var busy = false
- @Volatile private var cancelVerification = false
+ private var modelOptions: List<ModelCatalogEntry> = emptyList()
+ private var modelActivity: String? = null
+ private var cancelVerification = false
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
@@ -208,8 +210,8 @@ class MainActivity : AppCompatActivity() {
   knowledge.addView(ui.button(if (archives.isEmpty()) "Add offline knowledge" else "Open library", primary = true) {
    navigate(if (archives.isEmpty()) ArkPage.ACQUIRE else ArkPage.LIBRARY)
   })
-  val model = ModelStore.active(filesDir)
-  val ai = ui.card(body, "Offline AI", if (model == null) "Download a model to set up checked offline answers."
+  val model = ModelStore.installedMetadata(filesDir)
+  val ai = ui.card(body, "Offline AI", if (model == null) "Download a model to use the offline assistant."
     else if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI installed · checking available for supported articles."
     else "AI installed · answer checking still needs setup.")
   ai.addView(ui.button(if (model == null) "Set up offline AI" else "Open Ask ARK") {
@@ -316,9 +318,9 @@ class MainActivity : AppCompatActivity() {
   val supplies = ui.card(body, "Supplies", if(resourceCount==0) "Start an offline inventory of water, food, batteries and other essentials." else resourceCount.toString()+" supply items saved on this device.")
   supplies.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
   supplies.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
-  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+if(ModelStore.active(filesDir)==null) "Offline AI not set up" else "Offline AI ready")
+  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+if(ModelStore.installedMetadata(filesDir)==null) "Offline AI not set up" else "Offline AI installed")
   offline.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
-  if(ModelStore.active(filesDir)==null) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
+  if(ModelStore.installedMetadata(filesDir)==null) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
   ui.card(body, "Emergency help", "ARK is a preparedness tool, not an emergency service. If you are in immediate danger, contact local emergency services.")
  }
 
@@ -627,7 +629,7 @@ class MainActivity : AppCompatActivity() {
 
  private fun renderAsk() {
   line("Ask questions about the knowledge available on this device.")
-  val model = ModelStore.active(filesDir)
+  val model = ModelStore.installedMetadata(filesDir)
   if (model == null) {
    val card = ui.card(body, "Set up offline AI", "Add a compatible model to use Ask ARK. You can already read and search your library.")
    card.addView(ui.button("Set up offline AI", primary = true) { navigate(ArkPage.SETUP) })
@@ -671,19 +673,26 @@ class MainActivity : AppCompatActivity() {
 
  private fun assistantSettings() {
   body.addView(ui.label("Manage offline AI and answer checking. You can read and search knowledge without AI."))
-  val installed = ModelStore.active(filesDir)
-  val model = ui.card(body, "AI", if (installed == null) "Not downloaded yet." else "Ready · " + formatBytes(installed.bytes))
+  val installed = ModelStore.installedMetadata(filesDir)
+  val model = ui.card(body, "AI", modelActivity ?: if (installed == null) "Not downloaded yet." else "Installed · " + formatBytes(installed.bytes))
   model.addView(ui.button(if (installed == null) "Download offline AI" else "Change offline AI model", primary = true) {
    if (!busy) fetchModelOptions()
   })
   modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
+  model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
+  val device = DeviceProfileCollector.collect(this)
+  val plan = ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
+  val recommendation = ui.card(body, "Model recommendation", if (modelOptions.isEmpty())
+   "Check available models, then choose what matters most for this device."
+  else plan.explanation)
+  recommendation.addView(ui.button("Priority: " + modelPreferenceLabel(modelPreference())) { if (!busy) chooseModelPreference() })
+  if (modelOptions.isNotEmpty()) recommendation.addView(ui.button("Review model options") { if (!busy) chooseModelOption(modelOptions) })
   val rulesetState = RulesetCatalogue.load(filesDir)
   val checking=checkingStatus()
   val rules=ui.card(body,"Answer checking",checking.description)
-  rules.addView(ui.label("A checking file must match the exact edition of its knowledge pack. ARK does not currently publish checking downloads for these collections."))
+  rules.addView(ui.label("Checked answers require a checking file that matches the exact edition of an installed knowledge pack. ARK does not currently publish these files, so Ask ARK cannot produce checked answers until you approve one. An installed AI model can still draft unverified responses from library excerpts."))
   rules.addView(ui.button("Add answer-checking file") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
-  model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
   val scope = assistantScope()
   val enabledAccess = listOfNotNull(
    "Offline library".takeIf { scope.includeKnowledgeReferences },
@@ -712,18 +721,22 @@ class MainActivity : AppCompatActivity() {
   })
  }
 
+ private fun modelPreferenceLabel(preference:ModelPreference?):String=when(preference) {
+  null -> "Not chosen"
+  ModelPreference.QUALITY -> "Quality"
+  ModelPreference.SPEED -> "Speed"
+  ModelPreference.EFFICIENCY -> "Efficiency"
+  ModelPreference.STORAGE -> "Storage"
+  ModelPreference.CONTEXT -> "Context"
+ }
+
  private fun showModelCompatibility() {
   val device = DeviceProfileCollector.collect(this)
-  val preference = modelPreference()
-  val plan = LocalModelPlanner.plan(device, preference)
-  val recommendation = plan.recommended
-  val guidance = when {
-   plan.eligible.isEmpty() -> "No model tier currently fits this device. " + plan.ineligibleReasons.values.flatten().distinct().joinToString(". ")
-   recommendation == null -> "Compatible model tiers: " + plan.eligible.joinToString { it.title } + ". Choose a priority for a recommendation."
-   else -> "Suggested model tier: " + recommendation.title + "\nAbout " + formatBytes(recommendation.downloadBytes) + " of storage. " + recommendation.description
-  }
+  val guidance = if (modelOptions.isEmpty())
+   "No model list is loaded yet. Check available models from the AI card to compare real publisher files for this device."
+  else ModelCatalogPlanner.plan(modelOptions, device, modelPreference()).explanation
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Works on this device")
-   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK can download a recommended model directly. You can also import a compatible model file from this screen.")
+   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK verifies a model's SHA-256 and initializes the local runtime before installing it. Memory and runtime compatibility are tested at that point rather than assumed from model size.")
    .setNeutralButton("Set priority") { _, _ -> chooseModelPreference() }
    .setPositiveButton("Close", null).show()
  }
@@ -735,29 +748,41 @@ class MainActivity : AppCompatActivity() {
    runOnUiThread { if(!isDestroyed) {
     busy=false
     result.onSuccess { entries ->
-     if(entries.isEmpty()) report("No compatible model downloads are currently available.")
-     else if(page==ArkPage.SETUP) chooseModelOption(entries)
+     modelOptions=entries
+     if(entries.isEmpty()) report("No model downloads are currently listed.")
+     else if(page==ArkPage.SETUP) { render(); chooseModelOption(entries) }
     }.onFailure { report("Couldn’t load offline AI models. Tap for details.", it.message) }
    } }
   }
  }
  private fun chooseModelOption(entries:List<ModelCatalogEntry>) {
-  val available=availableDownloadBytes()
   val shown=entries.filter { it.bytes <= 8L*1024*1024*1024 }.take(6)
   if(shown.isEmpty()) { report("No downloadable model fits ARK’s current model limit."); return }
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI")
-   .setItems(shown.map { it.title+" · "+formatBytes(it.bytes)+(if(it.recommended) " · Recommended" else "") }.toTypedArray()) { _,which ->
-    val entry=shown[which]
-    val enough=modelInstallationSpace(entry.bytes)
-    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
-     .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable download storage: "+formatBytes(available)+"\nInstallation needs room for both the download and a verified copy. The model stays on this device and runs offline after installation."+
-      if(enough) "" else "\n\nNot enough app storage is currently available.")
-     .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
-      if(enough) runCatching { modelDownloadQueue.enqueue(entry) }
-       .onSuccess { report("Offline AI download queued. Open this screen again to see progress."); render() }
-       .onFailure { report("Couldn’t queue the model download. Tap for details.",it.message) }
-     }.show()
-   }.setNegativeButton("Cancel",null).show()
+  val plan=ModelCatalogPlanner.plan(shown, DeviceProfileCollector.collect(this), modelPreference())
+  val labels=shown.map { entry ->
+   val option=plan.options.firstOrNull { it.entry==entry }
+   listOfNotNull(entry.title, formatBytes(entry.bytes),
+    "Recommended".takeIf { option?.recommended==true },
+    "Not compatible".takeIf { option?.eligible==false }).joinToString(" · ")
+  }.toTypedArray()
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI").setMessage(plan.explanation)
+   .setItems(labels) { _,which -> confirmModelDownload(plan.options.first { it.entry==shown[which] }) }
+   .setNegativeButton("Cancel",null).show()
+ }
+ private fun confirmModelDownload(option:ModelCatalogOption) {
+  val entry=option.entry
+  val available=availableDownloadBytes()
+  val enough=option.eligible && modelInstallationSpace(entry.bytes)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
+   .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable download storage: "+formatBytes(available)+
+    (option.reason?.let { "\n\nNot selectable here: "+it+"." } ?: "")+
+    "\n\nARK verifies the publisher SHA-256 and initializes the local runtime before installing. The model stays on this device and runs offline after installation."+
+    if(enough) "" else "\n\nThis model cannot be downloaded or installed on this device right now.")
+   .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
+    if(enough) runCatching { modelDownloadQueue.enqueue(entry) }
+     .onSuccess { report("Offline AI download queued. Open this screen again to see progress."); render() }
+     .onFailure { report("Couldn’t queue the model download. Tap for details.",it.message) }
+   }.show()
  }
  private fun modelInstallationSpace(bytes:Long,alreadyDownloaded:Boolean=false):Boolean {
   val external=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return false
@@ -790,7 +815,8 @@ class MainActivity : AppCompatActivity() {
   if(busy) return
   val uri=modelDownloadQueue.completedUri(task) ?: run { report("Downloaded model is no longer available."); return }
   if(!modelInstallationSpace(task.bytes,alreadyDownloaded=true)) { report("Not enough space to install a verified copy of this model."); return }
-  busy=true; status.text="Verifying downloaded AI model…"
+  busy=true; modelActivity="Verifying downloaded model…"; render()
+  status.text="Verifying downloaded AI model…"
   worker.execute {
    val result=runCatching {
     contentResolver.openInputStream(uri)?.use { input ->
@@ -803,8 +829,14 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    result.fold({ report("Offline AI is installed and ready."); modelDownloadQueue.remove(task.id) },
-     { report("Couldn’t install the downloaded AI model. Tap for details.",it.message) })
+    result.fold({
+     modelActivity="Ready · installed, verified and runtime-checked."
+     report("Offline AI is installed and ready.")
+     modelDownloadQueue.remove(task.id)
+    }, {
+     modelActivity="Installation failed. "+it.message
+     report("Couldn’t install the downloaded AI model. Tap for details.",it.message)
+    })
     render()
    } }
   }
@@ -1009,6 +1041,7 @@ class MainActivity : AppCompatActivity() {
    .setItems(labels) { _,which ->
     assistantPrefs.edit().putString("model_preference",values[which].name).apply()
     render()
+    if(page==ArkPage.SETUP && modelOptions.isNotEmpty() && !busy) chooseModelOption(modelOptions)
    }.setNegativeButton("Cancel",null).show()
  }
  private fun assistantScope()=AssistantScope(

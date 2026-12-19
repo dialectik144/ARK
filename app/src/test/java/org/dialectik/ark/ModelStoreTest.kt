@@ -32,6 +32,14 @@ class ModelStoreTest {
   val active=ModelStore.active(root)
   assertNotNull(active);assertEquals(first.sha256,active!!.sha256)
  }
+ @Test fun displayMetadataSkipsExpensiveHashButActiveVerificationStillFailsClosed() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  assertEquals(installed.sha256,ModelStore.installedMetadata(root)?.sha256)
+  installed.file.writeBytes("tampr-bytes".toByteArray())
+  assertEquals(installed.sha256,ModelStore.installedMetadata(root)?.sha256)
+  assertNull(ModelStore.active(root))
+ }
 }
 
 
