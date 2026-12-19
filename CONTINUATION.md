@@ -284,3 +284,8 @@ CI #155 on `1f4eac0502a07cf1e7c0f40cd0fd7051e3021c26` passed unit/build and emul
 ### Physical-device regression — knowledge installation (2026-12-19)
 
 Founder screenshot shows Wiktionary in Simple English marked Downloaded; tapping Add verified Wiktionary in Simple English to library fails with Activity details: “The archive directory is incomplete or outside the reported file.” Library remains empty. A separate screenshot shows “Couldn’t read download details. Tap for details.” Exact selected edition, file length, digest and installed APK identity remain unconfirmed. Investigate archive directory interpretation, actual file length and download completeness using real provider archives; retain existing validation. Preserve downloaded files for diagnosis where possible. Add regression coverage for real download → verification → installation → offline search/read, not merely catalogue confirmation. Phase 1D remains NOT GREEN.
+
+
+### Physical-device report — downloaded AI model unavailable
+
+Founder reports an AI model had previously downloaded but did not appear accessible for use. Model identity, exact error, installation status and runtime initialization are not yet confirmed. Investigate download persistence, verification, registration, selection, runtime compatibility and initialization, including restart and in-place APK upgrade. Require a real downloaded supported model to become selectable and produce an offline response through Ask ARK; catalogue confirmation alone is insufficient. Provide actionable status and retry without unnecessary redownload. Do not mark Phase 1D GREEN until the consumer path is verified.
