@@ -98,6 +98,8 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Unbound content identity:** hashing mutable caller bytes and retaining a later copy can attach a digest to different bytes. Treat SAF locators as mutable too: bind the installed size and digest, and supply validated bytes to every parser read. Regressions: `RulesetIntegrityVerifierTest` and `BoundZimArchiveTest`.
 - **Implicit parser grammar and recursion:** general Unicode digit helpers can accept characters outside the JSON escape grammar, and schema validation follows parsing. Enforce ASCII escape digits and bound container depth at descent. Regression: `RulesetRegistryTest`.
 - **UI mode flag without behavioural separation:** a source/original-view control must exercise a distinct source-preserving path; accepting a mode flag and ignoring it creates a false capability boundary.
+- **Single-wait cancellation blindness:** placing bounded work on a worker does not make mid-operation cancellation prompt if the caller performs one deadline-length wait. Observe cancellation during bounded wait slices, decide the caller result once, and leave late completion plus cleanup worker-owned.
+- **Flattened citation association:** retaining structured line/source relationships in validation is insufficient if presentation flattens them into one answer plus one packet-wide source action. Render controls from the structured lines and never infer controls by parsing displayed source text.
 
 ## Decision register
 

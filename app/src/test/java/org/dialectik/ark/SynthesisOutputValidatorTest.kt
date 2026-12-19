@@ -39,6 +39,17 @@ class SynthesisOutputValidatorTest {
   assertTrue(accepted.output.text.contains("Conflicting evidence is present"))
   assertTrue(accepted.output.text.contains("Evidence uncertainty: limited"))
  }
+ @Test fun conflictPresentationCarriesBothAssessedSides() {
+  val supporting=SynthesisEvidence("E1","support","position one",source,EvidenceSupport.SUPPORTS)
+  val conflicting=SynthesisEvidence("E2","conflict","position two",source.copy(documentId="other"),EvidenceSupport.CONFLICTS)
+  val packet=BoundedSynthesisPacket("p1",CoverageState.CONFLICTED,listOf(supporting,conflicting),listOf("conflict"),emptyList(),"rules.pack","1","abc","policy")
+
+  val accepted=SynthesisOutputValidator.validate(packet,"SELECT: E1") as SynthesisValidationResult.Accepted
+  val conflictLine=accepted.output.lines.single { it.text.startsWith("Conflicting evidence") }
+
+  assertEquals(listOf("E1","E2"),conflictLine.citations.map { it.citationId })
+  assertEquals(listOf(EvidenceSupport.SUPPORTS,EvidenceSupport.CONFLICTS),conflictLine.citations.map { it.support })
+ }
  @Test fun unassessedEvidenceCannotBeSelected() {
   assertTrue(SynthesisOutputValidator.validate(packet(support=EvidenceSupport.UNKNOWN),"SELECT: E1") is SynthesisValidationResult.Rejected)
  }

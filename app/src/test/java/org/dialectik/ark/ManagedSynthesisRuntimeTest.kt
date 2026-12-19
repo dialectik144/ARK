@@ -2,6 +2,10 @@ package org.dialectik.ark
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 class ManagedSynthesisRuntimeTest {
  @Test fun unavailableRuntimeFailsClosed() {
@@ -45,18 +49,63 @@ class ManagedSynthesisRuntimeTest {
  }
 
  @Test fun nonCooperativeBackendReturnsDeadlineToCaller() {
+  val entered=CountDownLatch(1)
+  val release=CountDownLatch(1)
+  val finished=CountDownLatch(1)
   val runtime=object:ManagedSynthesisRuntime {
    override val state=SynthesisRuntimeState.READY
    override fun generate(boundedPrompt:String,limits:SynthesisRuntimeLimits,cancelled:()->Boolean):String {
-    Thread.sleep(200)
-    return "late"
+    entered.countDown()
+    try {
+     while(true) try { if(release.await(5,TimeUnit.MILLISECONDS)) return "late" } catch(_:InterruptedException) { /* deliberately continue */ }
+    } finally { finished.countDown() }
    }
   }
   val started=System.nanoTime()
-  assertThrows(IllegalStateException::class.java) {
-   ManagedRuntimeAdapter(runtime,SynthesisRuntimeLimits(timeoutMillis=20)).generate("p")
+  try {
+   assertThrows(IllegalStateException::class.java) {
+    ManagedRuntimeAdapter(runtime,SynthesisRuntimeLimits(timeoutMillis=30)).generate("p")
+   }
+   assertTrue(entered.await(1,TimeUnit.SECONDS))
+   assertFalse(finished.await(20,TimeUnit.MILLISECONDS))
+   assertTrue((System.nanoTime()-started)/1_000_000 < 250)
+  } finally {
+   release.countDown()
+   assertTrue(finished.await(1,TimeUnit.SECONDS))
   }
-  assertTrue((System.nanoTime()-started)/1_000_000 < 150)
+ }
+
+ @Test fun cancellationDuringNonCooperativeGenerationReturnsBeforeBackend() {
+  val entered=CountDownLatch(1)
+  val release=CountDownLatch(1)
+  val finished=CountDownLatch(1)
+  val cancelled=AtomicBoolean(false)
+  val runtime=object:ManagedSynthesisRuntime {
+   override val state=SynthesisRuntimeState.READY
+   override fun generate(boundedPrompt:String,limits:SynthesisRuntimeLimits,cancelled:()->Boolean):String {
+    entered.countDown()
+    try {
+     while(true) try { if(release.await(5,TimeUnit.MILLISECONDS)) return "late" } catch(_:InterruptedException) { /* deliberately continue */ }
+    } finally { finished.countDown() }
+   }
+  }
+  val canceller=thread(start=true,name="ark-test-canceller") {
+   assertTrue(entered.await(1,TimeUnit.SECONDS))
+   cancelled.set(true)
+  }
+  val started=System.nanoTime()
+  try {
+   val error=assertThrows(IllegalStateException::class.java) {
+    ManagedRuntimeAdapter(runtime,SynthesisRuntimeLimits(timeoutMillis=2_000),cancelled::get).generate("p")
+   }
+   assertEquals("Synthesis was cancelled.",error.message)
+   assertFalse(finished.await(20,TimeUnit.MILLISECONDS))
+   assertTrue((System.nanoTime()-started)/1_000_000 < 500)
+  } finally {
+   release.countDown()
+   canceller.join(1_000)
+   assertTrue(finished.await(1,TimeUnit.SECONDS))
+  }
  }
 
  @Test fun boundedReadyRuntimeReturnsText() {

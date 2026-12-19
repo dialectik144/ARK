@@ -229,3 +229,15 @@ Failed audit target: `c267bdf1604102d56263809b076bbec2e6ee4377`.
 - IMPLEMENTATION HEAD: `258412cc5eade97a7e9ad9793a0fa2b64d0f93e3`.
 - EXACT-SHA CI: workflow #141 completed successfully with `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon`.
 - STATUS: implementation and configured tests are green. Phase 1B is NOT declared complete here; a fresh independent targeted re-audit is still required. Phase 2 has not started.
+
+
+## Phase 1B targeted follow-up — active cancellation and line-specific sources
+
+Starting HEAD: `1a6dbb0bc0daf3344c0632d405cf73b772932bd8`.
+
+- RUNTIME: `ManagedRuntimeAdapter` now observes cancellation during active generation in short bounded wait slices. Cancellation or deadline expiry determines the caller result, signals the worker, and cannot be replaced by late output; a backend that continues running retains worker-owned completion and cleanup.
+- PRESENTATION: Android now renders the existing structured synthesis lines directly. Each ARK-created `Source E#` control is attached to the exact evidence for its line and opens only that source. Citation-like text inside displayed material remains ordinary text. Refusal/failure clears prior interaction state.
+- DISAGREEMENT: the deterministic disagreement line carries the assessed supporting and conflicting sides so their individual source controls remain inspectable.
+- REGRESSIONS: focused coverage includes cancellation during genuinely non-cooperative generation, deadline return before late completion, exact line/source mapping, literal `[E#]` text and two-sided disagreement sources.
+- LOCAL VERIFICATION: focused Kotlin/JUnit compilation and execution passed 21 tests. The normal Gradle command was attempted, but this workspace could not resolve the Android Gradle plugin from its restricted network and had no cached copy; exact-SHA CI remains required for the full unit suite and debug APK build.
+- CONFIDENCE: IMPLEMENTED and focused TESTED in builder context. Full Gradle/Android build and fresh independent review remain outstanding. PHYSICALLY DEVICE-VERIFIED: NO. Phase 1B is not declared complete. Phase 2 has not started.

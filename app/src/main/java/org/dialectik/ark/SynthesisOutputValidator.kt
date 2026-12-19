@@ -36,8 +36,10 @@ object SynthesisOutputValidator {
 
   val lines=mutableListOf<ValidatedSynthesisLine>()
   selected.forEach { e -> lines += ValidatedSynthesisLine(e.text,listOf(e)) }
-  if(packet.conflicts.isNotEmpty())
-   lines += ValidatedSynthesisLine("Conflicting evidence is present; inspect the cited source cards.",packet.evidence.filter { it.evidenceId in packet.conflicts })
+  if(packet.conflicts.isNotEmpty()) {
+   val assessedSides=packet.evidence.filter { it.support in setOf(EvidenceSupport.SUPPORTS,EvidenceSupport.CONFLICTS) }
+   lines += ValidatedSynthesisLine("Conflicting evidence is present; inspect both assessed sides.",assessedSides)
+  }
   if(packet.uncertaintyFlags.isNotEmpty())
    lines += ValidatedSynthesisLine("Evidence uncertainty: "+packet.uncertaintyFlags.joinToString("; "),emptyList())
   return SynthesisValidationResult.Accepted(

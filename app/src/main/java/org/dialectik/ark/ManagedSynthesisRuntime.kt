@@ -1,6 +1,7 @@
 package org.dialectik.ark
 
 import java.util.concurrent.Executors
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.ExecutionException
@@ -32,20 +33,47 @@ class ManagedRuntimeAdapter(
   val future=executor.submit<String> {
    runtime.generate(boundedPrompt,limits) { cancelled() || Thread.currentThread().isInterrupted }
   }
+  val deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(limits.timeoutMillis)
   try {
-   val output=future.get(limits.timeoutMillis,TimeUnit.MILLISECONDS)
-   if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
-   require(output.length<=limits.maxOutputChars) { "Synthesis output exceeds runtime limit." }
-   return output
-  } catch(e:ExecutionException) {
-   val cause=e.cause
-   if(cause is RuntimeException) throw cause
-   throw IllegalStateException("Synthesis backend failed.",cause)
-  } catch(_:TimeoutException) {
-   future.cancel(true)
-   throw IllegalStateException("Synthesis exceeded its runtime deadline.")
+   while(true) {
+    if(cancelled()) {
+     future.cancel(true)
+     throw IllegalStateException("Synthesis was cancelled.")
+    }
+    val remaining=deadline-System.nanoTime()
+    if(remaining<=0) {
+     future.cancel(true)
+     throw IllegalStateException("Synthesis exceeded its runtime deadline.")
+    }
+    try {
+     val output=future.get(minOf(remaining,CANCELLATION_POLL_NANOS),TimeUnit.NANOSECONDS)
+     if(cancelled()) {
+      future.cancel(true)
+      throw IllegalStateException("Synthesis was cancelled.")
+     }
+     require(output.length<=limits.maxOutputChars) { "Synthesis output exceeds runtime limit." }
+     return output
+    } catch(_:TimeoutException) {
+     // The slice expired, not necessarily the request. Recheck cancellation and deadline.
+    } catch(e:ExecutionException) {
+     if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
+     val cause=e.cause
+     if(cause is RuntimeException) throw cause
+     throw IllegalStateException("Synthesis backend failed.",cause)
+    } catch(_:CancellationException) {
+     throw IllegalStateException(if(cancelled()) "Synthesis was cancelled." else "Synthesis backend stopped without a result.")
+    } catch(e:InterruptedException) {
+     future.cancel(true)
+     Thread.currentThread().interrupt()
+     throw IllegalStateException("Synthesis was cancelled.",e)
+    }
+   }
   } finally {
    executor.shutdownNow()
   }
+ }
+
+ private companion object {
+  val CANCELLATION_POLL_NANOS:Long=TimeUnit.MILLISECONDS.toNanos(10)
  }
 }

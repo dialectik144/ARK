@@ -3,6 +3,10 @@ package org.dialectik.ark
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
 import android.widget.*
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -404,7 +408,7 @@ class MainActivity : AppCompatActivity() {
 
  private fun askLocalAssistant(question:String,answer:TextView) {
   if(busy) return
-  answer.setOnClickListener(null)
+  clearAssistantAnswerInteractions(answer)
   if(!assistantScope().includeKnowledgeReferences) { answer.text="Assistant knowledge access is disabled."; return }
   val model=ModelStore.active(filesDir) ?: run { answer.text="Install a local .litertlm model first."; return }
   if(question.isBlank()) { answer.text="Enter a question."; return }
@@ -433,29 +437,57 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    answer.setOnClickListener(null)
-    answer.text=result.fold(
-     { run -> when(run) {
-       is SynthesisRunResult.Completed -> {
-        answer.setOnClickListener { showSynthesisSources(run) }
-        run.output.text+"\n\nTap this answer to inspect exact cited source spans."
-       }
-       is SynthesisRunResult.Refused -> "No validated answer: "+run.reasons.joinToString("; ")
-      } },
-     { "No validated answer: "+(it.message ?: "Local synthesis failed.") }
-    )
+    result.onSuccess { run -> when(run) {
+     is SynthesisRunResult.Completed -> renderSynthesisAnswer(answer,run)
+     is SynthesisRunResult.Refused -> setPlainAssistantAnswer(answer,"No validated answer: "+run.reasons.joinToString("; "))
+    } }.onFailure { setPlainAssistantAnswer(answer,"No validated answer: "+(it.message ?: "Local synthesis failed.")) }
     status.text="Assistant finished locally."
    } }
   }
  }
 
- private fun showSynthesisSources(run:SynthesisRunResult.Completed) {
+ private fun clearAssistantAnswerInteractions(answer:TextView) {
+  answer.setOnClickListener(null)
+  answer.movementMethod=null
+  answer.linksClickable=false
+ }
+
+ private fun setPlainAssistantAnswer(answer:TextView,text:String) {
+  clearAssistantAnswerInteractions(answer)
+  answer.text=text
+ }
+
+ private fun renderSynthesisAnswer(answer:TextView,run:SynthesisRunResult.Completed) {
+  clearAssistantAnswerInteractions(answer)
+  val rendered=SpannableStringBuilder()
+  SynthesisPresentation.lines(run.output).forEachIndexed { lineIndex,line ->
+   if(lineIndex>0) rendered.append("\n\n")
+   rendered.append(line.displayText)
+   if(line.citationControls.isNotEmpty()) {
+    rendered.append("\n")
+    line.citationControls.forEachIndexed { citationIndex,evidence ->
+     if(citationIndex>0) rendered.append("  ")
+     val start=rendered.length
+     rendered.append("Source ").append(evidence.citationId)
+     rendered.setSpan(object:ClickableSpan() {
+      override fun onClick(widget:View) { showSynthesisSources(listOf(evidence)) }
+     },start,rendered.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+   }
+  }
+  answer.text=rendered
+  answer.linksClickable=true
+  answer.movementMethod=LinkMovementMethod.getInstance()
+ }
+
+ private fun showSynthesisSources(evidence:List<SynthesisEvidence>) {
   val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(24,8,24,8) }
-  run.packet.evidence.forEach { e ->
+  evidence.forEach { e ->
    box.addView(TextView(this).apply { text=e.citationId+" • "+(e.support?.name ?: "UNASSESSED")+"\n"+e.source.packageId+" → "+e.source.documentId+" → "+e.source.revision+" → "+(e.source.spanId ?: "");setPadding(0,12,0,4) })
    box.addView(TextView(this).apply { text=e.text;setTextIsSelectable(true);setPadding(0,0,0,12) })
   }
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Exact synthesis sources").setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Close",null).show()
+  val title=if(evidence.size==1) "Exact synthesis source" else "Exact synthesis sources"
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(box) }).setPositiveButton("Close",null).show()
  }
 
  private fun modelPreference():ModelPreference? =
