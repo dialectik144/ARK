@@ -10,31 +10,26 @@ data class SemanticEvidenceRule(
  init { require(ruleId.isNotBlank() && propositionId.isNotBlank() && evidenceId.isNotBlank()) }
 }
 
-/**
- * Legacy structural candidate only. It remains deliberately non-authoritative.
- * Callers can construct it and therefore it can never mint semantic support.
- */
 data class AvailableRuleset(val manifest:PackageManifest,val state:PackageState,val rules:List<SemanticEvidenceRule>)
 data class AssessmentProduction(val assessments:List<EvidenceAssessment>,val uncertaintyFlags:List<String>)
 
-/**
- * Non-forgeable semantic authority for one exact policy-authorised RULESET.
- * The constructor is private and the exact policy predecessor is retained.
- */
-class SemanticAuthorityRuleset private constructor(
- private val policyAuthorized:PolicyAuthorizedRuleset,
- private val rules:List<SemanticEvidenceRule>
-) {
- val packageId:String get()=policyAuthorized.packageId
- val packageVersion:String get()=policyAuthorized.packageVersion
- val payloadSha256:String get()=policyAuthorized.payloadSha256
- val policyId:String get()=policyAuthorized.policyId
- internal fun rulesForAssessment():List<SemanticEvidenceRule> = rules.toList()
- internal fun exactPolicyPredecessor():PolicyAuthorizedRuleset = policyAuthorized
+interface SemanticAuthorityRuleset {
+ val packageId:String
+ val packageVersion:String
+ val payloadSha256:String
+ val policyId:String
+ fun rulesForAssessment():List<SemanticEvidenceRule>
+}
 
- companion object {
-  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult =
-  SemanticAuthorityRuleset.authorize(policyAuthorized)
+private class ExactSemanticAuthorityRuleset(
+ private val policyAuthorized:PolicyAuthorizedRuleset
+):SemanticAuthorityRuleset {
+ private val rules=policyAuthorized.lifecyclePredecessor().rules.toList()
+ override val packageId get()=policyAuthorized.packageId
+ override val packageVersion get()=policyAuthorized.packageVersion
+ override val payloadSha256 get()=policyAuthorized.payloadSha256
+ override val policyId get()=SemanticAuthorityPolicy.policyId
+ override fun rulesForAssessment()=rules.toList()
 }
 
 sealed interface SemanticAuthorityResult {
@@ -42,13 +37,8 @@ sealed interface SemanticAuthorityResult {
  data class Rejected(val reason:String):SemanticAuthorityResult
 }
 
-/**
- * Explicit bridge from the minimum deterministic trust policy to semantic
- * assessment authority. It accepts no detached rules, manifests, booleans,
- * trust levels or caller-provided package identity.
- */
 object SemanticAuthorityPolicy {
- const val policyId:String="ark.semantic.exact-user-approved-rules.v1"
+ const val policyId="ark.semantic.exact-user-approved-rules.v1"
 
  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult {
   if(!policyAuthorized.semanticAuthorityEligible)
@@ -57,25 +47,14 @@ object SemanticAuthorityPolicy {
    return SemanticAuthorityResult.Rejected("RULESET trust basis is unsupported for semantic authority.")
   if(policyAuthorized.publisherAuthenticityEstablished)
    return SemanticAuthorityResult.Rejected("Unexpected publisher-authenticity claim is not supported by this policy.")
-  return SemanticAuthorityResult.Authorized(SemanticAuthorityRuleset.fromPolicy(policyAuthorized))
+  return SemanticAuthorityResult.Authorized(ExactSemanticAuthorityRuleset(policyAuthorized))
  }
 }
 
 object DeterministicAssessmentProducer {
- /**
-  * Caller-constructible structural candidates remain fail-closed.
-  */
  fun produce(propositionId:String,bundle:EvidenceBundle,ruleset:AvailableRuleset):AssessmentProduction =
-  AssessmentProduction(
-   emptyList(),
-   listOf("Semantic assessment authority requires a non-forgeable policy-authorised RULESET capability.")
-  )
+  AssessmentProduction(emptyList(),listOf("Semantic assessment authority requires a policy-authorised RULESET capability."))
 
- /**
-  * Authoritative production path. A rule applies only when proposition,
-  * evidence identity and exact SourceRef all match evidence in this bundle.
-  * Ambiguous evidence IDs fail closed.
-  */
  fun produce(
   propositionId:String,
   bundle:EvidenceBundle,
