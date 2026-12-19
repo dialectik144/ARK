@@ -47,6 +47,16 @@ class AcquisitionPresentationTest {
   }
  }
 
+ @Test fun catalogueSizeCanBeRoundedButDownloadedSizeMustComeFromExactMetadata() {
+  val listed=22470656L
+  assertTrue(kiwixCatalogueSizeMatches(listed,listed))
+  assertTrue(kiwixCatalogueSizeMatches(listed,listed-731))
+  assertTrue(kiwixCatalogueSizeMatches(listed,listed+731))
+  assertFalse(kiwixCatalogueSizeMatches(listed,listed+1024))
+  assertFalse(kiwixCatalogueSizeMatches(listed+7,listed))
+  assertFalse(kiwixCatalogueSizeMatches(listed,0))
+ }
+
  @Test fun nonZimLinksAreNotDownloadOptions() {
   val feed="""<feed><entry><id>id</id><title>Website</title>
    <link rel="http://opds-spec.org/acquisition/open-access" href="https://example.org/file.html"/>

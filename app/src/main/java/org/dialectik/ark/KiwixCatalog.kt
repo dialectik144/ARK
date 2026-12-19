@@ -35,7 +35,7 @@ object KiwixCatalogClient {
         val metadata=entry.metalinkUrl ?: return entry
         val filename=URI(entry.downloadUrl).path.substringAfterLast('/')
         val info=fetch(metadata) { KiwixMetalinkParser.parse(it,filename) }
-        require(entry.bytes==null || entry.bytes==info.bytes) { "Kiwix download size does not match its catalogue." }
+        require(kiwixCatalogueSizeMatches(entry.bytes,info.bytes)) { "Kiwix download size does not match its catalogue." }
         return entry.copy(bytes=info.bytes,expectedSha256=info.sha256,metalinkUrl=null,
             downloadUrl=info.downloadUrl ?: entry.downloadUrl,
             checksumUrl=entry.checksumUrl ?: if(info.sha256==null && URI(entry.downloadUrl).host.endsWith(".kiwix.org"))
@@ -62,6 +62,14 @@ object KiwixCatalogClient {
         error("Too many Kiwix catalogue redirects.")
     }
 }
+
+// OPDS advertises a catalogue estimate in KiB; the exact file length comes
+// from the selected Metalink descriptor. Only a sub-KiB rounding discrepancy
+// is accepted, and all subsequent download checks use the exact length.
+internal fun kiwixCatalogueSizeMatches(estimate:Long?,exact:Long):Boolean =
+    exact>0 && (estimate==null || estimate==exact ||
+        (estimate>0 && estimate%1024L==0L &&
+            kotlin.math.abs(estimate-exact)<1024L))
 
 private fun parseXml(input:InputStream):Element {
     // Both feeds are UTF-8 XML. Limit metadata size; neither format requires a DTD.

@@ -218,8 +218,13 @@ def exercise():
     type_text("Article title or topic", "Language")
     back()
     tap("Search", selected=False, clickable=True)
-    find("Language")
-    tap("View source", scroll=True, clickable=True)
+    try:
+        tap("View source", scroll=True, clickable=True, timeout=20)
+    except AssertionError:
+        tap("View details", scroll=True, clickable=True)
+        print("Actual source-reader error:", [n.get("text","") for n in hierarchy().iter("node")], flush=True)
+        screenshot("failed-source-reader-details")
+        raise
     find("Source details")
     details=[node.get("text","") for node in hierarchy().iter("node")]
     assert any("Document: Language" in value for value in details), details
@@ -260,7 +265,13 @@ def live_knowledge_catalogue():
              if n.get("package")==PACKAGE and " • " in n.get("text","")]
     assert options, "Kiwix catalogue did not expose a downloadable option"
     tap(options[0])
-    find("Cancel", timeout=90)
+    try:
+        find("Cancel", timeout=90)
+    except AssertionError:
+        tap("Couldn’t read download details. Tap for details.", clickable=True, timeout=5)
+        print("Actual Kiwix metadata error:", [n.get("text","") for n in hierarchy().iter("node")], flush=True)
+        screenshot("failed-knowledge-metadata-details")
+        raise
     root=hierarchy()
     messages=[n.get("text","") for n in root.iter("node")]
     assert any("Source: https://" in value and ".zim" in value and ".zim.meta4" not in value for value in messages), messages
