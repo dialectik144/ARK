@@ -36,3 +36,26 @@ internal fun packCountLabel(count: Int): String =
   1 -> "1 knowledge pack in your library."
   else -> "$count knowledge packs in your library."
  }
+
+
+internal data class InstalledKnowledgeIdentity(val packageId:String,val revision:String)
+
+internal enum class AnswerCheckingStatus(val description:String) {
+ MISSING("No approved answer-checking file is installed."),
+ UNAVAILABLE("The installed answer-checking file could not be used. Review or replace it."),
+ DIFFERENT_KNOWLEDGE("The approved file does not match a pack in this library."),
+ AVAILABLE("Available for specific articles in your library. Other articles can still be searched.")
+}
+
+internal fun answerCheckingStatus(
+ authorities:List<RulesetAuthorityPipelineResult>,
+ knowledge:Set<InstalledKnowledgeIdentity>
+):AnswerCheckingStatus {
+ if(authorities.isEmpty()) return AnswerCheckingStatus.MISSING
+ val authority=(authorities.singleOrNull() as? RulesetAuthorityPipelineResult.Authorized)?.ruleset
+  ?: return AnswerCheckingStatus.UNAVAILABLE
+ return if(authority.rulesForAssessment().any {
+  (it.support==EvidenceSupport.SUPPORTS || it.support==EvidenceSupport.CONFLICTS) &&
+  InstalledKnowledgeIdentity(it.source.packageId,it.source.revision) in knowledge
+ }) AnswerCheckingStatus.AVAILABLE else AnswerCheckingStatus.DIFFERENT_KNOWLEDGE
+}

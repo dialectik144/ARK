@@ -13,7 +13,8 @@ data class KiwixDownloadTask(
     val title:String,
     val expectedBytes:Long?,
     val checksumUrl:String?,
-    val verifiedSha256:String?
+    val verifiedSha256:String?,
+    val expectedSha256:String?=null
 ) {
     internal val verifiedFingerprint:ArchiveFingerprint?
         get()=if(expectedBytes!=null && verifiedSha256!=null) ArchiveFingerprint(expectedBytes,verifiedSha256) else null
@@ -27,14 +28,15 @@ class KiwixDownloadQueue(private val context:Context) {
     private val manager=context.getSystemService(DownloadManager::class.java)
 
     fun enqueue(entry:KiwixCatalogEntry):KiwixDownloadTask {
-        val filename=entry.downloadUrl.substringAfterLast('/').ifBlank { "knowledge.zim" }.replace(Regex("[^A-Za-z0-9._-]"),"_")
+        require(entry.metalinkUrl==null && java.net.URI(entry.downloadUrl).path.endsWith(".zim"))
+        val filename=java.net.URI(entry.downloadUrl).path.substringAfterLast('/').ifBlank { "knowledge.zim" }.replace(Regex("[^A-Za-z0-9._-]"),"_")
         val request=DownloadManager.Request(Uri.parse(entry.downloadUrl))
             .setTitle(entry.title)
             .setDescription("ARK knowledge package")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,filename)
+            .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,java.util.UUID.randomUUID().toString()+"-"+filename)
         val id=manager.enqueue(request)
-        val task=KiwixDownloadTask(id,"kiwix.wikipedia.en",entry.title,entry.bytes,entry.checksumUrl,null)
+        val task=KiwixDownloadTask(id,entry.packageId,entry.title,entry.bytes,entry.checksumUrl,null,entry.expectedSha256)
         val list=JSONArray(prefs.getString("tasks","[]") ?: "[]")
         list.put(task.toJson())
         prefs.edit().putString("tasks",list.toString()).apply()
@@ -49,6 +51,13 @@ class KiwixDownloadQueue(private val context:Context) {
     fun markVerified(id:Long,sha256:String) {
         val updated=JSONArray()
         tasks().forEach { task -> updated.put((if(task.id==id) task.copy(verifiedSha256=sha256.lowercase()) else task).toJson()) }
+        prefs.edit().putString("tasks",updated.toString()).apply()
+    }
+
+    fun discard(id:Long) {
+        manager.remove(id)
+        val updated=JSONArray()
+        tasks().filterNot { it.id==id }.forEach { updated.put(it.toJson()) }
         prefs.edit().putString("tasks",updated.toString()).apply()
     }
 
@@ -71,12 +80,14 @@ class KiwixDownloadQueue(private val context:Context) {
         if(progress(task).complete) manager.getUriForDownloadedFile(task.id) else null
 
     private fun KiwixDownloadTask.toJson()=JSONObject().put("id",id).put("packageId",packageId).put("title",title)
-        .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verifiedSha256",verifiedSha256)
+        .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verifiedSha256",verifiedSha256).put("expectedSha256",expectedSha256)
     private fun JSONObject.toTask():KiwixDownloadTask? {
         val id=optLong("id",-1); val title=optString("title")
         return KiwixDownloadTask(id,optString("packageId"),title,
             if(has("expectedBytes")) optLong("expectedBytes").takeIf { it>0 } else null,
-            optString("checksumUrl").takeIf { it.isNotBlank() },optString("verifiedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            optString("checksumUrl").takeIf { it.isNotBlank() },optString("verifiedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+            optString("expectedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
         ).takeIf { it.id>=0 && it.title.isNotBlank() }
     }
 }
+

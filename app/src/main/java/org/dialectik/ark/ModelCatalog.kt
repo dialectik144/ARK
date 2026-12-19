@@ -16,6 +16,12 @@ data class ModelCatalogEntry(
  val recommended:Boolean
 )
 
+internal fun modelDownloadUrl(repository:String,revision:String,filename:String):String? {
+ if(!revision.matches(Regex("[0-9a-f]{40}")) || !filename.endsWith(".litertlm") ||
+    !filename.matches(Regex("[A-Za-z0-9._-]+"))) return null
+ return "https://huggingface.co/"+repository+"/resolve/"+revision+"/"+filename+"?download=true"
+}
+
 object ModelCatalogClient {
  private data class Candidate(val repository:String,val filename:String,val title:String,val description:String,val recommended:Boolean)
  private val candidates=listOf(
@@ -29,14 +35,16 @@ object ModelCatalogClient {
  )
  fun recommended():List<ModelCatalogEntry> = candidates.mapNotNull(::resolve)
  private fun resolve(candidate:Candidate):ModelCatalogEntry? {
-  val api=URL("https://huggingface.co/api/models/"+candidate.repository)
+  val api=URL("https://huggingface.co/api/models/"+candidate.repository+"?blobs=true")
   val connection=(api.openConnection() as HttpURLConnection).apply {
    connectTimeout=15_000;readTimeout=30_000;instanceFollowRedirects=false
    setRequestProperty("Accept","application/json")
   }
   try {
-   if(connection.responseCode!=200) return null
+   require(connection.responseCode==200) { "Model catalogue returned HTTP "+connection.responseCode }
    val json=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+   val revision=json.optString("sha")
+   val downloadUrl=modelDownloadUrl(candidate.repository,revision,candidate.filename) ?: return null
    val siblings=json.optJSONArray("siblings") ?: return null
    var bytes=-1L;var sha:String?=null
    for(i in 0 until siblings.length()) {
@@ -50,8 +58,9 @@ object ModelCatalogClient {
    if(bytes<=0 || sha?.matches(Regex("[0-9a-f]{64}"))!=true) return null
    return ModelCatalogEntry(
     candidate.repository+"/"+candidate.filename,candidate.title,candidate.description,candidate.repository,candidate.filename,
-    bytes,sha,"https://huggingface.co/"+candidate.repository+"/resolve/main/"+candidate.filename+"?download=true",candidate.recommended
+    bytes,sha,downloadUrl,candidate.recommended
    )
   } finally { connection.disconnect() }
  }
 }
+

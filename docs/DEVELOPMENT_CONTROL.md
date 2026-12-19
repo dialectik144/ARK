@@ -101,6 +101,8 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Single-wait cancellation blindness:** placing bounded work on a worker does not make mid-operation cancellation prompt if the caller performs one deadline-length wait. Observe cancellation during bounded wait slices, decide the caller result once, and leave late completion plus cleanup worker-owned.
 - **Flattened citation association:** retaining structured line/source relationships in validation is insufficient if presentation flattens them into one answer plus one packet-wide source action. Render controls from the structured lines and never infer controls by parsing displayed source text.
 
+- **Catalogue descriptor versus downloadable asset:** a provider listing may describe a website, Metalink or model repository rather than an installable binary. Resolve the actual supported file and its publisher metadata before queueing; bind verification to the staged bytes used for publication. A download completion is not a library registration or model installation.
+
 ## Decision register
 
 Use this only for cross-cutting decisions without a better subsystem owner.
@@ -134,3 +136,4 @@ Derived artifacts may aid retrieval/reasoning but are not automatically evidence
 Classify discoveries NOW / NEXT / LATER / RESEARCH. Only NOW items necessary for acceptance expand the active task.
 
 A useful final handover records: starting baseline, final commit, objective, materially changed files, tests/evaluations and results, demonstrated limitations, human verification outstanding, independent-audit status, regression protection, and relevant deferred items.
+

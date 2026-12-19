@@ -3,7 +3,6 @@ package org.dialectik.ark
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -13,54 +12,126 @@ data class KiwixCatalogEntry(
     val summary:String,
     val bytes:Long?,
     val downloadUrl:String,
-    val checksumUrl:String?
+    val checksumUrl:String?,
+    val metalinkUrl:String? = null,
+    val expectedSha256:String? = null,
+    val packageId:String = "kiwix.wikipedia.en"
 )
 
 object KiwixCatalogClient {
-    private const val WIKIPEDIA_ENGLISH =
-        "https://library.kiwix.org/catalog/v2/entries?count=24&lang=eng&category=wikipedia"
+    private const val CATALOGUE = "https://opds.library.kiwix.org/catalog/v2/entries"
 
-    fun wikipediaEnglish():List<KiwixCatalogEntry> {
-        val connection=(URL(WIKIPEDIA_ENGLISH).openConnection() as HttpURLConnection).apply {
-            connectTimeout=15_000; readTimeout=30_000; instanceFollowRedirects=false
-            setRequestProperty("Accept","application/atom+xml, application/xml;q=0.9")
+    fun wikipediaEnglish():List<KiwixCatalogEntry> = english("wikipedia")
+
+    fun english(category:String):List<KiwixCatalogEntry> {
+        require(category.matches(Regex("[a-z_]+")))
+        return fetch("$CATALOGUE?count=48&lang=eng&category=$category") { KiwixOpdsParser.parse(it) }
+            .map { it.copy(packageId="kiwix.$category.en") }
+    }
+
+    // The OPDS acquisition link may identify a Metalink descriptor, not the ZIM.
+    // Resolve its publisher metadata before presenting the download confirmation.
+    fun resolveDownload(entry:KiwixCatalogEntry):KiwixCatalogEntry {
+        val metadata=entry.metalinkUrl ?: return entry
+        val filename=URI(entry.downloadUrl).path.substringAfterLast('/')
+        val info=fetch(metadata) { KiwixMetalinkParser.parse(it,filename) }
+        require(entry.bytes==null || entry.bytes==info.bytes) { "Kiwix download size does not match its catalogue." }
+        return entry.copy(bytes=info.bytes,expectedSha256=info.sha256,metalinkUrl=null,
+            downloadUrl=info.downloadUrl ?: entry.downloadUrl,
+            checksumUrl=entry.checksumUrl ?: if(info.sha256==null && URI(entry.downloadUrl).host.endsWith(".kiwix.org"))
+                entry.downloadUrl+".sha256" else null)
+    }
+
+    private fun <T> fetch(url:String,read:(InputStream)->T):T {
+        var current=URI(url)
+        repeat(5) {
+            require(current.scheme=="https" && !current.host.isNullOrBlank()) { "Kiwix metadata must use HTTPS." }
+            val connection=(current.toURL().openConnection() as HttpURLConnection).apply {
+                connectTimeout=15_000; readTimeout=30_000; instanceFollowRedirects=false
+                setRequestProperty("Accept","application/atom+xml, application/metalink4+xml, application/xml;q=0.9")
+            }
+            try {
+                when(val code=connection.responseCode) {
+                    200 -> return connection.inputStream.use(read)
+                    301,302,303,307,308 -> current=current.resolve(connection.getHeaderField("Location")
+                        ?: error("Kiwix redirect was missing its destination."))
+                    else -> error("Kiwix returned HTTP "+code)
+                }
+            } finally { connection.disconnect() }
         }
-        try {
-            require(connection.responseCode==200) { "Catalogue returned HTTP "+connection.responseCode }
-            return connection.inputStream.use { KiwixOpdsParser.parse(it) }
-        } finally { connection.disconnect() }
+        error("Too many Kiwix catalogue redirects.")
     }
 }
 
-object KiwixOpdsParser {
-    fun parse(input:InputStream):List<KiwixCatalogEntry> {
-        val factory=DocumentBuilderFactory.newInstance().apply { isNamespaceAware=true }
-        val document=factory.newDocumentBuilder().parse(input)
-        val entries=document.getElementsByTagNameNS("*","entry")
-        return (0 until entries.length).mapNotNull { index ->
-            val node=entries.item(index) as? Element ?: return@mapNotNull null
-            parseEntry(node)
-        }
+private fun parseXml(input:InputStream):Element {
+    // Both feeds are UTF-8 XML. Limit metadata size; neither format requires a DTD.
+    val bytes=java.io.ByteArrayOutputStream()
+    val buffer=ByteArray(8192)
+    while(true) {
+        val count=input.read(buffer)
+        if(count<0) break
+        require(bytes.size()+count<=4*1024*1024) { "Kiwix metadata exceeds the size limit." }
+        bytes.write(buffer,0,count)
     }
+    val text=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString()
+    require(!text.contains("<!DOCTYPE",true)) { "Unexpected XML document type." }
+    val factory=DocumentBuilderFactory.newInstance().apply { isNamespaceAware=true }
+    return factory.newDocumentBuilder().parse(org.xml.sax.InputSource(java.io.StringReader(text))).documentElement
+}
+
+private fun children(parent:Element,name:String):List<Element> =
+    (0 until parent.childNodes.length).mapNotNull { parent.childNodes.item(it) as? Element }
+        .filter { (it.localName ?: it.nodeName.substringAfterLast(':'))==name }
+
+private fun text(parent:Element,name:String):String? =
+    children(parent,name).firstOrNull()?.textContent?.trim()?.takeIf { it.isNotBlank() }
+
+object KiwixOpdsParser {
+    fun parse(input:InputStream):List<KiwixCatalogEntry> =
+        children(parseXml(input),"entry").mapNotNull(::parseEntry)
 
     private fun parseEntry(entry:Element):KiwixCatalogEntry? {
         val id=text(entry,"id") ?: return null
         val title=text(entry,"title") ?: return null
         val summary=text(entry,"summary") ?: text(entry,"content") ?: ""
-        val link=children(entry,"link").firstOrNull {
-            val rel=it.getAttribute("rel")
-            rel.contains("acquisition") || it.getAttribute("href").endsWith(".zim")
-        } ?: return null
-        val href=link.getAttribute("href")
-        val uri=runCatching { URI(href) }.getOrNull() ?: return null
-        if(uri.scheme!="https" || uri.host.isNullOrBlank()) return null
-        val checksum=children(entry,"link").firstOrNull { it.getAttribute("href").endsWith(".sha256") }?.getAttribute("href")
-        return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull(),href,checksum)
+        val links=children(entry,"link")
+        val acquisition=links.mapNotNull { link ->
+            val uri=downloadUri(link.getAttribute("href")) ?: return@mapNotNull null
+            if(uri.path.endsWith(".zim") || uri.path.endsWith(".zim.meta4")) link to uri else null
+        }.firstOrNull() ?: return null
+        val (link,uri)=acquisition
+        val metalink=uri.path.endsWith(".zim.meta4")
+        val direct=if(metalink) URI(uri.scheme,uri.authority,uri.path.removeSuffix(".meta4"),null,null) else uri
+        val checksum=links.mapNotNull { downloadUri(it.getAttribute("href")) }
+            .firstOrNull { it.path==direct.path+".sha256" && it.host==direct.host }?.toString()
+        return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull()?.takeIf { it>0 },
+            direct.toString(),checksum,uri.toString().takeIf { metalink })
     }
 
-    private fun text(parent:Element,name:String):String? =
-        children(parent,name).firstOrNull()?.textContent?.trim()?.takeIf { it.isNotBlank() }
-    private fun children(parent:Element,name:String):List<Element> =
-        (0 until parent.childNodes.length).mapNotNull { parent.childNodes.item(it) as? Element }
-            .filter { (it.localName ?: it.nodeName.substringAfterLast(':'))==name }
+    private fun downloadUri(href:String):URI? {
+        val uri=runCatching { URI(href) }.getOrNull() ?: return null
+        if(uri.host.isNullOrBlank() || uri.path.isNullOrBlank() || uri.userInfo!=null) return null
+        if(uri.scheme=="https") return uri
+        if(uri.scheme=="http" && (uri.host=="download.kiwix.org" || uri.host.endsWith(".download.kiwix.org")))
+            return URI("https",uri.authority,uri.path,uri.query,null)
+        return null
+    }
+}
+
+internal data class KiwixMetalinkInfo(val bytes:Long,val sha256:String?,val downloadUrl:String?)
+
+internal object KiwixMetalinkParser {
+    fun parse(input:InputStream,filename:String):KiwixMetalinkInfo {
+        val files=children(parseXml(input),"file")
+        val file=files.singleOrNull { it.getAttribute("name")==filename }
+            ?: error("Kiwix metadata does not identify the selected knowledge file.")
+        val bytes=text(file,"size")?.toLongOrNull()?.takeIf { it>0 } ?: error("Kiwix file size is unavailable.")
+        val hashes=children(file,"hash").filter { it.getAttribute("type").lowercase() in setOf("sha-256","sha256") }
+            .map { it.textContent.trim().lowercase() }.distinct()
+        require(hashes.size<=1 && hashes.all { it.matches(Regex("[0-9a-f]{64}")) }) { "Kiwix SHA-256 metadata is invalid." }
+        val mirrors=children(file,"url").sortedBy { it.getAttribute("priority").toIntOrNull() ?: Int.MAX_VALUE }
+            .mapNotNull { runCatching { URI(it.textContent.trim()) }.getOrNull() }
+            .filter { it.scheme=="https" && !it.host.isNullOrBlank() && it.userInfo==null && it.path?.substringAfterLast('/')==filename }
+        return KiwixMetalinkInfo(bytes,hashes.singleOrNull(),mirrors.firstOrNull()?.toString())
+    }
 }

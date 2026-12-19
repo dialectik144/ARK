@@ -19,7 +19,7 @@ class ModelDownloadQueue(private val context:Context) {
   val request=DownloadManager.Request(Uri.parse(entry.downloadUrl))
    .setTitle(entry.title).setDescription("ARK offline AI model")
    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-   .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,entry.filename)
+   .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,java.util.UUID.randomUUID().toString()+"-"+entry.filename)
   val task=ModelDownloadTask(manager.enqueue(request),entry.title,entry.filename,entry.bytes,entry.sha256)
   val list=JSONArray(prefs.getString("tasks","[]") ?: "[]");list.put(task.toJson())
   prefs.edit().putString("tasks",list.toString()).apply();return task
@@ -29,6 +29,7 @@ class ModelDownloadQueue(private val context:Context) {
   return (0 until list.length()).mapNotNull { list.optJSONObject(it)?.toTask() }
  }
  fun remove(id:Long) {
+  manager.remove(id)
   val list=JSONArray();tasks().filterNot { it.id==id }.forEach { list.put(it.toJson()) }
   prefs.edit().putString("tasks",list.toString()).apply()
  }
@@ -53,3 +54,4 @@ class ModelDownloadQueue(private val context:Context) {
   return task.takeIf { it.id>=0 && it.title.isNotBlank() && it.filename.endsWith(".litertlm",true) && it.bytes>0 && it.sha256.matches(Regex("[0-9a-f]{64}")) }
  }
 }
+

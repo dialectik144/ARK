@@ -11,4 +11,65 @@ class AcquisitionPresentationTest {
   assertEquals(64,e.sha256.length)
   assertTrue(e.recommended)
  }
+
+ @Test fun modelDownloadPinsTheRevisionAndRequiresTheActualModelFormat() {
+  val revision="c".repeat(40)
+  assertEquals("https://huggingface.co/repo/name/resolve/"+revision+"/model.litertlm?download=true",
+   modelDownloadUrl("repo/name",revision,"model.litertlm"))
+  assertNull(modelDownloadUrl("repo/name","main","model.litertlm"))
+  assertNull(modelDownloadUrl("repo/name",revision,"model.gguf"))
+ }
+
+ @Test fun opdsMetalinkResolvesToBinaryDownloadInsteadOfDescriptorOrWebPage() {
+  val feed="""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+   <id>id</id><title>Wikipedia</title>
+   <link rel="http://opds-spec.org/acquisition/open-access" href="https://browse.library.kiwix.org/page"/>
+   <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim"
+     href="https://lbo.download.kiwix.org/zim/wikipedia/sample.zim.meta4" length="1234"/>
+   </entry></feed>"""
+  val entry=KiwixOpdsParser.parse(feed.byteInputStream()).single()
+  assertEquals("https://lbo.download.kiwix.org/zim/wikipedia/sample.zim",entry.downloadUrl)
+  assertEquals(entry.downloadUrl+".meta4",entry.metalinkUrl)
+  assertEquals(1234L,entry.bytes)
+ }
+
+ @Test fun metalinkUsesOnlyWholeFileHashForExactFilename() {
+  val whole="a".repeat(64)
+  val piece="b".repeat(64)
+  val metadata="""<metalink xmlns="urn:ietf:params:xml:ns:metalink">
+   <file name="sample.zim"><size>1234</size><pieces type="sha-256"><hash>$piece</hash></pieces>
+   <hash type="sha-256">$whole</hash></file></metalink>"""
+  val info=KiwixMetalinkParser.parse(metadata.byteInputStream(),"sample.zim")
+  assertEquals(1234L,info.bytes)
+  assertEquals(whole,info.sha256)
+  assertThrows(IllegalStateException::class.java) {
+   KiwixMetalinkParser.parse(metadata.byteInputStream(),"other.zim")
+  }
+ }
+
+ @Test fun nonZimLinksAreNotDownloadOptions() {
+  val feed="""<feed><entry><id>id</id><title>Website</title>
+   <link rel="http://opds-spec.org/acquisition/open-access" href="https://example.org/file.html"/>
+   </entry></feed>"""
+  assertTrue(KiwixOpdsParser.parse(feed.byteInputStream()).isEmpty())
+ }
+
+ @Test fun answerCheckingReadinessRequiresOneReconstructedAuthorityAndMatchingRevision() {
+  val root=java.nio.file.Files.createTempDirectory("ark-readiness-test").toFile()
+  try {
+   val revision="a".repeat(64)
+   val bytes="""{"schemaVersion":1,"rules":[{"ruleId":"r","propositionId":"p","evidenceId":"e","source":{"packageId":"knowledge.pack","documentId":"doc","revision":"$revision","spanId":null},"support":"SUPPORTS"}]}""".toByteArray()
+   val digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+   val manifest=PackageManifest("rules.pack","1","Rules","Test","https://example.org/rules.json","json",bytes.size.toLong(),digest,"test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
+   val authority=RulesetAuthorityPipeline.authorize(manifest,bytes,RulesetApprovalStore.approveExact(root,manifest,bytes))
+   assertTrue(authority is RulesetAuthorityPipelineResult.Authorized)
+   val knowledge=setOf(InstalledKnowledgeIdentity("knowledge.pack",revision))
+   assertEquals(AnswerCheckingStatus.MISSING,answerCheckingStatus(emptyList(),knowledge))
+   assertEquals(AnswerCheckingStatus.UNAVAILABLE,answerCheckingStatus(listOf(RulesetAuthorityPipelineResult.Rejected("rejected")),knowledge))
+   assertEquals(AnswerCheckingStatus.UNAVAILABLE,answerCheckingStatus(listOf(authority,authority),knowledge))
+   assertEquals(AnswerCheckingStatus.DIFFERENT_KNOWLEDGE,answerCheckingStatus(listOf(authority),setOf(InstalledKnowledgeIdentity("knowledge.pack","b".repeat(64)))))
+   assertEquals(AnswerCheckingStatus.DIFFERENT_KNOWLEDGE,answerCheckingStatus(listOf(authority),emptySet()))
+   assertEquals(AnswerCheckingStatus.AVAILABLE,answerCheckingStatus(listOf(authority),knowledge))
+  } finally { root.deleteRecursively() }
+ }
 }

@@ -208,7 +208,9 @@ class MainActivity : AppCompatActivity() {
    navigate(if (archives.isEmpty()) ArkPage.ACQUIRE else ArkPage.LIBRARY)
   })
   val model = ModelStore.active(filesDir)
-  val ai = ui.card(body, "Offline AI", if (model == null) "Download AI once, then Ask ARK can answer using your offline library." else "Ready for offline questions.")
+  val ai = ui.card(body, "Offline AI", if (model == null) "Download a model to set up checked offline answers."
+    else if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI installed · checking available for supported articles."
+    else "AI installed · answer checking still needs setup.")
   ai.addView(ui.button(if (model == null) "Set up offline AI" else "Open Ask ARK") {
    navigate(if (model == null) ArkPage.SETUP else ArkPage.ASK)
   })
@@ -269,13 +271,15 @@ class MainActivity : AppCompatActivity() {
 
  private fun renderAcquire() {
   body.addView(ui.label("Build your offline library", ArkUi.TextRole.LEAD))
-  body.addView(ui.label("Choose a collection and ARK will download it for offline use."))
-  val downloads = ui.card(body, "Wikipedia", "Download an offline edition from Kiwix.")
+  body.addView(ui.label("Download a knowledge file directly in ARK, then add it to your library."))
+  val downloads = ui.card(body, "Knowledge downloads", "Choose an offline collection from Kiwix.")
   downloads.addView(ui.button("Choose a Wikipedia download", primary = true) { if (!busy) fetchWikipediaOptions() })
-  val local = ui.card(body, "Already have a knowledge file?", "Importing files is an advanced option.")
+  downloads.addView(ui.button("Choose another collection") { if (!busy) chooseKnowledgeCollection() })
+  val local = ui.card(body, "Already have a knowledge file?", "Select a ZIM file saved on this device.")
   local.addView(ui.button("Import from device") { if (!busy) picker.launch(arrayOf("*/*")) })
-  val sources=ui.card(body,"More knowledge sources","Browse other supported public collections.")
-  sources.addView(ui.button("Browse sources") { showKnowledgeSources() })
+  downloadPanel()
+  val sources=ui.card(body,"Online reference websites","These links open websites. Use the download options above to add offline knowledge.")
+  sources.addView(ui.button("Browse websites") { showKnowledgeSources() })
  }
 
  private fun showKnowledgeSources() {
@@ -461,37 +465,67 @@ class MainActivity : AppCompatActivity() {
     readinessPrefs.edit().putString("saved_plan",profile.id).apply(); status.text="Preparation plan saved locally."
    }.show()
  }
- private fun fetchWikipediaOptions() {
-  busy=true; status.text="Checking the Kiwix catalogue…"
+ private fun chooseKnowledgeCollection() {
+  val collections=listOf("Wiktionary" to "wiktionary","Wikibooks" to "wikibooks")
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose a collection")
+   .setItems(collections.map { it.first }.toTypedArray()) { _,which ->
+    fetchWikipediaOptions(collections[which].first,collections[which].second)
+   }.setNegativeButton("Cancel",null).show()
+ }
+
+ private fun fetchWikipediaOptions(title:String="Wikipedia",category:String="wikipedia") {
+  busy=true; report("Checking the Kiwix catalogue…")
   worker.execute {
-   val result=runCatching { KiwixCatalogClient.wikipediaEnglish() }
+   val result=runCatching { KiwixCatalogClient.english(category) }
    runOnUiThread { if(!isDestroyed) {
     busy=false
     result.onSuccess { entries ->
-     if(entries.isEmpty()) status.text="No English Wikipedia options were returned by the catalogue."
-     else chooseWikipediaOption(entries)
-    }.onFailure { status.text="Could not load the Kiwix catalogue: "+(it.message ?: "Network error") }
+     if(entries.isEmpty()) report("No English "+title+" downloads are currently listed.")
+     else if(page==ArkPage.ACQUIRE) chooseWikipediaOption(entries,title)
+    }.onFailure { report("Couldn’t load knowledge downloads. Tap for details.",it.message) }
    } }
   }
  }
- private fun chooseWikipediaOption(entries:List<KiwixCatalogEntry>) {
-  val shown=entries.take(12)
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose Wikipedia")
-   .setItems(shown.map { it.title+" • "+formatBytes(it.bytes) }.toTypedArray()) { _,which -> confirmWikipediaDownload(shown[which]) }
+
+ private fun chooseWikipediaOption(entries:List<KiwixCatalogEntry>,title:String) {
+  val shown=entries.sortedBy { it.bytes ?: Long.MAX_VALUE }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose "+title)
+   .setItems(shown.map { it.title+" • "+formatBytes(it.bytes) }.toTypedArray()) { _,which -> resolveKnowledgeDownload(shown[which]) }
    .setNegativeButton("Cancel",null).show()
  }
+
+ private fun resolveKnowledgeDownload(entry:KiwixCatalogEntry) {
+  if(busy) return
+  if(entry.metalinkUrl==null) { confirmWikipediaDownload(entry); return }
+  busy=true; report("Checking download details…")
+  worker.execute {
+   val result=runCatching { KiwixCatalogClient.resolveDownload(entry) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { if(page==ArkPage.ACQUIRE) confirmWikipediaDownload(it) }
+     .onFailure { report("Couldn’t read download details. Tap for details.",it.message) }
+   } }
+  }
+ }
+
  private fun confirmWikipediaDownload(entry:KiwixCatalogEntry) {
   val available=availableDownloadBytes()
   val enough=entry.bytes==null || available==null || available>entry.bytes
+  val verification=if(entry.expectedSha256!=null || entry.checksumUrl!=null) "Publisher checksum available."
+   else "Publisher SHA-256 unavailable. ARK will check the file format and record its identity."
   val message=entry.summary+"\n\nSource: "+entry.downloadUrl+"\nSize: "+formatBytes(entry.bytes)+
-   "\nAvailable app storage: "+formatBytes(available)+"\n\nDownloads require internet and can use substantial data. ARK will not start until you confirm."+
+   "\nAvailable app storage: "+formatBytes(available)+"\n"+verification+
+   "\n\nDownloads require internet. When complete, return to Library to verify and add the pack."+
    if(enough) "" else "\n\nNot enough app storage is currently available."
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title).setMessage(message)
    .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
-    if(enough) runCatching { downloadQueue.enqueue(entry) }.onSuccess { status.text="Download queued. It will appear in your library when complete." }
-     .onFailure { status.text="Could not queue download: "+(it.message ?: "Unknown error") }
+    if(enough) runCatching { downloadQueue.enqueue(entry) }.onSuccess {
+     report("Download queued. Open Library and refresh downloads to verify and add the pack.")
+     navigate(ArkPage.LIBRARY)
+    }.onFailure { report("Could not queue download.",it.message) }
    }.show()
  }
+
  private fun availableDownloadBytes():Long? {
   val path=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.path ?: return null
   return runCatching { android.os.StatFs(path).availableBytes }.getOrNull()
@@ -503,7 +537,10 @@ class MainActivity : AppCompatActivity() {
    else java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=0 }.format(bytes/1_000_000.0)+" MB"
  }
  private fun downloadPanel() {
-  val tasks=downloadQueue.tasks()
+  val tasks=downloadQueue.tasks().filter { task ->
+   val uri=downloadQueue.completedUri(task)
+   uri==null || archives.none { it.optString("uri")==uri.toString() }
+  }
   if(tasks.isEmpty()) return
   body.addView(ui.label("Downloads", ArkUi.TextRole.SECTION))
   action("Refresh downloads") { render() }
@@ -513,28 +550,32 @@ class MainActivity : AppCompatActivity() {
    if(progress.complete) {
     when {
      task.verified -> action("Add verified "+task.title+" to library") { addDownloadedTask(task,"publisher-verified") }
-     task.checksumUrl!=null && task.expectedBytes!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
+     (task.checksumUrl!=null || task.expectedSha256!=null) && task.expectedBytes!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
      else -> action("Add "+task.title+" (publisher verification unavailable)") { addDownloadedTask(task,"publisher-hash-unavailable") }
     }
+   }
+   action("Discard download") {
+    if(!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
+     .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> downloadQueue.discard(task.id); render() }.show()
    }
   }
  }
  private fun addDownloadedTask(task:KiwixDownloadTask, integrity:String) {
   if(busy) return
   downloadQueue.completedUri(task)?.let {
-   inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint)
+   inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title)
   }
    ?: run { status.text="Completed file is not available; try downloading again." }
  }
  private fun verifyDownloadedTask(task:KiwixDownloadTask) {
   if(busy) return
-  val checksumUrl=task.checksumUrl ?: return
+  if(task.expectedSha256==null && task.checksumUrl==null) return
   val expectedBytes=task.expectedBytes ?: return
   val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available."; return }
   busy=true; cancelVerification=false; status.text="Getting publisher checksum…"
   worker.execute {
    val result=runCatching {
-    val expected=KiwixChecksumClient.fetch(checksumUrl)
+    val expected=task.expectedSha256 ?: KiwixChecksumClient.fetch(requireNotNull(task.checksumUrl))
     contentResolver.openInputStream(uri)?.use {
      PackageIntegrity.verify(it,expectedBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
     }?.let { it to expected } ?: error("Cannot open downloaded file")
@@ -552,6 +593,16 @@ class MainActivity : AppCompatActivity() {
    } }
   }
  }
+ private fun checkingStatus():AnswerCheckingStatus {
+  val usablePacks=archives.filter { archive ->
+   archive.optBoolean("managed",false) || contentResolver.persistedUriPermissions.any {
+    it.isReadPermission && it.uri.toString()==archive.optString("uri")
+   }
+  }.map { InstalledKnowledgeIdentity(it.optString("packageId"),it.optString("contentSha256")) }
+   .filter { it.packageId.isNotBlank() && it.revision.matches(Regex("[a-f0-9]{64}")) }.toSet()
+  return answerCheckingStatus(RulesetCatalogue.loadAuthorities(filesDir),usablePacks)
+ }
+
  private fun renderAsk() {
   line("Ask questions about the knowledge available on this device.")
   val model = ModelStore.active(filesDir)
@@ -570,6 +621,14 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Open settings") { navigate(ArkPage.SETUP) })
    return
   }
+  val checking=checkingStatus()
+  if(checking!=AnswerCheckingStatus.AVAILABLE) {
+   val card=ui.card(body,"Answer checking needs setup",checking.description+" You can search and read articles now.")
+   card.addView(ui.button("Set up answer checking",primary=true) { navigate(ArkPage.SETUP) })
+   card.addView(ui.button("Search my library") { navigate(ArkPage.SEARCH) })
+   return
+  }
+  line("Checked answers are available for specific articles. Enter an exact title.")
   val question = ui.field("Enter an exact article title", lastQuestion)
   body.addView(question)
   fun submit() {
@@ -599,19 +658,20 @@ class MainActivity : AppCompatActivity() {
   modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   val rulesetState = RulesetCatalogue.load(filesDir)
-  val rulesReady = rulesetState is RulesetCatalogueResult.Loaded && rulesetState.entries.isNotEmpty()
-  ui.card(body, "Answer checking", if (rulesReady) "Ready. ARK will use the checking information installed with your compatible setup." else "Not ready yet. Compatible answer-checking information will be offered with supported knowledge packs.")
+  val checking=checkingStatus()
+  val rules=ui.card(body,"Answer checking",checking.description)
+  rules.addView(ui.label("A checking file must match the exact edition of its knowledge pack. ARK does not currently publish checking downloads for these collections."))
+  rules.addView(ui.button("Add answer-checking file") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
+  model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
   val scope = assistantScope()
   val enabledAccess = listOfNotNull(
    "Offline library".takeIf { scope.includeKnowledgeReferences },
-   "Your situation".takeIf { scope.includeSituation },
-   "My supplies".takeIf { scope.includeResourceInventory }
+   "Your situation (setup preview)".takeIf { scope.includeSituation },
+   "My supplies (setup preview)".takeIf { scope.includeResourceInventory }
   )
   val access = ui.card(body, "Ask ARK can use", if (enabledAccess.isEmpty()) "Nothing selected." else enabledAccess.joinToString(" · "))
   access.addView(ui.button("Change") { chooseAssistantScope() })
   val advanced = ui.card(body, "Advanced", "Manual files, diagnostics and technical details.")
-  advanced.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
-  advanced.addView(ui.button("Import answer-checking file") { if (!busy) rulesetPicker.launch(arrayOf("application/json","text/plain","*/*")) })
   advanced.addView(ui.button("Review information included") {
    val profile = ReadinessCatalog.profile(readinessPrefs.getString("profile", "general") ?: "general")
    val packet = AssistantContextBuilder.build(profile, archives.map {
@@ -642,7 +702,7 @@ class MainActivity : AppCompatActivity() {
    else -> "Suggested model tier: " + recommendation.title + "\nAbout " + formatBytes(recommendation.downloadBytes) + " of storage. " + recommendation.description
   }
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Works on this device")
-   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK can download a recommended model directly. Manual file import remains available under Advanced.")
+   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK can download a recommended model directly. You can also import a compatible model file from this screen.")
    .setNeutralButton("Set priority") { _, _ -> chooseModelPreference() }
    .setPositiveButton("Close", null).show()
  }
@@ -655,22 +715,21 @@ class MainActivity : AppCompatActivity() {
     busy=false
     result.onSuccess { entries ->
      if(entries.isEmpty()) report("No compatible model downloads are currently available.")
-     else chooseModelOption(entries)
+     else if(page==ArkPage.SETUP) chooseModelOption(entries)
     }.onFailure { report("Couldn’t load offline AI models. Tap for details.", it.message) }
    } }
   }
  }
  private fun chooseModelOption(entries:List<ModelCatalogEntry>) {
-  val device=DeviceProfileCollector.collect(this)
   val available=availableDownloadBytes()
   val shown=entries.filter { it.bytes <= 8L*1024*1024*1024 }.take(6)
   if(shown.isEmpty()) { report("No downloadable model fits ARK’s current model limit."); return }
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI")
    .setItems(shown.map { it.title+" · "+formatBytes(it.bytes)+(if(it.recommended) " · Recommended" else "") }.toTypedArray()) { _,which ->
     val entry=shown[which]
-    val enough=available==null || available>entry.bytes
+    val enough=modelInstallationSpace(entry.bytes)
     androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
-     .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable app storage: "+formatBytes(available)+"\n\nThe model stays on this device and runs offline after installation."+
+     .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable download storage: "+formatBytes(available)+"\nInstallation needs room for both the download and a verified copy. The model stays on this device and runs offline after installation."+
       if(enough) "" else "\n\nNot enough app storage is currently available.")
      .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
       if(enough) runCatching { modelDownloadQueue.enqueue(entry) }
@@ -679,6 +738,18 @@ class MainActivity : AppCompatActivity() {
      }.show()
    }.setNegativeButton("Cancel",null).show()
  }
+ private fun modelInstallationSpace(bytes:Long,alreadyDownloaded:Boolean=false):Boolean {
+  val external=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return false
+  return runCatching {
+   val internalAvailable=android.os.StatFs(filesDir.path).availableBytes
+   val externalAvailable=android.os.StatFs(external.path).availableBytes
+   val sameDevice=android.system.Os.stat(filesDir.path).st_dev==android.system.Os.stat(external.path).st_dev
+   if(alreadyDownloaded) internalAvailable>bytes
+   else if(sameDevice) internalAvailable>bytes*2
+   else internalAvailable>bytes && externalAvailable>bytes
+  }.getOrDefault(false)
+ }
+
  private fun modelDownloadPanel() {
   val tasks=modelDownloadQueue.tasks()
   if(tasks.isEmpty()) return
@@ -687,23 +758,27 @@ class MainActivity : AppCompatActivity() {
    val progress=modelDownloadQueue.progress(task)
    val card=ui.card(body,task.title,progress.label)
    if(progress.complete) card.addView(ui.button("Verify and install",primary=true) { installDownloadedModel(task) })
+   card.addView(ui.button("Discard download") {
+    if(!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
+     .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> modelDownloadQueue.remove(task.id); render() }.show()
+   })
   }
   action("Refresh AI downloads") { render() }
  }
  private fun installDownloadedModel(task:ModelDownloadTask) {
   if(busy) return
   val uri=modelDownloadQueue.completedUri(task) ?: run { report("Downloaded model is no longer available."); return }
+  if(!modelInstallationSpace(task.bytes,alreadyDownloaded=true)) { report("Not enough space to install a verified copy of this model."); return }
   busy=true; status.text="Verifying downloaded AI model…"
   worker.execute {
    val result=runCatching {
-    val integrity=contentResolver.openInputStream(uri)?.use { PackageIntegrity.verify(it,task.bytes,task.sha256) }
-     ?: error("Cannot open downloaded model.")
-    require(integrity==IntegrityResult.MATCH) { "Downloaded model does not match the catalogue size and SHA-256." }
     contentResolver.openInputStream(uri)?.use { input ->
      ModelStore.install(filesDir,task.filename,input) { candidate ->
+      val integrity=candidate.inputStream().use { PackageIntegrity.verify(it,task.bytes,task.sha256) }
+      require(integrity==IntegrityResult.MATCH) { "Downloaded model does not match the catalogue size and SHA-256." }
       LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().timeoutMillis).use { }
      }
-    } ?: error("Cannot reopen downloaded model.")
+    } ?: error("Cannot open downloaded model.")
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
@@ -735,10 +810,20 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun stageRulesetImport(uri:Uri) {
-  busy=true;status.text="Checking knowledge rules…"
+  busy=true;status.text="Checking answer-checking file…"
   worker.execute {
    val staged=runCatching {
-    val bytes=contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot open RULESET.")
+    val bytes=contentResolver.openInputStream(uri)?.use { input ->
+     val output=java.io.ByteArrayOutputStream()
+     val buffer=ByteArray(8192)
+     while(true) {
+      val count=input.read(buffer)
+      if(count<0) break
+      require(output.size()+count<=4*1024*1024) { "Answer-checking file exceeds 4 MiB." }
+      output.write(buffer,0,count)
+     }
+     output.toByteArray()
+    } ?: error("Cannot open answer-checking file.")
     require(bytes.isNotEmpty() && bytes.size<=4*1024*1024) { "RULESET must be between 1 byte and 4 MiB." }
     var name="Imported RULESET"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
@@ -759,11 +844,13 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    staged.onFailure { report("Couldn’t add knowledge rules. Tap for details.", it.message) }
+    staged.onFailure { report("Couldn’t add answer checking. Tap for details.", it.message) }
     staged.onSuccess { (manifest,bytes,name) ->
-     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Approve these knowledge rules?")
+     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Approve this answer-checking file?")
       .setMessage(name+"\nSHA-256: "+manifest.sha256+"\n\nThese rules tell Ask ARK how to assess sources. Approval applies only to this file. Any changes require new approval.")
       .setNegativeButton("Cancel",null).setPositiveButton("Approve") { _,_ ->
+       if(busy) return@setPositiveButton
+       busy=true
        worker.execute {
         val result=runCatching {
          val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes)
@@ -774,7 +861,7 @@ class MainActivity : AppCompatActivity() {
           is RulesetCatalogueResult.Rejected -> error(recorded.reason)
          }
         }
-        runOnUiThread { if(!isDestroyed) { result.fold({ report("Knowledge rules approved and added.") }, { report("Couldn’t install knowledge rules. Tap for details.", it.message) }); render() } }
+        runOnUiThread { if(!isDestroyed) { busy=false; result.fold({ report("Answer-checking file approved and added.") }, { report("Couldn’t install answer checking. Tap for details.", it.message) }); render() } }
        }
       }.show()
     }
@@ -792,6 +879,10 @@ class MainActivity : AppCompatActivity() {
   }
   val model = ModelStore.active(filesDir) ?: run {
    showAssistantMessage("Add an offline AI model in settings.")
+   return
+  }
+  if (checkingStatus()!=AnswerCheckingStatus.AVAILABLE) {
+   showAssistantMessage("Set up answer checking for this library first.")
    return
   }
   if (question.isBlank()) {
@@ -906,10 +997,9 @@ class MainActivity : AppCompatActivity() {
  )
  private fun chooseAssistantScope() {
   val scope=assistantScope()
-  val labels=arrayOf("Offline library — needed to answer from downloaded knowledge","Your situation — preparedness profile only","My supplies — items you recorded on this device")
+  val labels=arrayOf("Offline library — used for answers","Your situation — setup preview only","My supplies — setup preview only")
   val checked=booleanArrayOf(scope.includeKnowledgeReferences,scope.includeSituation,scope.includeResourceInventory)
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What Ask ARK can use")
-   .setMessage("Everything stays on this device. Turn off anything you don’t want included in local answers.")
    .setMultiChoiceItems(labels,checked) { _,which,isChecked -> checked[which]=isChecked }
    .setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
     assistantPrefs.edit().putBoolean("knowledge",checked[0]).putBoolean("situation",checked[1]).putBoolean("resources",checked[2]).apply()
@@ -1101,7 +1191,7 @@ class MainActivity : AppCompatActivity() {
  }
  private fun inspect(
   uri:Uri,persistRequested:Boolean=true,managed:Boolean=false,packageId:String?=null,
-  integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null
+  integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null,downloadTitle:String?=null
  ) {
   busy=true; status.text="Checking knowledge pack…"
   worker.execute {
@@ -1113,7 +1203,7 @@ class MainActivity : AppCompatActivity() {
     }
     var name="Knowledge pack"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
+    JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
      .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
    }
    runOnUiThread {
@@ -1135,3 +1225,4 @@ class MainActivity : AppCompatActivity() {
  }
  override fun onDestroy() { cancelVerification=true; worker.shutdownNow(); super.onDestroy() }
 }
+

@@ -1,3 +1,4 @@
+"""Exercise the installed APK through the Android UI; keep screenshots and XML."""
 import pathlib
 import re
 import subprocess
@@ -8,6 +9,8 @@ import xml.etree.ElementTree as ET
 PACKAGE = "org.dialectik.ark"
 RESULTS = pathlib.Path(sys.argv[1])
 RESULTS.mkdir(parents=True, exist_ok=True)
+FIXTURE = pathlib.Path("app/src/test/resources/official-openzim-small.zim")
+FIXTURE_NAME = "ark-smoke-fixture.zim"
 
 
 def adb(*args, timeout=30):
@@ -25,94 +28,243 @@ def hierarchy():
     return ET.fromstring(data)
 
 
-def find(label, *, selected=None, clickable=None):
-    deadline = time.monotonic() + 35
+def nodes(root, label, *, selected=None, clickable=None, package=PACKAGE, prefix=False):
+    for node in root.iter("node"):
+        if package is not None and node.get("package") != package:
+            continue
+        values = [node.get("text", ""), node.get("content-desc", "")]
+        if not any(value.startswith(label) if prefix else value == label for value in values):
+            continue
+        if selected is not None and node.get("selected") != str(selected).lower():
+            continue
+        if clickable is not None and node.get("clickable") != str(clickable).lower():
+            continue
+        yield node
+
+
+def swipe(up=True):
+    shell("input", "swipe", "360", "950" if up else "350", "360", "350" if up else "950", "400")
+
+
+def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=35):
+    deadline = time.monotonic() + timeout
     last_error = None
+    attempts = 0
     while time.monotonic() < deadline:
         try:
             root = hierarchy()
-            for node in root.iter("node"):
-                if node.get("package") == PACKAGE and node.get("text") == label:
-                    if selected is not None and node.get("selected") != str(selected).lower():
-                        continue
-                    if clickable is not None and node.get("clickable") != str(clickable).lower():
-                        continue
-                    return node
+            match = next(nodes(root, label, selected=selected, clickable=clickable, package=package, prefix=prefix), None)
+            if match is not None:
+                return match
+            if scroll:
+                swipe(up=attempts % 8 < 4)
+                attempts += 1
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
-        time.sleep(0.5)
+        time.sleep(0.3)
     raise AssertionError(f"Missing UI element {label!r} (selected={selected})") from last_error
 
 
-def tap(label, *, selected=None):
-    node = find(label, selected=selected, clickable=None if label == "Article title or topic" else True)
+def tap(label, **kwargs):
+    node = find(label, **kwargs)
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     assert x2 > x1 and y2 > y1, (label, node.attrib["bounds"])
     shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def type_text(label, value, **kwargs):
+    tap(label, **kwargs)
+    shell("input", "text", value)
+
+
 def screenshot(name):
     (RESULTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    (RESULTS / f"{name}.xml").write_bytes(ET.tostring(hierarchy(), encoding="utf-8"))
 
 
 def back():
     shell("input", "keyevent", "KEYCODE_BACK")
 
 
-def exercise():
+def tab(label):
+    tap(label, clickable=True)
+    find(label, selected=True)
+
+
+def start():
     shell("am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     find("Home", selected=True)
+
+
+def choose_fixture():
+    try:
+        tap(FIXTURE_NAME, package=None, timeout=8)
+    except AssertionError:
+        tap("Show roots", package=None)
+        tap("Downloads", package=None)
+        tap(FIXTURE_NAME, package=None)
+
+
+def exercise():
+    start()
     find("Your offline knowledge library")
     screenshot("01-home")
 
-    tap("Library")
-    find("Library", selected=True)
+    tab("Library")
     find("Your library is empty")
-    screenshot("02-library")
+    screenshot("02-library-empty")
     tap("Add offline knowledge")
-    find("Choose a file")
+    find("Choose a Wikipedia download")
+    tap("Choose another collection")
+    find("Wiktionary")
+    tap("Cancel")
+    screenshot("03-acquisition")
+    tap("Import from device", scroll=True, clickable=True)
+    # Cancel a real Android document picker and retain the empty state.
+    back()
+    find("Choose a Wikipedia download", scroll=True)
     back()
     find("Your library is empty")
-
-    tap("Search")
-    find("Search", selected=True)
+    
+    tab("Search")
     find("Find an article")
-    tap("Article title or topic")
-    shell("input", "text", "arksmokenomatch")
-    screenshot("03-search-keyboard")
+    type_text("Article title or topic", "arksmokenomatch")
+    screenshot("04-search-keyboard")
     back()
-    find("Search", selected=True)
-    tap("Search", selected=False)
+    tap("Search", selected=False, clickable=True)
     find("No offline knowledge yet")
-    screenshot("04-search")
+    screenshot("05-search-empty")
 
-    tap("Ask ARK")
-    find("Ask ARK", selected=True)
-    find("Set up offline AI")
-    screenshot("05-ask-ark")
-    tap("Set up offline AI")
-    find("Add offline AI model")
+    tab("Ask ARK")
+    tap("Set up offline AI", clickable=True)
+    find("Download offline AI")
     screenshot("06-offline-ai-settings")
+    tap("Works on this device", scroll=True, clickable=True)
+    screenshot("07-device-setup")
+    back()
+    tap("Add answer-checking file", scroll=True, clickable=True)
+    back()
+    find("Answer checking", scroll=True)
+    tap("Change", scroll=True, clickable=True)
+    find("Offline library — used for answers")
+    find("Your situation — setup preview only")
+    tap("Offline library — used for answers")
+    tap("Save")
+    find("Your situation (setup preview)", prefix=True, scroll=True)
+    tap("Change", scroll=True, clickable=True)
+    tap("Offline library — used for answers")
+    tap("Save")
+    find("Offline library", prefix=True, scroll=True)
+    screenshot("08-access-settings")
     back()
     find("Ask ARK", selected=True)
 
-    tap("More")
-    find("More", selected=True)
-    tap("Open preparedness")
-    find("Emergency information")
-    screenshot("07-preparedness")
+    tab("More")
+    tap("Open preparedness", clickable=True)
+    find("Readiness overview")
+    screenshot("09-preparedness")
+    tap("View recommended plan", scroll=True, clickable=True)
+    tap("Save plan")
+    tap("Review checklist", scroll=True, clickable=True)
+    tap("Emergency contacts recorded")
+    tap("Save")
+    tap("Review checklist", scroll=True, clickable=True)
+    checked=find("Emergency contacts recorded")
+    assert checked.get("checked")=="true", "Checklist choice was not retained"
+    tap("Close")
+    tap("Open my supplies", scroll=True, clickable=True)
+    find("No supplies yet")
+    tap("Add a supply", clickable=True)
+    type_text("Supply name", "Water")
+    type_text("Quantity", "12")
+    type_text("Unit (L, kg, items)", "L")
     back()
-    find("More", selected=True)
+    tap("Save", clickable=True)
+    find("Water")
+    find("12.0 L")
+    screenshot("10-supplies")
+    back()
+    tap("Estimate how long supplies last", scroll=True, clickable=True)
+    type_text("Available quantity (litres, kg, or units)", "12")
+    type_text("Number of people", "2")
+    type_text("Quantity used per person per day", "3")
+    back()
+    tap("Calculate duration", scroll=True, clickable=True)
+    find("Estimated duration: 2 days", prefix=True, scroll=True)
+    screenshot("11-calculator")
+
+    # Use the repository's existing real OpenZIM test file. Import via the
+    # Android document picker, then exercise the actual bound source reader on the fixture’s textual Language entry.
+    shell("mkdir", "-p", "/sdcard/Download")
+    adb("push", str(FIXTURE), "/sdcard/Download/"+FIXTURE_NAME)
+    tab("Library")
+    tap("Add offline knowledge", clickable=True)
+    tap("Import from device", scroll=True, clickable=True)
+    choose_fixture()
+    find(FIXTURE_NAME, scroll=True)
+    screenshot("12-library-populated")
+    tab("Search")
+    type_text("Article title or topic", "Language")
+    back()
+    tap("Search", selected=False, clickable=True)
+    find("Language")
+    tap("View source", scroll=True, clickable=True)
+    find("Source details")
+    screenshot("13-exact-source")
+    tap("Close", clickable=True)
+
+    shell("am", "force-stop", PACKAGE)
+    start()
+    tab("Library")
+    find(FIXTURE_NAME)
+    tab("More")
+    tap("Open preparedness", clickable=True)
+    tap("Review checklist", scroll=True, clickable=True)
+    assert find("Emergency contacts recorded").get("checked")=="true"
+    tap("Close")
+    tap("Open my supplies", scroll=True, clickable=True)
+    find("Water")
+    tap("Remove Water", clickable=True)
+    find("No supplies yet")
 
     shell("cmd", "uimode", "night", "yes")
     shell("settings", "put", "system", "font_scale", "1.30")
-    tap("Home")
-    find("Home", selected=True)
+    tab("Home")
     find("Your offline knowledge library")
-    screenshot("08-dark-larger-text")
+    screenshot("14-dark-larger-text")
+    for label in ("Library", "Search", "Ask ARK", "More", "Home"):
+        tab(label)
+    screenshot("15-narrow-navigation")
+
+
+def live_catalogues():
+    tab("Library")
+    tap("Add offline knowledge", clickable=True)
+    tap("Choose a Wikipedia download", clickable=True)
+    find("Choose Wikipedia", timeout=90)
+    options=[n.get("text") for n in hierarchy().iter("node")
+             if n.get("package")==PACKAGE and " • " in n.get("text","")]
+    assert options, "Kiwix catalogue did not expose a downloadable option"
+    tap(options[0])
+    find("Cancel", timeout=90)
+    root=hierarchy()
+    messages=[n.get("text","") for n in root.iter("node")]
+    assert any("Source: https://" in value and ".zim" in value and ".zim.meta4" not in value for value in messages), messages
+    screenshot("16-live-knowledge-download-confirmation")
+    tap("Cancel")
+    tab("Ask ARK")
+    tap("Set up offline AI", clickable=True)
+    tap("Download offline AI", scroll=True, clickable=True)
+    find("Choose offline AI", timeout=90)
+    tap("Balanced offline AI", prefix=True)
+    find("Cancel")
+    screenshot("17-live-model-download-confirmation")
+    tap("Cancel")
 
 
 try:
     exercise()
+    if "--live-catalogues" in sys.argv:
+        live_catalogues()
 finally:
     screenshot("final-screen")
