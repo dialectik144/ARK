@@ -648,8 +648,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun assistantSettings() {
-  body.addView(ui.label("Offline setup", ArkUi.TextRole.LEAD))
-  body.addView(ui.label("Download what ARK needs once, then use it without an internet connection."))
+  body.addView(ui.label("Manage offline AI and answer checking. You can read and search knowledge without AI."))
   val installed = ModelStore.active(filesDir)
   val model = ui.card(body, "AI", if (installed == null) "Not downloaded yet." else "Ready · " + formatBytes(installed.bytes))
   model.addView(ui.button(if (installed == null) "Download offline AI" else "Change offline AI model", primary = true) {

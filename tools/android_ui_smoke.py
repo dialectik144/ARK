@@ -189,7 +189,7 @@ def exercise():
     back()
     tap("Save", clickable=True)
     find("Water")
-    find("12.0 L")
+    find("12 L")
     screenshot("10-supplies")
     back()
     tap("Estimate how long supplies last", scroll=True, clickable=True)
@@ -221,6 +221,8 @@ def exercise():
     find("Language")
     tap("View source", scroll=True, clickable=True)
     find("Source details")
+    details=[node.get("text","") for node in hierarchy().iter("node")]
+    assert any("Document: Language" in value for value in details), details
     screenshot("13-exact-source")
     tap("Close", clickable=True)
 
@@ -248,7 +250,8 @@ def exercise():
     screenshot("15-narrow-navigation")
 
 
-def live_catalogues():
+def live_knowledge_catalogue():
+    start()
     tab("Library")
     tap("Add offline knowledge", clickable=True)
     tap("Choose a Wikipedia download", clickable=True)
@@ -263,6 +266,10 @@ def live_catalogues():
     assert any("Source: https://" in value and ".zim" in value and ".zim.meta4" not in value for value in messages), messages
     screenshot("16-live-knowledge-download-confirmation")
     tap("Cancel")
+
+
+def live_model_catalogue():
+    start()
     tab("Ask ARK")
     tap("Set up offline AI", clickable=True)
     tap("Download offline AI", scroll=True, clickable=True)
@@ -273,9 +280,31 @@ def live_catalogues():
     tap("Cancel")
 
 
-try:
-    exercise()
-    if "--live-catalogues" in sys.argv:
-        live_catalogues()
-finally:
-    screenshot("final-screen")
+def run_test(name, test):
+    print("Starting "+name, flush=True)
+    shell("am", "force-stop", PACKAGE)
+    shell("pm", "clear", PACKAGE)
+    shell("cmd", "uimode", "night", "no")
+    shell("settings", "put", "system", "font_scale", "1.0")
+    try:
+        test()
+        print("Passed "+name, flush=True)
+        return True
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return False
+    finally:
+        try:
+            screenshot("final-"+name)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+
+results=[run_test("consumer-flow",exercise)]
+if "--live-catalogues" in sys.argv:
+    results.append(run_test("knowledge-catalogue",live_knowledge_catalogue))
+    results.append(run_test("model-catalogue",live_model_catalogue))
+if not all(results):
+    raise SystemExit("One or more Android smoke checks failed.")
