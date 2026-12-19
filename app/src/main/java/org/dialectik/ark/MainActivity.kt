@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
  private lateinit var scroll: ScrollView
  private val navigationButtons = mutableMapOf<ArkPage, TextView>()
  private var page = ArkPage.HOME
+ private var setupOrigin = ArkPage.MORE
  private var searchQuery = ""
  private var searchResult: Pair<ExactEvidenceSelection, QueryOrchestrationResult>? = null
  private var searchResultsView: LinearLayout? = null
@@ -51,6 +52,7 @@ class MainActivity : AppCompatActivity() {
   super.onCreate(savedInstanceState)
   ui = ArkUi(this)
   page = savedInstanceState?.getString("ark_page")?.let { saved -> ArkPage.entries.firstOrNull { it.name == saved } } ?: ArkPage.HOME
+  setupOrigin = savedInstanceState?.getString("ark_setup_origin")?.let { saved -> ArkPage.entries.firstOrNull { it.name == saved } } ?: ArkPage.MORE
   WindowCompat.setDecorFitsSystemWindows(window, false)
   WindowCompat.getInsetsController(window, window.decorView).apply {
    isAppearanceLightStatusBars = !ui.dark
@@ -119,7 +121,7 @@ class MainActivity : AppCompatActivity() {
   ViewCompat.requestApplyInsets(root)
   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
    override fun handleOnBackPressed() {
-    val parent = page.backDestination
+    val parent = page.backDestination(setupOrigin)
     if (parent != null) navigate(parent) else {
      isEnabled = false
      onBackPressedDispatcher.onBackPressed()
@@ -133,6 +135,7 @@ class MainActivity : AppCompatActivity() {
  }
  override fun onSaveInstanceState(outState: Bundle) {
   outState.putString("ark_page", page.name)
+  outState.putString("ark_setup_origin", setupOrigin.name)
   super.onSaveInstanceState(outState)
  }
  override fun onNewIntent(newIntent: Intent) { super.onNewIntent(newIntent); setIntent(newIntent); handleIncoming(newIntent) }
@@ -157,6 +160,16 @@ class MainActivity : AppCompatActivity() {
   if (page == destination) {
    scroll.scrollTo(0, 0)
    return
+  }
+  if (destination == ArkPage.SETUP) setupOrigin = page
+  if (page == ArkPage.SEARCH) {
+   searchQuery = ""
+   searchResult = null
+  }
+  if (page == ArkPage.ASK) {
+   lastQuestion = ""
+   lastAssistantResult = null
+   pendingQuestion = false
   }
   page = destination
   render(resetScroll = true)
@@ -386,8 +399,10 @@ class MainActivity : AppCompatActivity() {
    val semantic=DeterministicQueryOrchestrator.evaluate(null,selection,RulesetCatalogue.loadAuthorities(filesDir))
     runOnUiThread { if(!isDestroyed) {
     busy=false
-    searchResult = selection to semantic
-    if (page == ArkPage.SEARCH) drawSearchResults(searchResultsView ?: results)
+    if (searchResultsView === results) {
+     searchResult = selection to semantic
+     drawSearchResults(results)
+    }
     status.text = ""
 
    } }
@@ -696,6 +711,7 @@ class MainActivity : AppCompatActivity() {
   }
   busy = true
   pendingQuestion = true
+  val requestView = assistantAnswerView
   updateAssistantAnswer()
   status.text = ""
   worker.execute {
@@ -723,8 +739,10 @@ class MainActivity : AppCompatActivity() {
    runOnUiThread { if (!isDestroyed) {
     busy = false
     pendingQuestion = false
-    lastAssistantResult = result
-    updateAssistantAnswer()
+    if (assistantAnswerView === requestView) {
+     lastAssistantResult = result
+     updateAssistantAnswer()
+    }
    } }
   }
  }

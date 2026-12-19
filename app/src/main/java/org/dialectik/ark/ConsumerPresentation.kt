@@ -14,7 +14,7 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  SHARE("Sharing", MORE);
 
  val tab: ArkPage get() = if (this in tabs) this else requireNotNull(parent).tab
- val backDestination: ArkPage? get() = parent
+ fun backDestination(setupOrigin: ArkPage = MORE): ArkPage? = if (this == SETUP) setupOrigin else parent
  val tabLabel: String get() = if (this == HOME) "Home" else label
 
  companion object {

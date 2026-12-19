@@ -8,16 +8,18 @@ class ConsumerPresentationTest {
  @Test fun primaryNavigationHasFiveDistinctDestinationsAndReturnsHome() {
   assertEquals(listOf("Home", "Library", "Search", "Ask ARK", "More"), ArkPage.tabs.map { it.tabLabel })
   ArkPage.tabs.forEach { assertEquals(it, it.tab) }
-  ArkPage.tabs.drop(1).forEach { assertEquals(ArkPage.HOME, it.backDestination) }
-  assertNull(ArkPage.HOME.backDestination)
+  ArkPage.tabs.drop(1).forEach { assertEquals(ArkPage.HOME, it.backDestination()) }
+  assertNull(ArkPage.HOME.backDestination())
  }
 
  @Test fun nestedDestinationsKeepTheirPrimaryTabAndImmediateParent() {
   assertEquals(ArkPage.LIBRARY, ArkPage.ACQUIRE.tab)
   assertEquals(ArkPage.MORE, ArkPage.SETUP.tab)
+  assertEquals(ArkPage.ASK, ArkPage.SETUP.backDestination(ArkPage.ASK))
+  assertEquals(ArkPage.HOME, ArkPage.SETUP.backDestination(ArkPage.HOME))
   assertEquals(ArkPage.MORE, ArkPage.SUPPLIES.tab)
-  assertEquals(ArkPage.PREPAREDNESS, ArkPage.SUPPLIES.backDestination)
-  assertEquals(ArkPage.PREPAREDNESS, ArkPage.CALCULATOR.backDestination)
+  assertEquals(ArkPage.PREPAREDNESS, ArkPage.SUPPLIES.backDestination())
+  assertEquals(ArkPage.PREPAREDNESS, ArkPage.CALCULATOR.backDestination())
  }
 
  @Test fun missingAccessOrLegacyBindingTakesPriorityOverPriorVerification() {
