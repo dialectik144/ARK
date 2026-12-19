@@ -279,3 +279,8 @@ CI #155 on `1f4eac0502a07cf1e7c0f40cd0fd7051e3021c26` passed unit/build and emul
 - Provide a directly accessible APK download for each new distributable version wherever supported, with a versioned artifact and clear verification status.
 - Refine the Android launcher icon/thumbnail into a sophisticated, distinctive, premium-looking ARK identity; use adaptive icon assets, legibility at small sizes, and coherent light/dark treatment. Do not change the application ID for the redesign.
 - These are ongoing product requirements, not evidence of completed implementation or Phase 1D approval.
+
+
+### Physical-device regression — knowledge installation (2026-12-19)
+
+Founder screenshot shows Wiktionary in Simple English marked Downloaded; tapping Add verified Wiktionary in Simple English to library fails with Activity details: “The archive directory is incomplete or outside the reported file.” Library remains empty. A separate screenshot shows “Couldn’t read download details. Tap for details.” Exact selected edition, file length, digest and installed APK identity remain unconfirmed. Investigate archive directory interpretation, actual file length and download completeness using real provider archives; retain existing validation. Preserve downloaded files for diagnosis where possible. Add regression coverage for real download → verification → installation → offline search/read, not merely catalogue confirmation. Phase 1D remains NOT GREEN.
