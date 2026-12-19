@@ -22,8 +22,8 @@ def shell(*args):
 
 
 def hierarchy():
-    shell("uiautomator", "dump", "/sdcard/ark-smoke.xml")
-    data = adb("exec-out", "cat", "/sdcard/ark-smoke.xml")
+    shell("uiautomator", "dump", "/data/local/tmp/ark-smoke.xml")
+    data = adb("exec-out", "cat", "/data/local/tmp/ark-smoke.xml")
     (RESULTS / "last-screen.xml").write_bytes(data)
     return ET.fromstring(data)
 
@@ -62,6 +62,12 @@ def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False,
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
         time.sleep(0.3)
+    try:
+        root=hierarchy()
+        print("Visible UI:", [(node.get("package"), node.get("text"), node.get("content-desc"))
+                              for node in root.iter("node") if node.get("text") or node.get("content-desc")], flush=True)
+    except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        pass
     raise AssertionError(f"Missing UI element {label!r} (selected={selected})") from last_error
 
 
@@ -120,7 +126,8 @@ def exercise():
     tap("Cancel")
     screenshot("03-acquisition")
     tap("Import from device", scroll=True, clickable=True)
-    # Cancel a real Android document picker and retain the empty state.
+    # Wait for the picker activity to actually be visible before cancelling.
+    find("Show roots", package=None)
     back()
     find("Choose a Wikipedia download", scroll=True)
     back()
@@ -143,6 +150,7 @@ def exercise():
     screenshot("07-device-setup")
     back()
     tap("Add answer-checking file", scroll=True, clickable=True)
+    find("Show roots", package=None)
     back()
     find("Answer checking", scroll=True)
     tap("Change", scroll=True, clickable=True)
@@ -197,9 +205,12 @@ def exercise():
     # Android document picker, then exercise the actual bound source reader on the fixture’s textual Language entry.
     shell("mkdir", "-p", "/sdcard/Download")
     adb("push", str(FIXTURE), "/sdcard/Download/"+FIXTURE_NAME)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+          "-d", "file:///sdcard/Download/"+FIXTURE_NAME)
     tab("Library")
     tap("Add offline knowledge", clickable=True)
     tap("Import from device", scroll=True, clickable=True)
+    find("Show roots", package=None)
     choose_fixture()
     find(FIXTURE_NAME, scroll=True)
     screenshot("12-library-populated")
