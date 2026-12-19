@@ -344,3 +344,5 @@ VERIFICATION BOUNDARIES:
 - Known limitations: source directory URLs were checked where reachable (IFRC confirmed via rendered title; Cloudflare blocks simple HEAD); no runtime link checker/freshness timestamp; regional/language/repair/sanitation/maps source coverage remains incomplete; no jurisdiction-specific emergency contacts yet; covered answers still lack a real edition-matched checking package publisher; static checklist preference remains stored but is no longer displayed.
 
 CONFIDENCE: IMPLEMENTED in builder context; exact-SHA CI and fresh independent audit required. Phase 1D is NOT GREEN and Phase 2 has not started.
+
+CI run `50466092277` on `bee6efb` passed Kotlin/Java compilation and the APK debug build, and ran 227 JVM tests; 1 failed (`SupplyCatalogTest.legacyStoredItemsRemainReadable...`) because Android's `org.json.JSONObject` is an unmocked JVM test stub. Fixed by extracting pure `SupplyCatalog.fromFields` validation/defaulting for JVM coverage and documenting the failure class in `docs/DEVELOPMENT_CONTROL.md`. Exact-SHA build/unit/smoke verification remains pending on the follow-up commit.

@@ -120,18 +120,23 @@ object SupplyCatalog {
   return runCatching { java.time.LocalDate.parse(text).toString() }.getOrNull()
  }
 
- fun fromJson(item:JSONObject):SupplyItem? {
-  val name=item.optString("name").trim()
-  val unit=item.optString("unit").trim()
-  val quantity=item.optDouble("quantity",Double.NaN)
-  if(name.isBlank() || unit.isBlank() || name.length>100 || unit.length>30 ||
+ fun fromJson(item:JSONObject):SupplyItem? = fromFields(
+  item.optString("name"),item.optDouble("quantity",Double.NaN),item.optString("unit"),
+  item.optString("category"),item.optString("expiry"),item.optString("location")
+ )
+
+ /** Validates stored/legacy fields independently of Android's JSONObject stub for JVM tests. */
+ fun fromFields(name:String?,quantity:Double,unit:String?,categoryId:String?,expiryInput:String?,location:String?):SupplyItem? {
+  val cleanName=name.orEmpty().trim()
+  val cleanUnit=unit.orEmpty().trim()
+  if(cleanName.isBlank() || cleanUnit.isBlank() || cleanName.length>100 || cleanUnit.length>30 ||
      !quantity.isFinite() || quantity<0 || quantity>1_000_000_000) return null
-  val expiry=normalizeExpiry(item.optString("expiry")) ?: ""
+  val normalizedExpiry=normalizeExpiry(expiryInput.orEmpty()) ?: ""
   return SupplyItem(
-   name,quantity,unit,
-   category(item.optString("category")) ?: inferCategory(name,unit),
-   expiry,
-   item.optString("location").trim().take(80)
+   cleanName,quantity,cleanUnit,
+   category(categoryId.orEmpty().trim()) ?: inferCategory(cleanName,cleanUnit),
+   normalizedExpiry,
+   location.orEmpty().trim().take(80)
   )
  }
 

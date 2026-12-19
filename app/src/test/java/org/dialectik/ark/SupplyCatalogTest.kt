@@ -1,6 +1,5 @@
 package org.dialectik.ark
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,16 +41,17 @@ class SupplyCatalogTest {
   assertNull(SupplyCatalog.normalizeExpiry("28/02/2027"))
  }
 
- @Test fun legacyStoredItemsRemainReadableWithOptionalFieldsDefaulted() {
-  val legacy=JSONObject().put("name","Water").put("quantity",12.0).put("unit","L")
-  val item=checkNotNull(SupplyCatalog.fromJson(legacy))
+ @Test fun legacyStoredFieldsRemainReadableWithOptionalFieldsDefaulted() {
+  val item=checkNotNull(SupplyCatalog.fromFields("Water",12.0,"L",null,null,null))
   assertEquals(SupplyCategory.WATER,item.category)
   assertEquals("",item.expiry)
   assertEquals("",item.location)
-  val roundTrip=SupplyCatalog.fromJson(SupplyCatalog.toJson(item.copy(expiry="2027-01-15",location="Kitchen")))
-  assertEquals(item.copy(expiry="2027-01-15",location="Kitchen"),roundTrip)
-  assertNull(SupplyCatalog.fromJson(JSONObject().put("name","").put("quantity",1).put("unit","L")))
-  assertNull(SupplyCatalog.fromJson(JSONObject().put("name","Water").put("quantity",-1).put("unit","L")))
+  assertEquals(item.copy(expiry="2027-01-15",location="Kitchen"),
+   SupplyCatalog.fromFields("Water",12.0,"L","water","2027-01-15","Kitchen"))
+  assertEquals(SupplyCategory.FOOD,SupplyCatalog.fromFields("Rice",2.0,"kg",null,null,null)?.category)
+  assertNull(SupplyCatalog.fromFields("",1.0,"L",null,null,null))
+  assertNull(SupplyCatalog.fromFields("Water",-1.0,"L",null,null,null))
+  assertNull(SupplyCatalog.fromFields("Water",Double.NaN,"L",null,null,null))
  }
 
  @Test fun waterCoverageIsExplicitlyAPlanningEstimateNotASafeRation() {
