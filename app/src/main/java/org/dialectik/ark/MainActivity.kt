@@ -18,6 +18,7 @@ class MainActivity : AppCompatActivity() {
  private val worker = Executors.newSingleThreadExecutor()
  private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
  private val readinessPrefs by lazy { getSharedPreferences("readiness", MODE_PRIVATE) }
+ private val cataloguePrefs by lazy { getSharedPreferences("catalogue", MODE_PRIVATE) }
  private val assistantPrefs by lazy { getSharedPreferences("assistant_scope", MODE_PRIVATE) }
  private val downloadQueue by lazy { KiwixDownloadQueue(this) }
  private val modelDownloadQueue by lazy { ModelDownloadQueue(this) }
@@ -275,6 +276,8 @@ class MainActivity : AppCompatActivity() {
   val downloads = ui.card(body, "Knowledge downloads", "Choose an offline collection from Kiwix.")
   downloads.addView(ui.button("Choose a Wikipedia download", primary = true) { if (!busy) fetchWikipediaOptions() })
   downloads.addView(ui.button("Choose another collection") { if (!busy) chooseKnowledgeCollection() })
+  downloads.addView(ui.label("Edition language: " + kiwixLanguageName(), ArkUi.TextRole.MUTED))
+  downloads.addView(ui.button("Change download language") { if (!busy) chooseKiwixLanguage() })
   val local = ui.card(body, "Already have a knowledge file?", "Select a ZIM file saved on this device.")
   local.addView(ui.button("Import from device") { if (!busy) picker.launch(arrayOf("*/*")) })
   downloadPanel()
@@ -466,21 +469,40 @@ class MainActivity : AppCompatActivity() {
    }.show()
  }
  private fun chooseKnowledgeCollection() {
-  val collections=listOf("Wiktionary" to "wiktionary","Wikibooks" to "wikibooks")
+  val collections=listOf("Wiktionary" to "wiktionary","Wikibooks" to "wikibooks","Wikivoyage" to "wikivoyage",
+   "Wikinews" to "wikinews","Wikiversity" to "wikiversity","Wikisource" to "wikisource","Wikiquote" to "wikiquote")
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose a collection")
    .setItems(collections.map { it.first }.toTypedArray()) { _,which ->
     fetchWikipediaOptions(collections[which].first,collections[which].second)
    }.setNegativeButton("Cancel",null).show()
  }
 
+ private val kiwixLanguages=listOf(
+  "English" to "eng","Español" to "spa","Français" to "fra","Português" to "por","Deutsch" to "deu",
+  "Italiano" to "ita","Nederlands" to "nld","Polski" to "pol","Русский" to "rus","العربية" to "ara",
+  "हिन्दी" to "hin","বাংলা" to "ben","Kiswahili" to "swa","Bahasa Indonesia" to "ind","中文" to "zho",
+  "日本語" to "jpn","한국어" to "kor","Türkçe" to "tur","فارسی" to "fas","اردو" to "urd","Tiếng Việt" to "vie"
+ )
+ private fun kiwixLanguage():String=cataloguePrefs.getString("kiwix_language","eng") ?: "eng"
+ private fun kiwixLanguageName():String=kiwixLanguages.firstOrNull { it.second==kiwixLanguage() }?.first ?: "English"
+ private fun chooseKiwixLanguage() {
+  val current=kiwixLanguages.indexOfFirst { it.second==kiwixLanguage() }.coerceAtLeast(0)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Download language")
+   .setSingleChoiceItems(kiwixLanguages.map { it.first }.toTypedArray(),current) { dialog,which ->
+    cataloguePrefs.edit().putString("kiwix_language",kiwixLanguages[which].second).apply()
+    dialog.dismiss(); report("Downloads will use "+kiwixLanguages[which].first+" editions where available."); render()
+   }.setNegativeButton("Cancel",null).show()
+ }
+
  private fun fetchWikipediaOptions(title:String="Wikipedia",category:String="wikipedia") {
+  val language=kiwixLanguage()
   busy=true; report("Checking the Kiwix catalogue…")
   worker.execute {
-   val result=runCatching { KiwixCatalogClient.english(category) }
+   val result=runCatching { KiwixCatalogClient.entries(category,language) }
    runOnUiThread { if(!isDestroyed) {
     busy=false
     result.onSuccess { entries ->
-     if(entries.isEmpty()) report("No English "+title+" downloads are currently listed.")
+     if(entries.isEmpty()) report("No "+kiwixLanguageName()+" "+title+" downloads are currently listed.")
      else if(page==ArkPage.ACQUIRE) chooseWikipediaOption(entries,title)
     }.onFailure { report("Couldn’t load knowledge downloads. Tap for details.",it.message) }
    } }

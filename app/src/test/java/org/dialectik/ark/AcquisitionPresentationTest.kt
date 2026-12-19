@@ -22,7 +22,7 @@ class AcquisitionPresentationTest {
 
  @Test fun opdsMetalinkResolvesToBinaryDownloadInsteadOfDescriptorOrWebPage() {
   val feed="""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
-   <id>id</id><title>Wikipedia</title>
+   <id>id</id><title>Wikipedia</title><name>wikipedia_en_all</name>
    <link rel="http://opds-spec.org/acquisition/open-access" href="https://browse.library.kiwix.org/page"/>
    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim"
      href="https://lbo.download.kiwix.org/zim/wikipedia/sample.zim.meta4" length="1234"/>
@@ -31,6 +31,23 @@ class AcquisitionPresentationTest {
   assertEquals("https://lbo.download.kiwix.org/zim/wikipedia/sample.zim",entry.downloadUrl)
   assertEquals(entry.downloadUrl+".meta4",entry.metalinkUrl)
   assertEquals(1234L,entry.bytes)
+  assertEquals("kiwix.wikipedia_en_all",entry.packageId)
+  assertNull(entry.expectedSha256)
+ }
+
+ @Test fun distinctEditionsReceiveDistinctPackageIdentities() {
+  val feed="""<feed xmlns="http://www.w3.org/2005/Atom">
+   <entry><id>a</id><title>Wiktionary</title><name>wiktionary_en_all</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/a.zim" length="10"/></entry>
+   <entry><id>b</id><title>Wiktionary in Simple English</title><name>wiktionary_en-simple_all</name>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/b.zim" length="10"/></entry>
+   <entry><id>c</id><title>No name field</title>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="https://download.kiwix.org/zim/wikipedia/wikipedia_es_all_nopic_2026-01.zim" length="10"/></entry>
+  </feed>"""
+  val entries=KiwixOpdsParser.parse(feed.byteInputStream())
+  assertEquals(listOf("kiwix.wiktionary_en_all","kiwix.wiktionary_en-simple_all",
+   "kiwix.wikipedia_es_all_nopic_2026-01"),entries.map { it.packageId })
+  assertEquals(3,entries.map { it.packageId }.distinct().size)
  }
 
  @Test fun metalinkUsesOnlyWholeFileHashForExactFilename() {

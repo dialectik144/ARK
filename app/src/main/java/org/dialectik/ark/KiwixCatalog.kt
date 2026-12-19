@@ -23,10 +23,14 @@ object KiwixCatalogClient {
 
     fun wikipediaEnglish():List<KiwixCatalogEntry> = english("wikipedia")
 
-    fun english(category:String):List<KiwixCatalogEntry> {
-        require(category.matches(Regex("[a-z_]+")))
-        return fetch("$CATALOGUE?count=48&lang=eng&category=$category") { KiwixOpdsParser.parse(it) }
-            .map { it.copy(packageId="kiwix.$category.en") }
+    fun english(category:String):List<KiwixCatalogEntry> = entries(category,"eng")
+
+    /** Lists real downloadable editions for any supported Kiwix category and language. */
+    fun entries(category:String,language:String="eng",count:Int=48):List<KiwixCatalogEntry> {
+        require(category.matches(Regex("[a-z_]+"))) { "Unsupported knowledge category." }
+        require(language.matches(Regex("[a-z]{3}"))) { "Use a three-letter language code." }
+        require(count in 1..100) { "Catalogue count is outside the supported range." }
+        return fetch("$CATALOGUE?count=$count&lang=$language&category=$category") { KiwixOpdsParser.parse(it) }
     }
 
     // The OPDS acquisition link may identify a Metalink descriptor, not the ZIM.
@@ -36,8 +40,11 @@ object KiwixCatalogClient {
         val filename=URI(entry.downloadUrl).path.substringAfterLast('/')
         val info=fetch(metadata) { KiwixMetalinkParser.parse(it,filename) }
         require(kiwixCatalogueSizeMatches(entry.bytes,info.bytes)) { "Kiwix download size does not match its catalogue." }
+        // Prefer the provider's geo-balanced direct address; its mirror redirect can
+        // choose a working location. The Metalink mirror is a fallback only.
+        val downloadUrl=entry.downloadUrl.takeIf { URI(it).path.endsWith(".zim") } ?: info.downloadUrl ?: entry.downloadUrl
         return entry.copy(bytes=info.bytes,expectedSha256=info.sha256,metalinkUrl=null,
-            downloadUrl=info.downloadUrl ?: entry.downloadUrl,
+            downloadUrl=downloadUrl,
             checksumUrl=entry.checksumUrl ?: if(info.sha256==null && URI(entry.downloadUrl).host.endsWith(".kiwix.org"))
                 entry.downloadUrl+".sha256" else null)
     }
@@ -112,8 +119,11 @@ object KiwixOpdsParser {
         val direct=if(metalink) URI(uri.scheme,uri.authority,uri.path.removeSuffix(".meta4"),null,null) else uri
         val checksum=links.mapNotNull { downloadUri(it.getAttribute("href")) }
             .firstOrNull { it.path==direct.path+".sha256" && it.host==direct.host }?.toString()
+        val edition=text(entry,"name")?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
+            ?: direct.path.substringAfterLast('/').removeSuffix(".zim")
         return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull()?.takeIf { it>0 },
-            direct.toString(),checksum,uri.toString().takeIf { metalink })
+            direct.toString(),checksum,uri.toString().takeIf { metalink },
+            packageId="kiwix."+edition.lowercase())
     }
 
     private fun downloadUri(href:String):URI? {
