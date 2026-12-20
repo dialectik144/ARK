@@ -11,8 +11,11 @@ data class QuestionRetrieval(
 /** One installed knowledge archive exposed to deterministic question retrieval. */
 data class QuestionArchive(
  val name:String,
- val search:(String,List<String>)->List<RetrievedExcerpt>
+ val search:(String,List<String>)->ArchiveSearchResult
 )
+
+/** Excerpts plus per-entry read problems, so unreadable matches are not reported as absent. */
+data class ArchiveSearchResult(val excerpts:List<RetrievedExcerpt>,val problems:List<String> = emptyList())
 
 /**
  * Finds a small bounded set of articles whose titles or paths match the
@@ -40,7 +43,10 @@ object QuestionRetriever {
   val candidates=mutableListOf<RetrievedExcerpt>()
   archives.forEach { archive ->
    runCatching { archive.search(question.trim(),terms) }
-    .onSuccess { candidates.addAll(it) }
+    .onSuccess { found ->
+     candidates.addAll(found.excerpts)
+     found.problems.forEach { problem -> unavailable.add(archive.name+": "+problem) }
+    }
     .onFailure { unavailable.add(archive.name+": "+(it.message ?: "could not be searched.")) }
   }
   val ranked=candidates
@@ -56,8 +62,8 @@ object QuestionRetriever {
  fun searchArchive(
   source:RandomAccessSource,header:ZimHeader,packageId:String,revision:String,
   fullQuery:String,terms:List<String>,limit:Int
- ):List<RetrievedExcerpt> {
-  if(limit<=0) return emptyList()
+ ):ArchiveSearchResult {
+  if(limit<=0) return ArchiveSearchResult(emptyList())
   val candidates=LinkedHashMap<Long,ZimEntry>()
   fun consider(entry:ZimEntry?) { if(entry!=null && entry.kind!=ZimEntryKind.DELETED) candidates.putIfAbsent(entry.index,entry) }
   consider(ZimDirectory.findExact(source,header,fullQuery))
@@ -75,24 +81,31 @@ object QuestionRetriever {
     terms.count { term -> entry.title.contains(term,ignoreCase=true) || entry.path.contains(term,ignoreCase=true) }
    }.thenBy { it.title }.thenBy { it.path })
   val results=mutableListOf<RetrievedExcerpt>()
+  val problems=mutableListOf<String>()
   val seen=mutableSetOf<Long>()
   for(candidate in ranked) {
    if(results.size>=limit) break
-   val resolved=runCatching { ZimDirectory.resolveRedirect(source,header,candidate) }.getOrNull() ?: continue
+   val resolved=runCatching { ZimDirectory.resolveRedirect(source,header,candidate) }
+    .getOrElse { problems.add(candidate.title.ifBlank { candidate.path }+": "+(it.message ?: "could not be resolved.")); continue }
    if(resolved.kind!=ZimEntryKind.CONTENT || !seen.add(resolved.index)) continue
-   val read=runCatching { ZimCluster.readBlobWithProvenance(source,header,resolved,packageId,revision) }.getOrNull() ?: continue
-   val text=decodeReadableText(read.bytes).take(MAX_EXCERPT_CHARS)
-   if(text.isBlank()) continue
-   results.add(RetrievedExcerpt(resolved.title.ifBlank { resolved.path },read.sourceRef,text))
+   val read=runCatching { ZimCluster.readBlobWithProvenance(source,header,resolved,packageId,revision) }
+    .getOrElse { problems.add(resolved.title.ifBlank { resolved.path }+": "+(it.message ?: "could not be read.")); continue }
+   val text=decodeReadableText(read.bytes)
+   if(text==null || text.isBlank()) { problems.add(resolved.title.ifBlank { resolved.path }+": content is not readable text."); continue }
+   results.add(RetrievedExcerpt(resolved.title.ifBlank { resolved.path },read.sourceRef,text.takeUnicodeScalars(MAX_EXCERPT_CHARS)))
   }
-  return results
+  return ArchiveSearchResult(results,problems.distinct().take(8))
  }
 
- private fun decodeReadableText(bytes:ByteArray):String =
-  String(bytes,Charsets.UTF_8)
-   .replace("\u0000"," ")
-   .filter { it=='\n' || it=='\t' || (it.code>=0x20 && it.code!=0x7F && it.code !in 0x80..0x9F) }
-   .trim()
+ /** Strict UTF-8 with control rejection: binary payloads are not article excerpts. */
+ private fun decodeReadableText(bytes:ByteArray):String? {
+  val decoder=Charsets.UTF_8.newDecoder()
+   .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+   .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+  val text=runCatching { decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull() ?: return null
+  if(text.any { it=='\u0000' || (it.code<0x20 && it!='\n' && it!='\t') || it.code==0x7F || it.code in 0x80..0x9F }) return null
+  return text.trim()
+ }
 }
 
 /** A visibly unverified local-model draft with its deterministically retrieved excerpts. */
@@ -125,9 +138,7 @@ object UnverifiedDraftPrompt {
    .filter { it=='\n' || it=='\t' || (it.code>=0x20 && it.code!=0x7F && it.code !in 0x80..0x9F) }
    .trim()
   if(cleaned.length<=maxChars) return cleaned
-  var end=maxChars.coerceAtLeast(0)
-  if(end>0 && cleaned[end-1].isHighSurrogate()) end--
-  return cleaned.substring(0,end).trimEnd()+"…"
+  return cleaned.takeUnicodeScalars(maxChars).trimEnd()+"…"
  }
 
  fun format(raw:String,question:String,retrieval:QuestionRetrieval):DraftAnswer? {
@@ -135,4 +146,13 @@ object UnverifiedDraftPrompt {
   if(text.isBlank()) return null
   return DraftAnswer(text,question,retrieval)
  }
+}
+
+/** Truncates without splitting a surrogate pair. */
+internal fun String.takeUnicodeScalars(max:Int):String {
+ if(max<=0) return ""
+ if(length<=max) return this
+ var end=max
+ if(this[end-1].isHighSurrogate()) end--
+ return substring(0,end)
 }

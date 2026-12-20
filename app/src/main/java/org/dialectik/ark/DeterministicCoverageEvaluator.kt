@@ -81,15 +81,20 @@ object DeterministicCoverageEvaluator {
   if(assessments.isEmpty()) return CoverageEvaluation(
    CoverageState.MISSING,emptyList(),listOf("No authorised semantic assessment matched selected evidence.")
   )
+  val assessedIds=assessments.map { it.evidenceId }.toSet()
+  val unassessed=bundle.evidence.count { it.id !in assessedIds }
   val conflicts=assessments.filter { it.support==EvidenceSupport.CONFLICTS }.map { it.evidenceId }.distinct()
   val supported=assessments.any { it.support==EvidenceSupport.SUPPORTS }
   val unknown=assessments.any { it.support==EvidenceSupport.UNKNOWN }
   val coverage=when {
    conflicts.isNotEmpty()->CoverageState.CONFLICTED
-   supported&&unknown->CoverageState.PARTIAL
+   supported&&(unknown || unassessed>0)->CoverageState.PARTIAL
    supported->CoverageState.SUPPORTED
    else->CoverageState.MISSING
   }
-  return CoverageEvaluation(coverage,conflicts,emptyList())
+  val uncertainty=if(unassessed>0)
+   listOf("Some selected evidence has no authorised semantic assessment; coverage is not complete.")
+  else emptyList()
+  return CoverageEvaluation(coverage,conflicts,uncertainty)
  }
 }

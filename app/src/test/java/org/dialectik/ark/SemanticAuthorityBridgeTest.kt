@@ -74,5 +74,15 @@ class SemanticAuthorityBridgeTest {
   val assessments=DeterministicAssessmentProducer.produce("p1",original,authority).assessments
   assertEquals(CoverageState.NOT_APPLICABLE,DeterministicCoverageEvaluator.evaluate("p2",original,assessments,authority).coverage)
  }
+ @Test fun unassessedSelectedEvidenceCannotBeReportedAsFullySupported() {
+  val authority=authority()
+  val base=bundle()
+  val two=base.copy(evidence=base.evidence+EvidenceItem("e2","text",source.copy(documentId="doc2"),1.0,"fixture"))
+  val production=DeterministicAssessmentProducer.produce("p1",two,authority)
+  assertEquals(1,production.assessments.size)
+  val evaluation=DeterministicCoverageEvaluator.evaluate("p1",two,production.assessments,authority)
+  assertEquals(CoverageState.PARTIAL,evaluation.coverage)
+  assertTrue(evaluation.uncertaintyFlags.any { it.contains("no authorised semantic assessment") })
+ }
 }
 

@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
  private var directoryQuery = ""
  private var directoryCategory: KnowledgeTopic? = null
  private var supplyQuery = ""
- private var cancelVerification = false
+ @Volatile private var cancelVerification = false
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
@@ -686,16 +686,28 @@ class MainActivity : AppCompatActivity() {
   tasks.forEach { task ->
    val progress=downloadQueue.progress(task)
    line(task.title+"\n"+progress.label)
+   val exactBytes=task.expectedBytes.takeIf { task.bytesExact }
    if(progress.complete) {
     val uri=downloadQueue.completedUri(task)
     val actualBytes=uri?.let(::downloadedBytes)
-    if(downloadSizeState(task.expectedBytes,actualBytes)==DownloadSizeState.MISMATCH) {
-     line("Incomplete download: "+formatBytes(actualBytes)+" of "+formatBytes(task.expectedBytes)+".")
+    if(downloadSizeState(exactBytes,actualBytes)==DownloadSizeState.MISMATCH) {
+     line("Incomplete download: "+formatBytes(actualBytes)+" of "+formatBytes(exactBytes)+".")
      action("Discard incomplete download") { discardDownload(task) }
     } else when {
      task.verified -> action("Add verified "+task.title+" to library") { addDownloadedTask(task,"publisher-verified") }
-     (task.checksumUrl!=null || task.expectedSha256!=null) && task.expectedBytes!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
+     task.checksumUrl!=null || task.expectedSha256!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
      else -> action("Add "+task.title+" (publisher verification unavailable)") { addDownloadedTask(task,"publisher-hash-unavailable") }
+    }
+   }
+   if(progress.failed) {
+    val retry=downloadQueue.retryEntry(task)
+    if(retry!=null) action("Retry download") {
+     if(!busy) {
+      downloadQueue.discard(task.id)
+      runCatching { downloadQueue.enqueue(retry) }
+       .onSuccess { report("Download restarted."); render() }
+       .onFailure { report("Couldn’t restart the download. Tap for details.",it.message) }
+     }
     }
    }
    action("Discard download") { discardDownload(task) }
@@ -713,7 +725,7 @@ class MainActivity : AppCompatActivity() {
   if(busy) return
   val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available; try downloading again."; return }
   val actualBytes=downloadedBytes(uri)
-  if(downloadSizeState(task.expectedBytes,actualBytes)==DownloadSizeState.MISMATCH) {
+  if(downloadSizeState(task.expectedBytes.takeIf { task.bytesExact },actualBytes)==DownloadSizeState.MISMATCH) {
    report("This download is incomplete. Discard it and download again.",
     "Expected "+formatBytes(task.expectedBytes)+" but found "+formatBytes(actualBytes)+" on this device.")
    return
@@ -723,25 +735,37 @@ class MainActivity : AppCompatActivity() {
  private fun verifyDownloadedTask(task:KiwixDownloadTask) {
   if(busy) return
   if(task.expectedSha256==null && task.checksumUrl==null) return
-  val expectedBytes=task.expectedBytes ?: return
+  val exactBytes=task.expectedBytes.takeIf { task.bytesExact }
   val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available."; return }
   busy=true; cancelVerification=false; status.text="Getting publisher checksum…"
   worker.execute {
    val result=runCatching {
     val expected=task.expectedSha256 ?: KiwixChecksumClient.fetch(requireNotNull(task.checksumUrl))
-    contentResolver.openInputStream(uri)?.use {
-     PackageIntegrity.verify(it,expectedBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
-    }?.let { it to expected } ?: error("Cannot open downloaded file")
+    contentResolver.openInputStream(uri)?.use { input ->
+     if(exactBytes!=null) {
+      val outcome=PackageIntegrity.verify(input,exactBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
+      Triple(outcome,expected,exactBytes)
+     } else {
+      val check=verifyHash(input,expected) { cancelVerification || Thread.currentThread().isInterrupted }
+      Triple(check.result,expected,check.bytes)
+     }
+    } ?: error("Cannot open downloaded file")
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    status.text=when(result.getOrNull()?.first) {
-     IntegrityResult.MATCH -> { downloadQueue.markVerified(task.id,result.getOrThrow().second); render(); "Matches the publisher size and SHA-256." }
+    val checked=result.getOrNull()
+    status.text=if(checked==null) "Verification failed: "+(result.exceptionOrNull()?.message ?: "Unknown error")
+    else when(checked.first) {
+     IntegrityResult.MATCH -> {
+      downloadQueue.markVerified(task.id,checked.second,checked.third)
+      render()
+      if(exactBytes!=null) "Matches the publisher size and SHA-256."
+      else "Matches the publisher SHA-256. Recorded size: "+formatBytes(checked.third)
+     }
      IntegrityResult.SIZE_MISMATCH -> "Verification failed: file size does not match the publisher record."
      IntegrityResult.HASH_MISMATCH -> "Verification failed: SHA-256 does not match the publisher record."
      IntegrityResult.CANCELLED -> "Verification cancelled."
      IntegrityResult.INVALID_EXPECTATION -> "Publisher verification details were invalid."
-     null -> "Verification failed: "+(result.exceptionOrNull()?.message ?: "Unknown error")
     }
    } }
   }
@@ -842,7 +866,7 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
    draft.retrieval.excerpts.forEach { excerpt ->
     val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
-    val preview = excerpt.text.take(420)
+    val preview = excerpt.text.takeUnicodeScalars(420)
     excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
     excerptCard.addView(ui.button("View source") {
      showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
@@ -1228,7 +1252,6 @@ class MainActivity : AppCompatActivity() {
   status.text = ""
   worker.execute {
    val result=runCatching {
-    val model=ModelStore.active(filesDir) ?: error("Installed model failed integrity verification.")
     val selection=ExactEvidenceSelector.select(question,archives.map { archive ->
      ExactEvidenceArchive(archive.optString("name","Archive")) {
       withInstalledArchive(archive) { source,header,packageId ->
@@ -1245,6 +1268,9 @@ class MainActivity : AppCompatActivity() {
      is PropositionResolution.Unavailable -> error(resolved.reason)
     }
     val query=DeterministicQueryOrchestrator.evaluate(proposition,selection,authorities)
+    val packet=BoundedSynthesisBoundary.prepare(query)
+    if(packet is SynthesisPacketResult.Refused) error(packet.reason)
+    val model=ModelStore.active(filesDir) ?: error("Installed model failed integrity verification.")
     LiteRtLmSynthesisRuntime.openWithDeadline(model.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
      SynthesisOrchestrator.run(query,ManagedRuntimeAdapter(runtime))
     }

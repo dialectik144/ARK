@@ -19,4 +19,12 @@ class PackageIntegrityTest {
   assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(123,122))
   assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(123,124))
  }
+ @Test fun hashOnlyVerificationRecordsTheMeasuredSize() {
+  val check=verifyHash(bytes.inputStream(),hash)
+  assertEquals(IntegrityResult.MATCH,check.result)
+  assertEquals(3,check.bytes)
+  assertEquals(IntegrityResult.HASH_MISMATCH,verifyHash("abd".byteInputStream(),hash).result)
+  assertEquals(IntegrityResult.INVALID_EXPECTATION,verifyHash(bytes.inputStream(),"bad").result)
+  assertEquals(IntegrityResult.CANCELLED,verifyHash(bytes.inputStream(),hash){true}.result)
+ }
 }

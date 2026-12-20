@@ -44,6 +44,20 @@ class LocalAssistantTest {
   assertTrue(retrieval.unavailable.single().startsWith("Broken pack:"))
  }
 
+ @Test fun unreadableMatchedEntriesAreReportedRatherThanCalledAbsent() {
+  val retrieval=QuestionRetriever.retrieve("water",listOf(QuestionArchive("Pack") { _, _ ->
+   ArchiveSearchResult(emptyList(),listOf("Water: content is not readable text."))
+  }))
+  assertTrue(retrieval.excerpts.isEmpty())
+  assertEquals(listOf("Pack: Water: content is not readable text."),retrieval.unavailable)
+ }
+
+ @Test fun truncationNeverSplitsASurrogatePair() {
+  assertEquals("ab","ab\uD83D\uDE00cd".takeUnicodeScalars(3))
+  assertEquals("ab\uD83D\uDE00","ab\uD83D\uDE00cd".takeUnicodeScalars(4))
+  assertEquals("","abc".takeUnicodeScalars(0))
+ }
+
  @Test fun draftPromptMarksExcerptsUntrustedAndOutputIsBoundedVisibly() {
   val excerpt=RetrievedExcerpt("Water",SourceRef("pack","doc","b".repeat(64),null),"Store one gallon per person per day.")
   val prompt=UnverifiedDraftPrompt.render("How much water?",listOf(excerpt))

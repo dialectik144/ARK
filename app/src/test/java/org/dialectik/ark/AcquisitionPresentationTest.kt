@@ -20,6 +20,15 @@ class AcquisitionPresentationTest {
   assertNull(modelDownloadUrl("repo/name",revision,"model.gguf"))
  }
 
+ @Test fun aVerifiedHashMakesTheMeasuredSizeExact() {
+  val estimate=KiwixDownloadTask(1,"kiwix.pack","Title",1024,"https://example.org/x.sha256",null,null,false,"https://example.org/x.zim")
+  assertFalse(estimate.verified)
+  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(estimate.expectedBytes.takeIf { estimate.bytesExact },1000))
+  val verified=estimate.copy(verifiedSha256="a".repeat(64),expectedBytes=1000,bytesExact=true)
+  assertEquals(ArchiveFingerprint(1000,"a".repeat(64)),verified.verifiedFingerprint)
+  assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(verified.expectedBytes,999))
+ }
+
  @Test fun opdsMetalinkResolvesToBinaryDownloadInsteadOfDescriptorOrWebPage() {
   val feed="""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
    <id>id</id><title>Wikipedia</title><name>wikipedia_en_all</name>

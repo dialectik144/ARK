@@ -14,14 +14,16 @@ data class KiwixDownloadTask(
     val expectedBytes:Long?,
     val checksumUrl:String?,
     val verifiedSha256:String?,
-    val expectedSha256:String?=null
+    val expectedSha256:String?=null,
+    val bytesExact:Boolean=false,
+    val downloadUrl:String?=null
 ) {
     internal val verifiedFingerprint:ArchiveFingerprint?
         get()=if(expectedBytes!=null && verifiedSha256!=null) ArchiveFingerprint(expectedBytes,verifiedSha256) else null
     val verified:Boolean get()=verifiedFingerprint!=null
 }
 
-data class KiwixDownloadProgress(val label:String,val complete:Boolean)
+data class KiwixDownloadProgress(val label:String,val complete:Boolean,val failed:Boolean=false)
 
 class KiwixDownloadQueue(private val context:Context) {
     private val prefs=context.getSharedPreferences("kiwix_downloads",Context.MODE_PRIVATE)
@@ -36,7 +38,7 @@ class KiwixDownloadQueue(private val context:Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,java.util.UUID.randomUUID().toString()+"-"+filename)
         val id=manager.enqueue(request)
-        val task=KiwixDownloadTask(id,entry.packageId,entry.title,entry.bytes,entry.checksumUrl,null,entry.expectedSha256)
+        val task=KiwixDownloadTask(id,entry.packageId,entry.title,entry.bytes,entry.checksumUrl,null,entry.expectedSha256,entry.bytesExact,entry.downloadUrl)
         val list=JSONArray(prefs.getString("tasks","[]") ?: "[]")
         list.put(task.toJson())
         prefs.edit().putString("tasks",list.toString()).apply()
@@ -48,10 +50,25 @@ class KiwixDownloadQueue(private val context:Context) {
         return (0 until list.length()).mapNotNull { i -> list.optJSONObject(i)?.toTask() }
     }
 
-    fun markVerified(id:Long,sha256:String) {
+    /** Records a publisher-hash match; the measured size becomes exact because the hash proves identity. */
+    fun markVerified(id:Long,sha256:String,verifiedBytes:Long?=null) {
         val updated=JSONArray()
-        tasks().forEach { task -> updated.put((if(task.id==id) task.copy(verifiedSha256=sha256.lowercase()) else task).toJson()) }
+        tasks().forEach { task ->
+            val next=if(task.id==id) task.copy(
+                verifiedSha256=sha256.lowercase(),
+                expectedBytes=verifiedBytes ?: task.expectedBytes,
+                bytesExact=if(verifiedBytes!=null) true else task.bytesExact
+            ) else task
+            updated.put(next.toJson())
+        }
         prefs.edit().putString("tasks",updated.toString()).apply()
+    }
+
+    /** Rebuilds the original request so a failed task can be restarted without a new catalogue visit. */
+    fun retryEntry(task:KiwixDownloadTask):KiwixCatalogEntry? {
+        val url=task.downloadUrl ?: return null
+        return KiwixCatalogEntry("retry."+task.id,task.title,"",task.expectedBytes.takeIf { task.bytesExact },url,
+            task.checksumUrl,null,task.expectedSha256,task.packageId,task.bytesExact)
     }
 
     fun discard(id:Long) {
@@ -63,13 +80,13 @@ class KiwixDownloadQueue(private val context:Context) {
 
     fun progress(task:KiwixDownloadTask):KiwixDownloadProgress {
         manager.query(DownloadManager.Query().setFilterById(task.id)).use { cursor ->
-            if(!cursor.moveToFirst()) return KiwixDownloadProgress("Download record is unavailable.",false)
+            if(!cursor.moveToFirst()) return KiwixDownloadProgress("Download record is unavailable.",false,failed=true)
             val status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
             val soFar=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
             val total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
             return when(status) {
                 DownloadManager.STATUS_SUCCESSFUL -> KiwixDownloadProgress("Downloaded.",true)
-                DownloadManager.STATUS_FAILED -> KiwixDownloadProgress("Download failed.",false)
+                DownloadManager.STATUS_FAILED -> KiwixDownloadProgress("Download failed.",false,failed=true)
                 DownloadManager.STATUS_PAUSED -> KiwixDownloadProgress("Download paused.",false)
                 else -> KiwixDownloadProgress(if(total>0) "Downloading "+(soFar*100/total)+"%" else "Download queued.",false)
             }
@@ -81,12 +98,17 @@ class KiwixDownloadQueue(private val context:Context) {
 
     private fun KiwixDownloadTask.toJson()=JSONObject().put("id",id).put("packageId",packageId).put("title",title)
         .put("expectedBytes",expectedBytes).put("checksumUrl",checksumUrl).put("verifiedSha256",verifiedSha256).put("expectedSha256",expectedSha256)
+        .put("bytesExact",bytesExact).put("downloadUrl",downloadUrl)
     private fun JSONObject.toTask():KiwixDownloadTask? {
         val id=optLong("id",-1); val title=optString("title")
-        return KiwixDownloadTask(id,optString("packageId"),title,
-            if(has("expectedBytes")) optLong("expectedBytes").takeIf { it>0 } else null,
-            optString("checksumUrl").takeIf { it.isNotBlank() },optString("verifiedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) },
-            optString("expectedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+        return KiwixDownloadTask(
+            id=id,packageId=optString("packageId"),title=title,
+            expectedBytes=if(has("expectedBytes")) optLong("expectedBytes").takeIf { it>0 } else null,
+            checksumUrl=optString("checksumUrl").takeIf { it.isNotBlank() },
+            verifiedSha256=optString("verifiedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+            expectedSha256=optString("expectedSha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+            bytesExact=optBoolean("bytesExact",false),
+            downloadUrl=optString("downloadUrl").takeIf { it.isNotBlank() }
         ).takeIf { it.id>=0 && it.title.isNotBlank() }
     }
 }

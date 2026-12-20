@@ -15,7 +15,8 @@ data class KiwixCatalogEntry(
     val checksumUrl:String?,
     val metalinkUrl:String? = null,
     val expectedSha256:String? = null,
-    val packageId:String = "kiwix.wikipedia.en"
+    val packageId:String = "kiwix.wikipedia.en",
+    val bytesExact:Boolean = false
 )
 
 object KiwixCatalogClient {
@@ -43,7 +44,7 @@ object KiwixCatalogClient {
         // Prefer the provider's geo-balanced direct address; its mirror redirect can
         // choose a working location. The Metalink mirror is a fallback only.
         val downloadUrl=entry.downloadUrl.takeIf { URI(it).path.endsWith(".zim") } ?: info.downloadUrl ?: entry.downloadUrl
-        return entry.copy(bytes=info.bytes,expectedSha256=info.sha256,metalinkUrl=null,
+        return entry.copy(bytes=info.bytes,bytesExact=true,expectedSha256=info.sha256,metalinkUrl=null,
             downloadUrl=downloadUrl,
             checksumUrl=entry.checksumUrl ?: if(info.sha256==null && URI(entry.downloadUrl).host.endsWith(".kiwix.org"))
                 entry.downloadUrl+".sha256" else null)
