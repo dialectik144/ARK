@@ -411,3 +411,40 @@ OUTSTANDING VERIFIED FINDINGS (carried forward, plus this session):
 9. Physical compressed-ZIM device gate and full physical-device review remain outstanding.
 
 CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI for `0d2f51c` and `9e12922`; SELF-VERIFIED by builder review and adversarial sub-agent review; INDEPENDENTLY AUDITED: NO for these new slices; PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started. Recommended next phase after external audit: close the trust-boundary capability finding, unify knowledge package identity across acquisition paths, then reconcile the continuity/North Star architecture with the existing engines.
+
+
+## Phase 1D cumulative handover after the development mandate (2026-12-20)
+
+Starting HEAD for this mandate: `22f1120` (CI #188). Last code SHA: `0cc5e18` (CI #191). This handover commit is documentation-only.
+
+COMPLETED SINCE THE PREVIOUS CHECKPOINT (`bc9db23`):
+- `b1eaf9b`: durable `docs/ARCHITECTURE_NORTH_STAR.md` (ARK Constitution v1.0) consolidating identity, responsibility layers, twenty constitutional principles, continuity primitives, package-platform direction and implementation discipline. `AGENTS.md` points to it as direction without overriding the execution contract.
+- `22f1120`: model recommendations now add advisory RAM-fit notes from the measured device profile, label speed expectations as file-size estimates, state which inputs are measured versus estimated, show the notes in the download confirmation, and mark/refuse an already installed model instead of silently re-downloading it.
+- `198d015`: My supplies counts items past their recorded expiry and items expiring within 30 days, ignores zero-quantity and unparseable dates, and states that it makes no safety claim.
+- `2f9ce75`: North-Star supplements (free/open core, freshness and withdrawal, multilingual support, measurable resource budgets, offline accessibility, backup versus shareable capability, durable interfaces) and a corrected README branch reference.
+- `754d285`: reader continuity - per-pack last article and scroll position, "Continue reading" on the contents page, persistent bookmarks with a toggle in the reading bar.
+- `0cc5e18`: hierarchical regional relevance - country/subdivision applicability (Australia includes NSW sources and vice versa), NSW SES tagged to New South Wales, exact region then applicable then global then other ordering, global sources never hidden.
+
+EXACT-SHA CI: #186 `bc9db23` success; #187 `b1eaf9b` success; #188 `22f1120` success; #189 `2f9ce75` success; #190 `754d285` success; #191 `0cc5e18` success. Each run executed the JVM suite, debug APK build and Android 35 emulator smoke. Links follow the pattern https://github.com/dialectik144/ARK/actions/runs/<id>; #191 is https://github.com/dialectik144/ARK/actions/runs/50620785841
+
+APK DOWNLOAD (current, expiring Actions artifact from CI #191): https://api.github.com/repos/dialectik144/ARK/actions/artifacts/17363584833/zip (`ark-debug-apk`; versionCode 9). It is debug-signed with the CI runner key and cannot update a previous installation until signing secrets are configured.
+
+OWNER ACTIONS STILL REQUIRED:
+- Stable keystore secrets: `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS`, `ARK_KEY_PASSWORD`. Without them every CI APK has a different signature and in-place update is impossible.
+- Physical-device acceptance: real Kiwix download -> verify -> install -> search/read; real model download -> install -> Ask ARK answer; reader rendering and links; restart; in-place upgrade with data retention; low-storage and interrupted-download recovery.
+- A genuine edition-matched answer-checking RULESET package/publisher remains unavailable.
+
+OUTSTANDING VERIFIED FINDINGS:
+1. Structural HIGH trust boundary: `RulesetApproval`, `RulesetAuthorityPipelineResult.Authorized` and `SemanticAuthorityRuleset` remain open caller-implementable types; a dedicated hardening slice and fresh audit are required.
+2. Knowledge edition identity still differs between catalogue downloads (`kiwix.<stem>`) and manual imports (`zim.<archiveId>`), which can break checking-file and readiness matching.
+3. Zstandard frame window size is still unbounded before decoding; only output is capped.
+4. No instrumented UI tests; no end-to-end regression for a real download -> install -> read or model download -> offline answer. Live catalogue smoke depends on network.
+5. No committed Gradle wrapper; artifacts are expiring debug APKs rather than signed release assets.
+6. Reader needs within-article find, full table-of-contents paging, asset auditing on real packs and measured responsiveness on a large archive.
+7. Physical compressed-ZIM device gate and full device acceptance remain outstanding.
+
+ALPHA-READINESS ASSESSMENT: not consumer-alpha-ready. The core offline engine is credible and emulator-verified: archive binding, exact search, formatted reading, local supplies/preparedness, knowledge directory, regional relevance, model lifecycle and unverified local drafts. What is missing for alpha is end-to-end evidence on real devices with real multi-gigabyte packs and models, stable signing for updates, and a genuine answer-checking content source. Treat it as a developer alpha suitable for structured device testing, not a general release.
+
+NEXT HIGHEST-VALUE TASKS: (1) configure stable signing and add an upgrade/data-retention smoke; (2) close the trust-boundary capability finding with a fresh audit; (3) unify knowledge edition identity across acquisition paths; (4) add a deterministic end-to-end acquisition/read/inference regression; (5) then begin Phase 2A canonical primitives from the North Star, evidence permitting.
+
+CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI through `0cc5e18`; SELF-VERIFIED by builder review plus adversarial sub-agent reviews; INDEPENDENTLY AUDITED: NO for these slices; PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started.
