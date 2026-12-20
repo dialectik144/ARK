@@ -261,7 +261,7 @@ class MainActivity : AppCompatActivity() {
  private fun archiveHasAccess(archive:JSONObject):Boolean {
   val uri = Uri.parse(archive.optString("uri"))
   if (archive.optBoolean("managed", false))
-   return runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } }.getOrDefault(false)
+   return runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } }.getOrNull() == true
   return contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
  }
 
