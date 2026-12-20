@@ -2,7 +2,7 @@
 
 Offline-first human knowledge preservation, discovery and distribution.
 
-**Status:** active Android prototype on `dev/phase1b`. Capability confidence is tracked in `CONTINUATION.md`; do not infer production readiness from branch HEAD alone.
+**Status:** active Android prototype on `dev/phase1d`. Capability confidence is tracked in `CONTINUATION.md`; do not infer production readiness from branch HEAD alone. Long-term architecture direction is recorded in `docs/ARCHITECTURE_NORTH_STAR.md`.
 
 ## Mission
 Preserve knowledge, democratise access and propagate understanding. Enable people to access and voluntarily redistribute lawful knowledge without internet, accounts or central servers.

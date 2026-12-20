@@ -61,7 +61,7 @@ Essential ARK operation must not require continuous external infrastructure. Whe
 
 ### 2. Local ownership and portability
 
-Users own their locally generated ARK state. Important user data must not become hostage to an account, subscription, cloud service, vendor or ARK server. Provide documented export and migration paths where practical, and prefer documented/open formats over opaque internal representations.
+Users own their locally generated ARK state. Important user data must not become hostage to an account, subscription, cloud service, vendor or ARK server. Provide documented export and migration paths where practical, and prefer documented/open formats over opaque internal representations. Distinguish personal backups from shareable capability packages, especially where household state is sensitive.
 
 ### 3. Offline bootstrap and capability replication
 
@@ -108,9 +108,11 @@ Do not collapse unknown, estimated, stale, conflicting, user-reported, inferred,
 
 When credible sources disagree, preserve the disagreement with context (jurisdiction, edition, evidence quality, incompleteness) instead of forcing artificial consensus or letting a model blend contradictions into a confident paragraph.
 
+Content freshness, withdrawal and replacement are first-class: a withdrawn or superseded edition must not silently remain authoritative. Multilingual and culturally appropriate expansion must be architecturally supported rather than retrofitted screen by screen, and jurisdiction should carry language and terminology where relevant.
+
 ### 11. Capability and resource dependency awareness
 
-Capabilities have prerequisites: generator without fuel is not reliable electrical capability; map without routing data is not routing; model without compatible runtime is not AI; downloaded package without verification is not trusted knowledge. Model resources as dependencies, and treat storage as a value hierarchy: critical knowledge and user-generated state outrank optional libraries, models, reproducible indexes, caches and temporary files. Never casually delete irreplaceable information to preserve disposable data.
+Capabilities have prerequisites: generator without fuel is not reliable electrical capability; map without routing data is not routing; model without compatible runtime is not AI; downloaded package without verification is not trusted knowledge. Model resources as dependencies, and treat storage as a value hierarchy: critical knowledge and user-generated state outrank optional libraries, models, reproducible indexes, caches and temporary files. Never casually delete irreplaceable information to preserve disposable data. Performance, memory, battery and storage efficiency require measurable budgets rather than claims.
 
 ### 12. Explain consequential recommendations
 
@@ -122,7 +124,7 @@ Where practical, prefer rollback, atomic replacement, recovery, migration and re
 
 ### 14. Stress-first consumer experience
 
-Emergency workflows must assume reduced attention, fear, exhaustion, shaking hands, poor lighting, disability, limited time, battery and connectivity. Prefer large meaningful actions, minimal typing, clear hierarchy, reuse of known information, calm language, explicit uncertainty, obvious freshness and progressive disclosure. Sophisticated architecture must produce simpler interaction, not more technical UI.
+Emergency workflows must assume reduced attention, fear, exhaustion, shaking hands, poor lighting, disability, limited time, battery and connectivity. Prefer large meaningful actions, minimal typing, clear hierarchy, reuse of known information, calm language, explicit uncertainty, obvious freshness and progressive disclosure. Sophisticated architecture must produce simpler interaction, not more technical UI. Accessibility commitments apply equally when the device is offline.
 
 ### 15. Progressive capability, not device exclusion
 
@@ -130,7 +132,7 @@ Degrade capability according to hardware rather than excluding lower-end devices
 
 ### 16. Content/engine separation and interoperability
 
-Updating knowledge must not require updating ARK itself; updating ARK must not require replacing knowledge; updating a model must not invalidate the library; updating maps must not invalidate preparedness configuration. Keep content, engines and user state appropriately separable, and treat import/export and portability as architectural concerns.
+Updating knowledge must not require updating ARK itself; updating ARK must not require replacing knowledge; updating a model must not invalidate the library; updating maps must not invalidate preparedness configuration. Keep content, engines and user state appropriately separable, and treat import/export and portability as architectural concerns. Document coherent interfaces for future developers: they should inherit contracts, not disconnected feature implementations.
 
 ### 17. User authority
 
@@ -142,11 +144,15 @@ Distinguish public downloaded knowledge, ordinary preferences, household invento
 
 ### 19. No fabricated availability
 
-ARK must never claim it can perform an action or access information unless that capability exists in the current environment. It must distinguish available locally, last known, user reported, currently verified and unavailable. It does not call emergency services, contact people, obtain live weather, verify road status, locate operating shelters or retrieve current hazard information unless it actually can.
+ARK must never claim it can perform an action or access information unless that capability exists in the current environment. It must distinguish available locally, last known, user reported, currently verified and unavailable. It does not call emergency services, contact people, obtain live weather, verify road status, locate operating shelters or retrieve current hazard information unless it actually can. Authoritative emergency guidance and appropriate escalation must stay clear, and ARK must never imply that it can summon help on the user's behalf.
 
 ### 20. Failure paths are first-class
 
 ARK is intended for degraded environments, so interrupted downloads, lost connectivity, low battery, low storage, process death, reboot during work, corrupt archives, partial files, stale information, unavailable GPS, incompatible models, damaged indexes and unavailable external services are normal operating conditions. Test them as seriously as successful flows.
+
+### 21. Free and open core
+
+The essential ARK application and its core resilience capabilities are intended to remain free and open source. Core emergency functionality must not depend on paid access, accounts or an internet connection. Formal software licensing decisions remain subject to owner approval, and third-party knowledge retains its own terms.
 
 ## 4. Situation and continuity
 
