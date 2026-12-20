@@ -1,4 +1,5 @@
 """Exercise the installed APK through the Android UI; keep screenshots and XML."""
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -113,8 +114,9 @@ def read_private(path):
 
 
 def corrupt_verification_index():
+    expected = "files/archive-verification/" + hashlib.sha256(FIXTURE.read_bytes()).hexdigest() + ".idx"
     indexes = [path for path in private_directory("files/archive-verification") if path.endswith(".idx")]
-    assert len(indexes) == 1, f"Expected one persisted archive index, got {indexes!r}"
+    assert indexes == [expected], f"Expected only the imported fixture's archive index, got {indexes!r}"
     path = indexes[0]
     data = bytearray(read_private(path))
     assert len(data) > 32, "Persisted verification index is unexpectedly short"
@@ -413,7 +415,7 @@ def model_lifecycle():
     stub_damaged_model()
     start()
     tab("More")
-    tap("Open offline setup", clickable=True)
+    tap("Open offline setup", clickable=True, scroll=True)
     find("Installed · ", prefix=True, scroll=True)
     find("Check model integrity", clickable=True, scroll=True)
     screenshot("16-model-metadata-only")

@@ -1857,8 +1857,9 @@ class MainActivity : AppCompatActivity() {
     require(integrity!="publisher-verified" || publisherFingerprint!=null) { BoundZimArchive.REVALIDATION_REQUIRED }
     val (header,fingerprint)=SafRandomAccessSource(contentResolver,uri).use { source ->
      val bound=BoundZimArchive.open(source,publisherFingerprint)
+     val header=bound.header
      ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
-     bound.header to bound.fingerprint
+     header to bound.fingerprint
     }
     var displayName=uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: "Knowledge pack"
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) displayName=it.getString(0) ?: displayName }
