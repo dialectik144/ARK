@@ -41,13 +41,21 @@ class ReaderActivity : AppCompatActivity() {
  private var archive:BoundZimArchive?=null
  private var header:ZimHeader?=null
  private var packageId=""
+ private var archiveUriHint=""
+ private var identity:ReaderArchiveIdentity?=null
+ @Volatile private var servedArticlePath:String?=null
+ private var currentArticle:ReadingMark?=null
+ private var lastViewedArticle:ReadingMark?=null
  private val mimeCache=mutableMapOf<Int,String>()
  private lateinit var web:WebView
  private lateinit var titleView:TextView
+ private lateinit var bookmarkButton:Button
  private var zoom=100
 
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
+  archiveUriHint=intent.getStringExtra(EXTRA_ARCHIVE_URI) ?: ""
+  prepareContinuity()
   zoom=getSharedPreferences("reader",MODE_PRIVATE).getInt("text_zoom",100)
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
@@ -72,10 +80,14 @@ class ReaderActivity : AppCompatActivity() {
   }
   val smaller=Button(this).apply { text="A−";isAllCaps=false;setOnClickListener { changeZoom(-15) } }
   val larger=Button(this).apply { text="A+";isAllCaps=false;setOnClickListener { changeZoom(15) } }
-  val bookmark=Button(this).apply { text="☆";isAllCaps=false;contentDescription="Bookmark this article";setOnClickListener { toggleBookmark() } }
+  bookmarkButton=Button(this).apply {
+   text="☆";isAllCaps=false;contentDescription="Bookmarks are available in articles"
+   isEnabled=false;alpha=0.45f
+   setOnClickListener { toggleBookmark() }
+  }
   bar.addView(back,LinearLayout.LayoutParams(-2,-2))
   bar.addView(titleView,LinearLayout.LayoutParams(0,-2,1f))
-  bar.addView(bookmark,LinearLayout.LayoutParams(-2,-2))
+  bar.addView(bookmarkButton,LinearLayout.LayoutParams(-2,-2))
   bar.addView(smaller,LinearLayout.LayoutParams(-2,-2))
   bar.addView(larger,LinearLayout.LayoutParams(-2,-2))
   web=WebView(this)
@@ -105,13 +117,33 @@ class ReaderActivity : AppCompatActivity() {
    textZoom=zoom
   }
   web.setBackgroundColor(Color.parseColor("#F7F9F8"))
+  web.viewTreeObserver.addOnScrollChangedListener {
+   val article=currentArticle ?: return@addOnScrollChangedListener
+   val articlePath=ReaderContinuity.canonicalArticlePath(article.url) ?: return@addOnScrollChangedListener
+   if(articlePath!=servedArticlePath) return@addOnScrollChangedListener
+   val updated=article.copy(scroll=web.scrollY.coerceAtLeast(0),
+    title=(web.title ?: article.title).replace('\n',' '))
+   currentArticle=updated
+   lastViewedArticle=updated
+  }
   web.webViewClient=object:WebViewClient() {
    override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse? =
     serve(request.url,request.isForMainFrame)
 
    override fun onPageFinished(view:WebView,url:String) {
-    val history=loadHistory()
-    if(history!=null && history.url==url) view.scrollTo(0,history.scroll)
+    val path=ReaderContinuity.canonicalArticlePath(url)
+    if(path!=null && path==servedArticlePath) {
+     val title=(view.title ?: path).replace('\n',' ')
+     val mark=ReadingMark(url,view.scrollY,title)
+     currentArticle=mark
+     lastViewedArticle=mark
+     val history=loadHistory()
+     if(history!=null && ReaderContinuity.canonicalArticlePath(history.url)==path)
+      view.scrollTo(0,history.scroll)
+    } else {
+     currentArticle=null
+    }
+    refreshBookmarkButton(url)
    }
 
    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
@@ -131,16 +163,18 @@ class ReaderActivity : AppCompatActivity() {
    val result=runCatching {
     val record=findArchive(uri) ?: error("This knowledge pack is no longer in the library.")
     openBound(record)
+    val requested=intent.getStringExtra(EXTRA_ENTRY_PATH)?.trim('/')
+    val resolved=if(requested.isNullOrBlank()) null else synchronized(lock) {
+     header?.let { probed -> resolveAny(probed,requested) }
+    }
+    val path=resolved?.let { it.namespace+"/"+it.path } ?: requested
+    if(path.isNullOrBlank()) "https://$READER_HOST/" else "https://$READER_HOST/"+Uri.encode(path,"/")
    }
    runOnUiThread {
     if(isDestroyed) return@runOnUiThread
-    result.onSuccess {
-     val requested=intent.getStringExtra(EXTRA_ENTRY_PATH)?.trim('/')
-     val resolved=if(requested.isNullOrBlank()) null else synchronized(lock) {
-      header?.let { probed -> resolveAny(probed,requested) }
-     }
-     val path=resolved?.let { it.namespace+"/"+it.path } ?: requested
-     val target=if(path.isNullOrBlank()) "https://$READER_HOST/" else "https://$READER_HOST/"+Uri.encode(path,"/")
+    result.onSuccess { target ->
+     servedArticlePath=null
+     currentArticle=null
      web.loadUrl(target)
     }.onFailure { showMessage("Couldn’t open this knowledge pack.\n"+(it.message ?: "")) }
    }
@@ -155,11 +189,45 @@ class ReaderActivity : AppCompatActivity() {
    .firstOrNull { it.optString("uri")==uri }
  }
 
+ private fun archiveIdentity(record:JSONObject?):ReaderArchiveIdentity? {
+  val id=record?.optString("packageId")?.takeIf { it.isNotBlank() } ?: return null
+  val hash=record.optString("contentSha256")
+  if(!hash.matches(Regex("[a-f0-9]{64}"))) return null
+  return ReaderArchiveIdentity(id,hash)
+ }
+
+ private fun prepareContinuity() {
+  identity=archiveIdentity(findArchive(archiveUriHint))
+  migrateLegacyContinuity()
+ }
+
+ private fun migrateLegacyContinuity() {
+  val id=identity ?: return
+  val prefs=getSharedPreferences("reader",MODE_PRIVATE)
+  val historyKey="last."+id.storageKey()
+  val bookmarkKey="bookmarks."+id.storageKey()
+  val editor=prefs.edit()
+  if(prefs.getString(historyKey,null)==null) {
+   ReaderContinuity.legacyHistory(prefs.getString("last:"+archiveUriHint,null))?.let {
+    editor.putString(historyKey,ReaderContinuity.encodeHistory(it))
+   }
+  }
+  if(prefs.getString(bookmarkKey,null)==null) {
+   val legacy=ReaderContinuity.legacyBookmarks(prefs.getString("bookmarks:"+archiveUriHint,null))
+   if(legacy.isNotEmpty()) editor.putString(bookmarkKey,ReaderContinuity.encodeBookmarks(legacy))
+  }
+  editor.remove("last:"+archiveUriHint).remove("bookmarks:"+archiveUriHint).apply()
+ }
+
  private fun openBound(record:JSONObject) {
   val bytes=record.optLong("contentBytes",-1)
   val hash=record.optString("contentSha256")
   packageId=record.optString("packageId")
-  require(bytes>0 && hash.isNotBlank() && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
+  require(bytes>0 && hash.matches(Regex("[a-f0-9]{64}")) && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
+  if(identity==null) {
+   identity=ReaderArchiveIdentity(packageId,hash)
+   migrateLegacyContinuity()
+  }
   val uri=Uri.parse(record.optString("uri"))
   val local=record.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it) }
    ?.takeIf { record.optBoolean("managed",false) && it.isFile }
@@ -211,19 +279,31 @@ class ReaderActivity : AppCompatActivity() {
   val path=Uri.decode(url.encodedPath ?: "/").trim('/')
   synchronized(lock) {
    return runCatching {
-    if(path.isBlank()) return@runCatching indexPage(bound,probed)
+    if(path.isBlank()) {
+     if(mainFrame) servedArticlePath=null
+     return@runCatching indexPage(bound,probed)
+    }
     val entry=resolve(bound,probed,path)
-     ?: return@runCatching textResponse(404,"This article was not found in the pack.")
+     ?: run {
+      if(mainFrame) servedArticlePath=null
+      return@runCatching textResponse(404,"This article was not found in the pack.")
+     }
     val resolved=ZimDirectory.resolveRedirect(bound,probed,entry)
-    if(resolved.kind!=ZimEntryKind.CONTENT)
+    if(resolved.kind!=ZimEntryKind.CONTENT) {
+     if(mainFrame) servedArticlePath=null
      return@runCatching textResponse(404,"This link does not point to article content.")
+    }
     val read=ZimCluster.readBlobWithProvenance(bound,probed,resolved,packageId,bound.fingerprint.sha256)
     val mime=mimeType(bound,probed,resolved.mimeType) ?: "application/octet-stream"
-    if(mainFrame && !renderable(mime))
+    if(mainFrame && !renderable(mime)) {
+     servedArticlePath=null
      return@runCatching textResponse(415,"ARK cannot display this content type offline: "+mime)
+    }
+    if(mainFrame) servedArticlePath=path
     WebResourceResponse(mime,if(mime.startsWith("text/") || mime.contains("html")) "utf-8" else null,
      ByteArrayInputStream(read.bytes))
    }.getOrElse {
+    if(mainFrame) servedArticlePath=null
     if(it is IllegalArgumentException && it.message==BoundZimArchive.REVALIDATION_REQUIRED)
      ArchiveVerificationIndex.delete(filesDir,bound.fingerprint)
     textResponse(500,"Could not read this article.\n"+(it.message ?: ""))
@@ -302,52 +382,70 @@ class ReaderActivity : AppCompatActivity() {
  private fun escape(value:String)=value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
   .replace("\"","&quot;")
 
- private data class ReadingPosition(val url:String,val scroll:Int,val title:String)
- private fun historyKey()="last:"+intent.getStringExtra(EXTRA_ARCHIVE_URI)
- private fun bookmarkKey()="bookmarks:"+intent.getStringExtra(EXTRA_ARCHIVE_URI)
+ private fun historyKey():String?=identity?.let { "last."+it.storageKey() }
+ private fun bookmarkKey():String?=identity?.let { "bookmarks."+it.storageKey() }
 
- private fun loadHistory():ReadingPosition? {
-  val parts=getSharedPreferences("reader",MODE_PRIVATE).getString(historyKey(),null)?.split('\n',limit=3)
-   ?: return null
-  if(parts.size<2) return null
-  val url=parts[0].takeIf { it.startsWith("https://$READER_HOST/") } ?: return null
-  return ReadingPosition(url,parts[1].toIntOrNull() ?: 0,parts.getOrElse(2) { "Continue reading" })
+ private fun loadHistory():ReadingMark? {
+  val key=historyKey() ?: return null
+  return ReaderContinuity.decodeHistory(getSharedPreferences("reader",MODE_PRIVATE).getString(key,null))
  }
 
  private fun saveHistory() {
   if(!::web.isInitialized) return
-  val url=web.url ?: return
-  if(!url.startsWith("https://$READER_HOST/")) return
+  val mark=lastViewedArticle ?: return
+  val key=historyKey() ?: return
+  val currentPath=ReaderContinuity.canonicalArticlePath(web.url ?: "")
+  val saved=if(currentPath!=null && currentPath==ReaderContinuity.canonicalArticlePath(mark.url))
+   mark.copy(scroll=web.scrollY.coerceAtLeast(0),
+    title=(web.title ?: mark.title).replace('\n',' '))
+  else mark
+  if(!ReaderContinuity.validArticleMark(saved)) return
   getSharedPreferences("reader",MODE_PRIVATE).edit()
-   .putString(historyKey(),url+"\n"+web.scrollY+"\n"+(web.title ?: "").replace("\n"," ")).apply()
+   .putString(key,ReaderContinuity.encodeHistory(saved)).apply()
  }
 
- private fun loadBookmarks():List<ReadingPosition> {
-  val raw=getSharedPreferences("reader",MODE_PRIVATE).getString(bookmarkKey(),"") ?: return emptyList()
-  return raw.split('\n').filter { it.isNotBlank() }.mapNotNull { line ->
-   val parts=line.split('\t',limit=2)
-   if(parts.size<2 || !parts[0].startsWith("https://$READER_HOST/")) null
-   else ReadingPosition(parts[0],0,parts[1])
+ private fun loadBookmarks():List<ReadingMark> {
+  val key=bookmarkKey() ?: return emptyList()
+  return ReaderContinuity.decodeBookmarks(getSharedPreferences("reader",MODE_PRIVATE).getString(key,""))
+ }
+
+ private fun refreshBookmarkButton(url:String) {
+  val path=ReaderContinuity.canonicalArticlePath(url)
+  val available=path!=null && path==servedArticlePath
+  val marked=available && ReaderContinuity.bookmarked(loadBookmarks(),url)
+  bookmarkButton.isEnabled=available
+  bookmarkButton.alpha=if(available) 1f else 0.45f
+  bookmarkButton.text=if(marked) "★" else "☆"
+  bookmarkButton.contentDescription=when {
+   !available -> "Bookmarks are available in articles"
+   marked -> "Remove bookmark"
+   else -> "Bookmark this article"
   }
  }
 
  private fun toggleBookmark() {
   val url=web.url ?: return
-  if(!url.startsWith("https://$READER_HOST/")) return
+  val path=ReaderContinuity.canonicalArticlePath(url) ?: return
+  if(path!=servedArticlePath) { refreshBookmarkButton(url); return }
+  val key=bookmarkKey() ?: return
   val current=loadBookmarks()
-  val exists=current.any { it.url==url }
-  val next=if(exists) current.filterNot { it.url==url }
-   else current+ReadingPosition(url,0,(web.title ?: url).replace("\n"," "))
+  val exists=ReaderContinuity.bookmarked(current,url)
+  val title=(currentArticle?.title ?: web.title ?: path).replace('\n',' ')
+  val next=ReaderContinuity.toggleBookmark(current,url,title)
   getSharedPreferences("reader",MODE_PRIVATE).edit()
-   .putString(bookmarkKey(),next.joinToString("\n") { it.url+"\t"+it.title }).apply()
+   .putString(key,ReaderContinuity.encodeBookmarks(next)).apply()
+  refreshBookmarkButton(url)
   android.widget.Toast.makeText(this,if(exists) "Bookmark removed" else "Bookmarked",android.widget.Toast.LENGTH_SHORT).show()
-  if(web.url=="https://$READER_HOST/") web.reload()
  }
 
  private fun changeZoom(delta:Int) {
   zoom=(zoom+delta).coerceIn(70,200)
   web.settings.textZoom=zoom
   getSharedPreferences("reader",MODE_PRIVATE).edit().putInt("text_zoom",zoom).apply()
+ }
+
+ private fun savedHistoryBeforeDestroy() {
+  if(::web.isInitialized) runCatching { saveHistory() }
  }
 
  private fun showMessage(message:String) {
@@ -363,6 +461,7 @@ class ReaderActivity : AppCompatActivity() {
  }
 
  override fun onDestroy() {
+  savedHistoryBeforeDestroy()
   worker.shutdownNow()
   synchronized(lock) { source?.close() }
   source=null;archive=null;header=null
