@@ -129,7 +129,7 @@ object KiwixOpdsParser {
             ?: return null
         return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull()?.takeIf { it>0 },
             direct.toString(),checksum,uri.toString().takeIf { metalink },
-            packageId="kiwix."+edition.lowercase())
+            packageId=KnowledgeIdentity.kiwixPackageIdForEdition(edition))
     }
 
     private fun downloadUri(href:String):URI? {

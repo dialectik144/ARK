@@ -60,7 +60,7 @@ object ReadinessCatalog {
 object ReadinessEngine {
     fun plan(profile:ScenarioProfile, installed:Set<String>):PreparationPlan {
         fun isInstalled(pkg:KnowledgePackage):Boolean=installed.any { id ->
-            id==pkg.id || (pkg.id=="kiwix.wikipedia.en" && id.startsWith("kiwix.wikipedia_"))
+            KnowledgeIdentity.matchesFamily(id,pkg.id)
         }
         val ranked=ReadinessCatalog.packages.filterNot { isInstalled(it) }.sortedWith(
             compareBy<KnowledgePackage> { if(it.id=="kiwix.wikipedia.en") 0 else 1 }

@@ -142,6 +142,7 @@ class MainActivity : AppCompatActivity() {
    }
   })
   try { val a=JSONArray(prefs.getString("archives","[]") ?: "[]"); for(i in 0 until a.length()) archives.add(a.getJSONObject(i)) } catch (_: Exception) { status.text="Saved library metadata could not be loaded." }
+  if(migrateArchiveIdentities()) saveNow()
   render()
   handleIncoming(intent)
  }
@@ -168,6 +169,15 @@ class MainActivity : AppCompatActivity() {
  }
  private fun save() { prefs.edit().putString("archives",JSONArray(archives).toString()).apply() }
  private fun saveNow() { prefs.edit().putString("archives",JSONArray(archives).toString()).commit() }
+ private fun migrateArchiveIdentities():Boolean {
+  var changed=false
+  archives.forEach { archive ->
+   val current=archive.optString("packageId")
+   val migrated=KnowledgeIdentity.migrateImportedPackageId(current,archive.optString("name"),archive.optString("archiveId"))
+   if(migrated!=null) { archive.put("packageId",migrated); changed=true }
+  }
+  return changed
+ }
 
  private fun navigate(destination: ArkPage) {
   if (page == destination) {
@@ -279,7 +289,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun archiveHasBinding(archive:JSONObject):Boolean =
-  archive.optLong("contentBytes", -1) > 0 && archive.optString("contentSha256").isNotBlank() && archive.optString("packageId").isNotBlank()
+  archive.optLong("contentBytes", -1) > 0 && KnowledgeIdentity.validRevision(archive.optString("contentSha256")) && archive.optString("packageId").isNotBlank()
 
  /** Releases access and clears the managed file for an entry that is being replaced or removed. */
  private fun retireArchive(archive:JSONObject) {
@@ -520,7 +530,10 @@ class MainActivity : AppCompatActivity() {
    val excerpt = match.evidence.text.take(240).dropLastWhile { it.isHighSurrogate() }
    card.addView(ui.label(if (excerpt.length < match.evidence.text.length) excerpt + "…" else excerpt))
    card.addView(ui.button("View source") { showDetails("Source details", sourceDetails(match.evidence.source) + "\n\n" + match.evidence.text) })
-   val pack = archives.firstOrNull { it.optString("packageId") == match.evidence.source.packageId }
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     match.evidence.source.packageId,match.evidence.source.revision)
+   }
    if (pack != null) card.addView(ui.button("Read article") {
     openReader(pack, match.evidence.source.documentId, match.evidence.source.documentId)
    })
@@ -914,7 +927,10 @@ class MainActivity : AppCompatActivity() {
     excerptCard.addView(ui.button("View source") {
      showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
     })
-    val pack = archives.firstOrNull { it.optString("packageId") == excerpt.source.packageId }
+    val pack = archives.firstOrNull { archive ->
+     KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+      excerpt.source.packageId,excerpt.source.revision)
+    }
     if (pack != null) excerptCard.addView(ui.button("Read article") {
      openReader(pack, excerpt.source.documentId, excerpt.articleTitle)
     })
@@ -1631,7 +1647,7 @@ class MainActivity : AppCompatActivity() {
   val bytes=archive.optLong("contentBytes",-1)
   val hash=archive.optString("contentSha256")
   val packageId=archive.optString("packageId")
-  require(bytes>0 && hash.isNotBlank() && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
+  require(bytes>0 && KnowledgeIdentity.validRevision(hash) && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
   val uri=Uri.parse(archive.optString("uri"))
   val local=archive.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it) }
    ?.takeIf { archive.optBoolean("managed",false) && it.isFile }
@@ -1768,9 +1784,10 @@ class MainActivity : AppCompatActivity() {
      ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
      bound.header to bound.fingerprint
     }
-    var name="Knowledge pack"
-    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
-    JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
+    var displayName=uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: "Knowledge pack"
+    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) displayName=it.getString(0) ?: displayName }
+    val resolvedPackageId=packageId ?: KnowledgeIdentity.importedArchivePackageId(displayName,header.archiveId)
+    JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: displayName).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",resolvedPackageId).put("archiveId",header.archiveId).put("integrity",integrity)
      .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
      .put("localPath",localPath ?: "").put("downloadId",downloadId ?: -1L)
    }
