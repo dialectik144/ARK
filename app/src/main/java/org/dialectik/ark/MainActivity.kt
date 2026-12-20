@@ -1470,6 +1470,14 @@ class MainActivity : AppCompatActivity() {
     coverage.forEach { entry -> card.addView(ui.label(entry.category.label+" — "+entry.summary)) }
     card.addView(ui.button("Change household size") { if(!busy) chooseHouseholdSize() })
    }
+   val expiry=SupplyCatalog.expirySummary(all.map { it.second },java.time.LocalDate.now())
+   if(expiry.expired>0 || expiry.expiringSoon>0) {
+    val message=buildList {
+     if(expiry.expired>0) add(expiry.expired.toString()+" past the recorded expiry date")
+     if(expiry.expiringSoon>0) add(expiry.expiringSoon.toString()+" expiring within 30 days")
+    }.joinToString(" · ")
+    ui.card(list,"Expiry check",message+". Recorded dates only; check the item itself.")
+   }
   }
   entries.forEach { (index,item) ->
    val card=ui.card(list,item.name,supplySummary(item))

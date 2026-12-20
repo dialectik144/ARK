@@ -35,6 +35,9 @@ data class SupplyCoverage(
  val summary:String
 )
 
+/** Counts recorded dates only; it makes no claim about whether an item is still safe. */
+data class ExpirySummary(val expired:Int,val expiringSoon:Int,val nextExpiry:String?)
+
 /**
  * Deterministic household supply defaults, categorisation and cautious
  * coverage estimates. Nothing here is a medical or emergency ration authority.
@@ -183,6 +186,18 @@ object SupplyCatalog {
    }
    SupplyCoverage(category,matching.size,summary)
   }
+ }
+
+ fun expirySummary(items:List<SupplyItem>,today:java.time.LocalDate,soonDays:Long=30):ExpirySummary {
+  val dates=items.filter { it.quantity>0 }.mapNotNull { item ->
+   item.expiry.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+  }
+  val soon=today.plusDays(soonDays.coerceAtLeast(0))
+  return ExpirySummary(
+   expired=dates.count { it.isBefore(today) },
+   expiringSoon=dates.count { !it.isBefore(today) && !it.isAfter(soon) },
+   nextExpiry=dates.filter { !it.isBefore(today) }.minOrNull()?.toString()
+  )
  }
 
  fun matchesQuery(item:SupplyItem,query:String):Boolean {

@@ -75,6 +75,21 @@ class SupplyCatalogTest {
   assertNull(SupplyCatalog.waterDays(10.0,0))
  }
 
+ @Test fun expirySummarySeparatesExpiredFromUpcomingDates() {
+  val today=java.time.LocalDate.of(2026,12,20)
+  val items=listOf(
+   SupplyItem("Medicine",1.0,"items",SupplyCategory.HEALTH,"2026-12-19"),
+   SupplyItem("Rice",2.0,"kg",SupplyCategory.FOOD,"2027-01-10"),
+   SupplyItem("Water",4.0,"L",SupplyCategory.WATER,"2028-01-01"),
+   SupplyItem("Used item",0.0,"items",SupplyCategory.OTHER,"2026-12-01"),
+   SupplyItem("No date",1.0,"items",SupplyCategory.OTHER,"")
+  )
+  val summary=SupplyCatalog.expirySummary(items,today)
+  assertEquals(1,summary.expired)
+  assertEquals(1,summary.expiringSoon)
+  assertEquals("2027-01-10",summary.nextExpiry)
+ }
+
  @Test fun searchMatchesNameCategoryLocationAndExpiry() {
   val item=SupplyItem("Water",12.0,"L",SupplyCategory.WATER,"2027-01-15","Kitchen shelf")
   assertTrue(SupplyCatalog.matchesQuery(item,"water kitchen"))
