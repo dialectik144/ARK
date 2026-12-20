@@ -58,8 +58,14 @@ object ZimDirectory {
         val variants=listOf(needle,needle.replace(' ','_'),needle.replaceFirstChar { it.titlecase() },needle.lowercase(),needle.lowercase().replace(' ','_'))
             .distinct()
         for(variant in variants) findByPath(source,header,variant)?.let { return it }
-        for(variant in listOf(needle,needle.replaceFirstChar { it.titlecase() },needle.lowercase()).distinct())
-            findByTitle(source,header,variant)?.let { return it }
+        val titleVariants=listOf(needle,needle.replaceFirstChar { it.titlecase() },needle.lowercase()).distinct()
+        if(header.hasLegacyTitleTable) {
+            for(variant in titleVariants) findByTitle(source,header,variant)?.let { return it }
+        } else {
+            // Resolve and decompress the title listing once per query instead of once per variant.
+            val listing=loadTitleListing(source,header) ?: return null
+            for(variant in titleVariants) findInListing(listing,header,variant)?.let { return it }
+        }
         return null
     }
 
@@ -134,22 +140,35 @@ object ZimDirectory {
 
     /** Current archives list article entry numbers in title order inside `X/listing/titleOrdered/v1`. */
     private fun findByTitleListing(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
+        val listing=loadTitleListing(source,header) ?: return null
+        return findInListing(listing,header,title)
+    }
+
+    private class TitleListing(val source:RandomAccessSource,val span:Pair<Long,Long>?,val blob:ByteArray?,val count:Long)
+
+    private fun loadTitleListing(source:RandomAccessSource,header:ZimHeader):TitleListing? {
         val listing=findByPath(source,header,'X',TITLE_LISTING_PATH) ?: return null
         require(listing.kind==ZimEntryKind.CONTENT) { "Title listing is not content." }
         val span=ZimCluster.uncompressedBlobSpan(source,header,listing)
         val blob=if(span==null) ZimCluster.readBlob(source,header,listing) else null
         val count=(span?.second ?: blob!!.size.toLong())/4
+        return TitleListing(source,span,blob,count)
+    }
+
+    private fun findInListing(listing:TitleListing,header:ZimHeader,title:String):ZimEntry? {
         fun entryAt(position:Long):Long {
-            val bytes=if(span!=null) ByteArray(4).also { require(source.read(span.first+position*4,it)==4) { "Could not read title listing." } }
-                else blob!!.copyOfRange((position*4).toInt(),(position*4).toInt()+4)
+            val span=listing.span
+            val bytes=if(span!=null)
+                ByteArray(4).also { require(listing.source.read(span.first+position*4,it)==4) { "Could not read title listing." } }
+            else listing.blob!!.copyOfRange((position*4).toInt(),(position*4).toInt()+4)
             val value=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
             require(value<header.entries) { "Title listing points outside the archive." }
             return value
         }
-        var low=0L; var high=count-1
+        var low=0L; var high=listing.count-1
         while(low<=high) {
             val mid=low+(high-low)/2
-            val entry=readEntry(source,header,entryAt(mid))
+            val entry=readEntry(listing.source,header,entryAt(mid))
             val comparison=compareUtf8(entry.title,title)
             when {
                 comparison<0 -> low=mid+1

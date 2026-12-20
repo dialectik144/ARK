@@ -21,6 +21,10 @@ The last cluster is bounded by the ZIM checksum position; earlier clusters are b
 
 Installed ZIM entries bind their package ID to the archive's byte length and SHA-256. Exact search and library previews scan the reopened SAF document against that binding and check the chunks they actually parse. They use the archive SHA-256 as the source revision. Files stay in place. Existing entries without a binding require re-import. Downloads previously verified by a saved flag alone require publisher checksum verification again before verified registration. Local imports establish a content binding under the user's local selection policy. Publisher-verified registration additionally matches the recorded publisher size and digest against the same content.
 
+## Repeated archive access
+
+A full content scan is required once to establish the exact length, SHA-256 and per-chunk identity of an installed archive. ARK persists that chunk identity in app storage keyed by the exact archive SHA-256 and length. Later openings of the same bound content load the identity and validate each 1 MiB chunk as it is actually read, instead of rescanning a multi-gigabyte archive. The index is never trust by itself: it is accepted only for the exact stored content identity, every read chunk is still checked, and a missing, truncated, stale or mismatched index falls back to a full scan. A failed chunk check discards the index and reports revalidation required. Progress and interruption are observed during a full scan.
+
 Each provenance-aware blob read returns extracted blob bytes (after cluster decompression where applicable) plus a SourceRef identifying package, document path, archive revision identity, and cluster/blob span. The library currently presents a bounded UTF-8 decoded source preview (up to 4,000 characters, potentially with replacement characters for invalid UTF-8), separately from the control-character-normalized and trimmed readable preview. Neither is byte-for-byte archive storage or a full original-document renderer; neither is synthesis. The archive remains unchanged.
 
 ## Dependency correction

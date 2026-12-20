@@ -67,6 +67,48 @@ class BoundZimArchiveTest {
   }
  }
 
+ @Test fun cachedChunkIdentitySkipsTheScanButStillChecksEveryRead() {
+  val file=storage.newFile("cached.zim")
+  val bytes=ByteArray(1024*1024+7) { (it%251).toByte() }
+  file.writeBytes(bytes)
+  val first=readFile(file) { source -> BoundZimArchive.open(source) }
+  val hashes=first.chunkHashesSnapshot()
+  var readBytes=0L
+  readFile(file) { source ->
+   val counted=RandomAccessSource { position,buffer ->
+    source.read(position,buffer).also { if(it>0) readBytes+=it }
+   }
+   val bound=BoundZimArchive.open(counted,first.fingerprint,hashes)
+   assertEquals(0L,readBytes)
+   assertEquals(16,bound.read(0,ByteArray(16)))
+   assertTrue(readBytes<=1024*1024L)
+  }
+ }
+
+ @Test fun cachedChunkIdentityStillRejectsChangedContent() {
+  val file=storage.newFile("changed.zim")
+  file.writeBytes(ByteArray(1024*1024+7) { 1 })
+  val first=readFile(file) { source -> BoundZimArchive.open(source) }
+  val hashes=first.chunkHashesSnapshot()
+  RandomAccessFile(file,"rw").use { it.seek(0);it.write(2) }
+  readFile(file) { source ->
+   val bound=BoundZimArchive.open(source,first.fingerprint,hashes)
+   val failure=assertThrows(IllegalArgumentException::class.java) { bound.read(0,ByteArray(1)) }
+   assertEquals(BoundZimArchive.REVALIDATION_REQUIRED,failure.message)
+  }
+ }
+
+ @Test fun cachedIdentityWithTheWrongChunkCountIsRejected() {
+  val file=storage.newFile("count.zim")
+  file.writeBytes(ByteArray(1024*1024+7) { 3 })
+  val first=readFile(file) { source -> BoundZimArchive.open(source) }
+  val hashes=first.chunkHashesSnapshot()
+  readFile(file) { source ->
+   assertThrows(IllegalArgumentException::class.java) { BoundZimArchive.open(source,first.fingerprint,hashes.dropLast(1)) }
+   assertThrows(IllegalArgumentException::class.java) { BoundZimArchive.open(source,null,hashes) }
+  }
+ }
+
  private fun <T> readFile(file:File,read:(RandomAccessSource)->T):T =
   RandomAccessFile(file,"r").use { input ->
    read(RandomAccessSource { position,buffer ->

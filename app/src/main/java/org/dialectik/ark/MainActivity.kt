@@ -1605,10 +1605,31 @@ class MainActivity : AppCompatActivity() {
   val local=archive.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it) }
    ?.takeIf { archive.optBoolean("managed",false) && it.isFile }
   val openUri=if(local!=null) Uri.fromFile(local) else uri
+  val fingerprint=ArchiveFingerprint(bytes,hash)
   return SafRandomAccessSource(contentResolver,openUri).use { source ->
-   val bound=BoundZimArchive.open(source,ArchiveFingerprint(bytes,hash))
-   read(bound,bound.header,packageId)
+   val cached=ArchiveVerificationIndex.load(filesDir,fingerprint)
+   val bound=BoundZimArchive.open(source,fingerprint,cached,::archiveScanProgress)
+   if(cached==null) ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
+   try {
+    read(bound,bound.header,packageId)
+   } catch(t:IllegalArgumentException) {
+    // A stale index must not permanently block a freshly re-verified file.
+    if(cached!=null && t.message==BoundZimArchive.REVALIDATION_REQUIRED) ArchiveVerificationIndex.delete(filesDir,fingerprint)
+    throw t
+   }
   }
+ }
+
+ private var lastArchiveProgressAt=0L
+ private fun archiveScanProgress(position:Long,total:Long):Boolean {
+  val now=android.os.SystemClock.elapsedRealtime()
+  if(position>0 && now-lastArchiveProgressAt<500) return !Thread.currentThread().isInterrupted
+  lastArchiveProgressAt=now
+  runOnUiThread {
+   if(!isDestroyed) status.text="Verifying knowledge content: "+formatBytes(position)+
+    (if(total>0) " of "+formatBytes(total) else "")+"…"
+  }
+  return !Thread.currentThread().isInterrupted
  }
  private fun checkAccess(archive:JSONObject) {
   busy=true; status.text="Checking pack access…"
