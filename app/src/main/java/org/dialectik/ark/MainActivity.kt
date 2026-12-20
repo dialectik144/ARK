@@ -932,15 +932,28 @@ class MainActivity : AppCompatActivity() {
   val shown=entries.filter { it.bytes <= 8L*1024*1024*1024 }.take(6)
   if(shown.isEmpty()) { report("No downloadable model fits ARK’s current model limit."); return }
   val plan=ModelCatalogPlanner.plan(shown, DeviceProfileCollector.collect(this), modelPreference())
-  val labels=shown.map { entry ->
-   val option=plan.options.firstOrNull { it.entry==entry }
-   listOfNotNull(entry.title, formatBytes(entry.bytes),
-    "Recommended".takeIf { option?.recommended==true },
-    "Not compatible".takeIf { option?.eligible==false }).joinToString(" · ")
-  }.toTypedArray()
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI").setMessage(plan.explanation)
-   .setItems(labels) { _,which -> confirmModelDownload(plan.options.first { it.entry==shown[which] }) }
-   .setNegativeButton("Cancel",null).show()
+  // AppCompat suppresses setItems whenever setMessage is present, so show the
+  // explanation and choices together in an explicit scrollable custom view.
+  val container=LinearLayout(this).apply {
+   orientation=LinearLayout.VERTICAL
+   setPadding(ui.dp(24),ui.dp(8),ui.dp(24),ui.dp(8))
+  }
+  container.addView(ui.label(plan.explanation))
+  lateinit var dialog:androidx.appcompat.app.AlertDialog
+  shown.forEach { entry ->
+   val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
+   val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
+    "Recommended".takeIf { option.recommended },
+    "Not compatible".takeIf { !option.eligible }).joinToString(" · ")
+   container.addView(ui.button(label) {
+    dialog.dismiss()
+    confirmModelDownload(option)
+   })
+  }
+  dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI")
+   .setView(ScrollView(this).apply { addView(container) })
+   .setNegativeButton("Cancel",null).create()
+  dialog.show()
  }
  private fun confirmModelDownload(option:ModelCatalogOption) {
   val entry=option.entry
