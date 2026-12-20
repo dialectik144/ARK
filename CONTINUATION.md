@@ -380,3 +380,34 @@ OPEN VERIFIED FINDINGS (not fixed here):
 11. Physical compressed-ZIM device gate and full physical-device review remain outstanding.
 
 CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI for the commits above; SELF-VERIFIED by builder review and adversarial sub-agent review; INDEPENDENTLY AUDITED: NO for these new slices (the `9586fc1` review is a read-only investigation, not a final audit); PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started.
+
+
+## Phase 1D archive performance, reader and external-audit response (2026-12-20, later session)
+
+Starting HEAD: `ceb7f9d` (CI #183 green). Last code SHA: `9e12922` (CI #185 green). This handover commit is documentation-only.
+
+- LARGE-ARCHIVE PERFORMANCE (`0d2f51c`, CI #184): reopening a bound archive used to hash the whole file before every search or preview. The first fully verified scan now persists its per-chunk SHA-256 identity in app storage, keyed by the exact archive length and content digest. Later opens validate each 1 MiB chunk as it is read instead of rescanning. The index is accepted only for that exact identity, every read chunk is still checked, a stale or corrupt index is discarded, and a missing/mismatched index falls back to a full scan. Full scans report throttled progress and honour interruption. Import persists the index immediately. The modern title listing is resolved and decompressed once per query instead of once per spelling variant.
+- MEASURED EVIDENCE: `BoundZimArchiveTest.cachedChunkIdentitySkipsTheScanButStillChecksEveryRead` proves zero bytes are read at open when the chunk identity is cached, and that a 16-byte read touches only the first chunk; `cachedChunkIdentityStillRejectsChangedContent` proves a mutated chunk still fails. `ArchiveVerificationIndexTest` covers exact-fingerprint round-trip, wrong chunk count, truncation and selective deletion. No wall-clock benchmark was measured in this environment; do not claim a speed number.
+- CONSUMER READER (`9e12922`, CI #185): new `ReaderActivity` renders installed ZIM articles as formatted offline WebView pages. JavaScript is disabled, network loads are blocked, file/content access is off, and only `https://ark.reader` resources are served from the bound archive with its verified chunk identity. Internal links stay in the reader, history and system back work, text zoom persists, missing/unsupported/error content is explained, and Library plus search results open a contents page or a specific article. An independent read-only review of the implementation was reconciled before pushing (namespace resolution, `+` decoding, teardown race, progress, stale index, origin checks, unsupported MIME, smoke assertions).
+
+EXACT-SHA CI: #184 on `0d2f51c` success; #185 on `9e12922` success (build, JVM suite, debug APK, Android 35 smoke). Links: https://github.com/dialectik144/ARK/actions/runs/50610934225 and https://github.com/dialectik144/ARK/actions/runs/50613541260
+
+APK DOWNLOAD (current, expiring Actions artifact): https://api.github.com/repos/dialectik144/ARK/actions/artifacts/17360219531/zip (name `ark-debug-apk`; unzip for `app-debug.apk`, versionCode 9). It is debug-signed with the CI runner key and cannot update a previous installation until the signing secrets are configured.
+
+OWNER ACTIONS STILL REQUIRED:
+- Provide a stable keystore through repository secrets `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS`, `ARK_KEY_PASSWORD`. The build already consumes them. Without them, installs over an existing ARK fail with a signature conflict; the first stably signed APK may still need one uninstall unless the original key exists.
+- Physical-device verification of real Kiwix download -> verify -> install -> search/read, real model download -> install -> Ask ARK response, reader rendering on the target phone, restart and in-place upgrade with data retention.
+- A genuine edition-matched answer-checking RULESET publisher/package remains unavailable; do not synthesize one.
+
+OUTSTANDING VERIFIED FINDINGS (carried forward, plus this session):
+1. Structural HIGH trust boundary: `RulesetApproval`, `RulesetAuthorityPipelineResult.Authorized` and `SemanticAuthorityRuleset` remain open caller-implementable types. Needs a dedicated capability-hardening slice and fresh independent audit.
+2. The same knowledge edition can receive different package IDs by acquisition path (`kiwix.<stem>` vs `zim.<archiveId>`), breaking checking-file and readiness matching across paths.
+3. Zstandard frame window size is still not bounded before decoding; only decompressed output is capped.
+4. Model compatibility ranks API/ABI/storage but not RAM; runtime initialization remains the only memory check.
+5. Home/Ask readiness still uses lightweight unverified model metadata.
+6. No instrumented UI tests; the Android smoke is the only UI coverage and the live catalogue checks depend on network. There is still no end-to-end regression for a real download -> install -> read or a model download -> offline answer.
+7. No committed Gradle wrapper; artifact delivery is an expiring debug APK, not a signed release asset.
+8. Reader is a first consumer slice: no cross-article index/search inside the reader, no reading history, no table-of-contents browsing beyond the first entries, and no image/style asset auditing on real packs.
+9. Physical compressed-ZIM device gate and full physical-device review remain outstanding.
+
+CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI for `0d2f51c` and `9e12922`; SELF-VERIFIED by builder review and adversarial sub-agent review; INDEPENDENTLY AUDITED: NO for these new slices; PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started. Recommended next phase after external audit: close the trust-boundary capability finding, unify knowledge package identity across acquisition paths, then reconcile the continuity/North Star architecture with the existing engines.
