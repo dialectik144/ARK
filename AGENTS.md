@@ -10,6 +10,8 @@ For development work, read only the smallest relevant set:
 3. `CONTINUATION.md` for the current checkpoint and confidence state.
 4. Relevant subsystem documentation and tests. Read `ARK_v0.2_Complete_Project_Handover.txt` only when current documents do not resolve historical architectural intent.
 
+For long-term product or architecture direction, `docs/ARCHITECTURE_NORTH_STAR.md` is the durable reference. It guides design decisions but does not override the execution contract here or subsystem boundaries.
+
 `docs/PROVENANCE_AND_INTELLIGENCE.md` is authoritative for the evidence/intelligence boundary. `docs/NATIVE_ACCESS.md` is authoritative for the current ZIM decompression path.
 
 ## Execution contract
