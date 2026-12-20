@@ -13,10 +13,10 @@ class RulesetCatalogueTest {
  }
  private fun root():File=java.nio.file.Files.createTempDirectory("ark-catalogue").toFile().apply{deleteOnExit()}
  private fun installed(root:File):InstalledRulesetRecord =
-  (RulesetInstaller.install(root,manifest(),bytes,RulesetApprovalStore.approveExact(root,manifest(),bytes)) as RulesetInstallResult.Installed).record
+  (RulesetInstaller.install(root,manifest(),bytes,manifest().let { _m -> RulesetApprovalStore.approveExact(root,_m,bytes,RulesetUserConfirmation.confirmExact(_m.id,_m.version,_m.sha256)) }) as RulesetInstallResult.Installed).record
  private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
-  return RulesetApprovalStore.approveExact(root,m,payload)
+  return RulesetApprovalStore.approveExact(root,m,payload,RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256))
  }
 
 
@@ -53,7 +53,7 @@ class RulesetCatalogueTest {
   assertTrue(RulesetCatalogue.record(root,first) is RulesetCatalogueResult.Loaded)
   val secondBytes=bytes.clone()
   val secondManifest=manifest().copy(version="2")
-  val secondApproval=RulesetApprovalStore.approveExact(root,secondManifest,secondBytes)
+  val secondApproval=RulesetApprovalStore.approveExact(root,secondManifest,secondBytes,RulesetUserConfirmation.confirmExact(secondManifest.id,secondManifest.version,secondManifest.sha256))
   val second=(RulesetInstaller.install(root,secondManifest,secondBytes,secondApproval) as RulesetInstallResult.Installed).record
   assertTrue(RulesetCatalogue.record(root,second) is RulesetCatalogueResult.Loaded)
   val loaded=RulesetCatalogue.load(root) as RulesetCatalogueResult.Loaded

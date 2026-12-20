@@ -12,7 +12,7 @@ sealed interface RulesetInstallResult {
 object RulesetInstaller {
  private const val MAX_RULESET_BYTES=4L*1024*1024
  fun install(root:File,manifest:PackageManifest,payloadBytes:ByteArray,approval:RulesetApproval):RulesetInstallResult {
-  if(!approval.matches(manifest)) return RulesetInstallResult.Rejected("RULESET approval does not match exact package identity.")
+  if(!approval.explicitlyConfirmed || !approval.matches(manifest)) return RulesetInstallResult.Rejected("RULESET approval does not match exact package identity.")
   val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,payloadBytes)) {
    is RulesetIntegrityResult.Verified -> result.payload
    is RulesetIntegrityResult.Rejected -> return RulesetInstallResult.Rejected(result.reason)

@@ -16,13 +16,15 @@ class PolicyAuthorizedRuleset private constructor(
  val basis:RulesetTrustBasis get()=RulesetTrustBasis.EXACT_USER_APPROVAL
  val publisherAuthenticityEstablished:Boolean get()=false
  val semanticAuthorityEligible:Boolean
-  get()=approval.matchesIdentity(packageId,packageVersion,payloadSha256) &&
+  get()=approval.explicitlyConfirmed &&
+   approval.matchesIdentity(packageId,packageVersion,payloadSha256) &&
    approval.policyId==RulesetApprovalStore.USER_APPROVAL_POLICY
  fun lifecyclePredecessor():LifecycleRegisteredRuleset=lifecycle
 
  companion object {
   private fun create(lifecycle:LifecycleRegisteredRuleset,approval:RulesetApproval):PolicyAuthorizedRuleset {
-   require(approval.matchesIdentity(lifecycle.packageId,lifecycle.packageVersion,lifecycle.payloadSha256) &&
+   require(approval.explicitlyConfirmed &&
+    approval.matchesIdentity(lifecycle.packageId,lifecycle.packageVersion,lifecycle.payloadSha256) &&
     approval.policyId==RulesetApprovalStore.USER_APPROVAL_POLICY) {
     "Exact user approval is required for this RULESET identity."
    }
@@ -40,7 +42,7 @@ class PolicyAuthorizedRuleset private constructor(
     manifest.version!=lifecycleRegistered.packageVersion ||
     manifest.sha256.lowercase()!=lifecycleRegistered.payloadSha256)
     return RulesetTrustPolicyResult.Rejected("RULESET policy identity does not match lifecycle-registered instance.")
-   if(approval.policyId!=RulesetApprovalStore.USER_APPROVAL_POLICY || !approval.matches(manifest))
+   if(!approval.explicitlyConfirmed || approval.policyId!=RulesetApprovalStore.USER_APPROVAL_POLICY || !approval.matches(manifest))
     return RulesetTrustPolicyResult.Rejected("RULESET approval is not bound to this exact package identity.")
    if(!approval.matchesIdentity(lifecycleRegistered.packageId,lifecycleRegistered.packageVersion,lifecycleRegistered.payloadSha256))
     return RulesetTrustPolicyResult.Rejected("RULESET approval is not bound to this exact lifecycle instance.")

@@ -503,3 +503,24 @@ REMAINING BLOCKERS / OWNER ACTIONS:
 3. Physical compressed-ZIM gate per `docs/NATIVE_ACCESS.md`: open at least ten real compressed articles across clusters and record latency, memory, largest observed cluster and anomalies.
 4. Provide a genuine edition-matched answer-checking RULESET publisher/package if checked answers are required; until then checked answers remain unavailable by design.
 5. Obtain fresh independent audit of the remediation HEAD; Phase 1D is **NOT GREEN** and Phase 2 has not started. No physical/device, independent-audit or release-production claims are made here.
+
+
+## Phase 1D — Targeted Final Source-Assurance Remediation (2026-12-20)
+
+Starting HEAD: `c63d101abc993a3764642957f4e8bdb6c9309ada` (exact-SHA CI #199 PASS).
+
+- FINDING 1 (Legacy Reader Continuity Ownership):
+  - `ReaderContinuity` now defines explicit `ReaderContinuityOwnership` (`Exact(identity)` vs `LegacyUnbound(legacyUri)`), `ReaderContinuityEntry`, `ReaderContinuityState`, and `ReaderContinuityStorage`.
+  - `ReaderContinuity.migrateLegacyUri` migrates legacy URI-only keys (`last:<uri>`, `bookmarks:<uri>`) strictly into explicitly unbound historical storage (`legacy.last.u1.<b64>`, `legacy.bookmarks.u1.<b64>`) without ever attributing them to an exact archive identity.
+  - `ReaderActivity` uses exact-identity storage for newly created history/bookmarks and renders any unbound legacy records in a separate historical section without merging them into exact bookmarks/history or restoring scroll from unverified legacy records.
+  - Deterministic regressions in `ReaderContinuityTest` cover modern exact ownership, legacy URI-only preservation as unbound, same-URI archive replacement isolation, restart/re-migration idempotence, and ownership-preserving deduplication.
+- FINDING 2 (Explicit RULESET Confirmation Lifecycle):
+  - Added `RulesetUserConfirmation` (explicit `confirmed: Boolean` bound to exact `packageId`, `packageVersion`, `payloadSha256`, and `policyId`), separate from manifest validation, exact-byte integrity verification, and structural validation.
+  - `RulesetApproval` now requires `explicitlyConfirmed == true` at construction and persists/revalidates `explicitlyConfirmed=true` on reload (`loadPersistedExact`).
+  - `RulesetApprovalStore.approveExact` and `RulesetApproval.fromVerifiedExact` require a matching, explicitly confirmed `RulesetUserConfirmation`; no overload exists that constructs approval from technical verification alone.
+  - `MainActivity.stageRulesetImport` constructs `RulesetUserConfirmation.confirmExact(...)` only inside the explicit user `"Approve"` dialog callback.
+  - `RulesetAuthorityPipeline`, `RulesetLifecycleRegistry`, `RulesetTrustPolicy`, and `RulesetInstaller` enforce `approval.explicitlyConfirmed`; deprecated `RulesetTrustAssessment` remains rejected.
+  - Deterministic regressions in `RulesetTrustBoundaryTest` cover Cases A–G (verified-but-unconfirmed, verified-and-confirmed, identity/policy mismatch, post-confirmation digest change, version mismatch, persistence/reload confirmation revalidation, and legacy caller-trust rejection).
+- LOCAL VERIFICATION: `gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --rerun-tasks` passed (294 tests, 0 failures, 0 errors, 1 env-gated optional test skipped; `app-debug.apk` built).
+- CONFIDENCE STATE: IMPLEMENTED and locally TESTED; exact-SHA CI pending push. INDEPENDENTLY AUDITED: **NO** (fresh independent targeted review of Findings 1 and 2 required). PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D is **NOT GREEN** and Phase 2 has not started.
+

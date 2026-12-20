@@ -7,7 +7,7 @@ sealed interface RulesetAuthorityPipelineResult {
 
 object RulesetAuthorityPipeline {
  fun authorize(manifest:PackageManifest,payloadBytes:ByteArray,approval:RulesetApproval?):RulesetAuthorityPipelineResult {
-  if(approval==null || !approval.matches(manifest))
+  if(approval==null || !approval.explicitlyConfirmed || !approval.matches(manifest))
    return RulesetAuthorityPipelineResult.Rejected("Exact user approval is required for semantic RULESET authority.")
   val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,payloadBytes)) {
    is RulesetIntegrityResult.Verified -> result.payload

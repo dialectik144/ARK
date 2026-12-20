@@ -14,7 +14,7 @@ class RulesetAuthorityPipelineTest {
  }
  private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
-  return RulesetApprovalStore.approveExact(root,m,payload)
+  return RulesetApprovalStore.approveExact(root,m,payload,RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256))
  }
 
 

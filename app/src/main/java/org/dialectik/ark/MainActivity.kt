@@ -1269,11 +1269,11 @@ class MainActivity : AppCompatActivity() {
     val stableId=existing?.id ?: ("local.ruleset."+sha.take(16))
     val nextVersion=existing?.let { (it.version.toIntOrNull()?.plus(1) ?: 2).toString() } ?: "1"
     val manifest=PackageManifest(stableId,nextVersion,name,"User-approved local import","https://local.invalid/ruleset","json",bytes.size.toLong(),sha,"user-supplied",false,listOf("und"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
-    when(val verified=RulesetIntegrityVerifier.verify(manifest,bytes)) {
-     is RulesetIntegrityResult.Rejected -> error(verified.reason)
-     is RulesetIntegrityResult.Verified -> Unit
+    val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,bytes)) {
+     is RulesetIntegrityResult.Rejected -> error(result.reason)
+     is RulesetIntegrityResult.Verified -> result.payload
     }
-    when(val parsed=RulesetRegistry.register((RulesetIntegrityVerifier.verify(manifest,bytes) as RulesetIntegrityResult.Verified).payload)) {
+    when(val parsed=RulesetRegistry.register(verified)) {
      is RulesetRegistrationResult.Rejected -> error(parsed.reason)
      is RulesetRegistrationResult.Registered -> Unit
     }
@@ -1288,9 +1288,10 @@ class MainActivity : AppCompatActivity() {
       .setNegativeButton("Cancel",null).setPositiveButton("Approve") { _,_ ->
        if(busy) return@setPositiveButton
        busy=true
+       val confirmation=RulesetUserConfirmation.confirmExact(manifest.id,manifest.version,manifest.sha256)
        worker.execute {
         val result=runCatching {
-         val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes)
+         val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes,confirmation)
          val installed=RulesetInstaller.install(filesDir,manifest,bytes,approval)
          val record=(installed as? RulesetInstallResult.Installed)?.record ?: error((installed as RulesetInstallResult.Rejected).reason)
          when(val recorded=RulesetCatalogue.record(filesDir,record)) {

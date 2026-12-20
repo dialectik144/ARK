@@ -111,7 +111,7 @@ class AcquisitionPresentationTest {
    val bytes="""{"schemaVersion":1,"rules":[{"ruleId":"r","propositionId":"p","evidenceId":"e","source":{"packageId":"knowledge.pack","documentId":"doc","revision":"$revision","spanId":null},"support":"SUPPORTS"}]}""".toByteArray()
    val digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
    val manifest=PackageManifest("rules.pack","1","Rules","Test","https://example.org/rules.json","json",bytes.size.toLong(),digest,"test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
-   val authority=RulesetAuthorityPipeline.authorize(manifest,bytes,RulesetApprovalStore.approveExact(root,manifest,bytes))
+   val authority=RulesetAuthorityPipeline.authorize(manifest,bytes,RulesetApprovalStore.approveExact(root,manifest,bytes,RulesetUserConfirmation.confirmExact(manifest.id,manifest.version,manifest.sha256)))
    assertTrue(authority is RulesetAuthorityPipelineResult.Authorized)
    val knowledge=setOf(InstalledKnowledgeIdentity("knowledge.pack",revision))
    assertEquals(AnswerCheckingStatus.MISSING,answerCheckingStatus(emptyList(),knowledge))

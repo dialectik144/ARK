@@ -52,7 +52,7 @@ class TrustAssessedRuleset private constructor(
       manifest.version!=integrityChecked.packageVersion ||
       manifest.sha256.lowercase()!=integrityChecked.payloadSha256)
     return RulesetTrustResult.Rejected("RULESET trust identity does not match integrity-checked instance.")
-   if(approval.policyId!=RulesetApprovalStore.USER_APPROVAL_POLICY || !approval.matches(manifest))
+   if(!approval.explicitlyConfirmed || approval.policyId!=RulesetApprovalStore.USER_APPROVAL_POLICY || !approval.matches(manifest))
     return RulesetTrustResult.Rejected("Exact user approval for this RULESET identity is required.")
    if(!PackageLifecycle.allows(PackageState.INTEGRITY_CHECKED,PackageState.TRUST_ASSESSED))
     return RulesetTrustResult.Rejected("RULESET trust transition is unavailable.")

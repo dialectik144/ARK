@@ -197,27 +197,23 @@ class ReaderActivity : AppCompatActivity() {
   return ReaderArchiveIdentity(id,hash)
  }
 
+ private fun continuityStorage():ReaderContinuityStorage {
+  val prefs=getSharedPreferences("reader",MODE_PRIVATE)
+  return object:ReaderContinuityStorage {
+   override fun getString(key:String):String?=prefs.getString(key,null)
+   override fun putString(key:String,value:String) { prefs.edit().putString(key,value).apply() }
+   override fun remove(key:String) { prefs.edit().remove(key).apply() }
+  }
+ }
+
  private fun prepareContinuity() {
   identity=archiveIdentity(findArchive(archiveUriHint))
   migrateLegacyContinuity()
  }
 
  private fun migrateLegacyContinuity() {
-  val id=identity ?: return
-  val prefs=getSharedPreferences("reader",MODE_PRIVATE)
-  val historyKey="last."+id.storageKey()
-  val bookmarkKey="bookmarks."+id.storageKey()
-  val editor=prefs.edit()
-  if(prefs.getString(historyKey,null)==null) {
-   ReaderContinuity.legacyHistory(prefs.getString("last:"+archiveUriHint,null))?.let {
-    editor.putString(historyKey,ReaderContinuity.encodeHistory(it))
-   }
-  }
-  if(prefs.getString(bookmarkKey,null)==null) {
-   val legacy=ReaderContinuity.legacyBookmarks(prefs.getString("bookmarks:"+archiveUriHint,null))
-   if(legacy.isNotEmpty()) editor.putString(bookmarkKey,ReaderContinuity.encodeBookmarks(legacy))
-  }
-  editor.remove("last:"+archiveUriHint).remove("bookmarks:"+archiveUriHint).apply()
+  if(archiveUriHint.isBlank()) return
+  ReaderContinuity.migrateLegacyUri(continuityStorage(),archiveUriHint)
  }
 
  private fun openBound(record:JSONObject) {
@@ -376,15 +372,33 @@ class ReaderActivity : AppCompatActivity() {
     "<li><a href=\"/"+Uri.encode(entry.namespace+"/"+entry.path,"/")+"\">"+
      escape(entry.title.ifBlank { entry.path })+"</a></li>"
    }
+  val state=ReaderContinuity.loadState(continuityStorage(),identity,archiveUriHint)
+  val legacySection=buildString {
+   val legacyHistory=state.legacyUnboundHistory?.mark
+   val legacyBookmarks=state.legacyUnboundBookmarks.map { it.mark }
+   if(legacyHistory!=null || legacyBookmarks.isNotEmpty()) {
+    append("<h2>Historical records (unverified archive match)</h2>")
+    if(legacyHistory!=null)
+     append("<p><a href=\""+escape(legacyHistory.url)+"\">Previous position: "+escape(legacyHistory.title)+"</a></p>")
+    if(legacyBookmarks.isNotEmpty()) {
+     append("<ul>")
+     legacyBookmarks.forEach {
+      append("<li><a href=\""+escape(it.url)+"\">"+escape(it.title)+"</a></li>")
+     }
+     append("</ul>")
+    }
+   }
+  }
   val html="<!doctype html><meta name=\"viewport\" content=\"width=device-width\">"+
    "<body style=\"font-family:sans-serif;line-height:1.5;padding:16px\"><h1>"+
    escape(intent.getStringExtra(EXTRA_TITLE) ?: "Contents")+"</h1>"+
-   (loadHistory()?.let { "<p><a href=\""+escape(it.url)+"\">Continue: "+escape(it.title)+"</a></p>" } ?: "")+
-   (loadBookmarks().takeIf { it.isNotEmpty() }?.let { marks ->
+   (state.exactHistory?.mark?.let { "<p><a href=\""+escape(it.url)+"\">Continue: "+escape(it.title)+"</a></p>" } ?: "")+
+   (state.exactBookmarks.takeIf { it.isNotEmpty() }?.let { marks ->
     "<h2>Bookmarks</h2><ul>"+marks.joinToString("") {
-     "<li><a href=\""+escape(it.url)+"\">"+escape(it.title)+"</a></li>"
+     "<li><a href=\""+escape(it.mark.url)+"\">"+escape(it.mark.title)+"</a></li>"
     }+"</ul>"
    } ?: "")+
+   legacySection+
    "<p>Choose an article from the start of this pack, or find one through ARK search.</p>"+
    (if(items.isBlank()) "<p>No readable entries were found at the start of this pack.</p>" else "<ul>"+items+"</ul>")+
    "</body>"
@@ -403,31 +417,26 @@ class ReaderActivity : AppCompatActivity() {
  private fun escape(value:String)=value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
   .replace("\"","&quot;")
 
- private fun historyKey():String?=identity?.let { "last."+it.storageKey() }
- private fun bookmarkKey():String?=identity?.let { "bookmarks."+it.storageKey() }
-
  private fun loadHistory():ReadingMark? {
-  val key=historyKey() ?: return null
-  return ReaderContinuity.decodeHistory(getSharedPreferences("reader",MODE_PRIVATE).getString(key,null))
+  val id=identity ?: return null
+  return ReaderContinuity.loadExactHistory(continuityStorage(),id)?.mark
  }
 
  private fun saveHistory() {
   if(!::web.isInitialized) return
   val mark=lastViewedArticle ?: return
-  val key=historyKey() ?: return
+  val id=identity ?: return
   val currentPath=ReaderContinuity.canonicalArticlePath(web.url ?: "")
   val saved=if(currentPath!=null && currentPath==ReaderContinuity.canonicalArticlePath(mark.url))
    mark.copy(scroll=web.scrollY.coerceAtLeast(0),
     title=(web.title ?: mark.title).replace('\n',' '))
   else mark
-  if(!ReaderContinuity.validArticleMark(saved)) return
-  getSharedPreferences("reader",MODE_PRIVATE).edit()
-   .putString(key,ReaderContinuity.encodeHistory(saved)).apply()
+  ReaderContinuity.saveExactHistory(continuityStorage(),id,saved)
  }
 
  private fun loadBookmarks():List<ReadingMark> {
-  val key=bookmarkKey() ?: return emptyList()
-  return ReaderContinuity.decodeBookmarks(getSharedPreferences("reader",MODE_PRIVATE).getString(key,""))
+  val id=identity ?: return emptyList()
+  return ReaderContinuity.loadExactBookmarks(continuityStorage(),id).map { it.mark }
  }
 
  private fun refreshBookmarkButton(url:String) {
@@ -448,13 +457,11 @@ class ReaderActivity : AppCompatActivity() {
   val url=web.url ?: return
   val path=ReaderContinuity.canonicalArticlePath(url) ?: return
   if(path!=servedArticlePath) { refreshBookmarkButton(url); return }
-  val key=bookmarkKey() ?: return
+  val id=identity ?: return
   val current=loadBookmarks()
   val exists=ReaderContinuity.bookmarked(current,url)
   val title=(currentArticle?.title ?: web.title ?: path).replace('\n',' ')
-  val next=ReaderContinuity.toggleBookmark(current,url,title)
-  getSharedPreferences("reader",MODE_PRIVATE).edit()
-   .putString(key,ReaderContinuity.encodeBookmarks(next)).apply()
+  ReaderContinuity.toggleExactBookmark(continuityStorage(),id,url,title)
   refreshBookmarkButton(url)
   android.widget.Toast.makeText(this,if(exists) "Bookmark removed" else "Bookmarked",android.widget.Toast.LENGTH_SHORT).show()
  }
