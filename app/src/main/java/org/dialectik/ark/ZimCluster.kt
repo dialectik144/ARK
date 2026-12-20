@@ -94,7 +94,7 @@ object ZimCluster {
             while(true) {
                 val n=stream.read(buffer)
                 if(n<0) break
-                if(n==0) continue
+                if(n==0) throw java.io.IOException("Compressed cluster made no progress")
                 total+=n
                 require(total<=MAX_DECOMPRESSED_CLUSTER) { "Decompressed cluster exceeds ARK's current safety bound" }
                 out.write(buffer,0,n)

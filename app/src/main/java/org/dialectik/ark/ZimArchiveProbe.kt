@@ -30,9 +30,14 @@ object ZimArchiveProbe {
             (header.titlePointerPosition to tableBytes(header.entries,TITLE_POINTER_BYTES)).takeIf { header.hasLegacyTitleTable },
             header.clusterPointerPosition to tableBytes(header.clusters,POINTER_BYTES)
         )
+        val checksum=header.checksumPosition
+        val trailerValid=checksum<=0 || (
+            (length==null || fits(checksum,16,length)) && checksum>=HEADER_BYTES &&
+            header.mimeListPosition<=checksum &&
+            tables.all { (start, size) -> size!=null && fits(start,size,checksum) })
         val offsetsValid=tables.all { (start, size) -> start>=HEADER_BYTES && size!=null && fits(start,size,length) } &&
             header.mimeListPosition>=HEADER_BYTES && (length==null || header.mimeListPosition<length) &&
-            (header.checksumPosition<=0 || length==null || header.checksumPosition<=length)
+            trailerValid
         return ZimAccessReport(
             header=header,
             randomAccess=true,

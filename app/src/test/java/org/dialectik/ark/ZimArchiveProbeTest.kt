@@ -38,6 +38,20 @@ class ZimArchiveProbeTest {
         assertTrue(report.reason,report.reason.contains("file length 800"))
     }
 
+    @Test fun rejectsChecksumBeforeTheDirectoryTablesEnd() {
+        val data=fixture()
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(72,340)
+        val report=ZimArchiveProbe.probe(RandomAccessSource { _, destination -> data.copyInto(destination); destination.size }, 1000)
+        assertFalse(report.offsetsInRange)
+    }
+
+    @Test fun rejectsATrailingChecksumThatDoesNotFitTheFile() {
+        val data=fixture()
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(72,990)
+        val report=ZimArchiveProbe.probe(RandomAccessSource { _, destination -> data.copyInto(destination); destination.size }, 1000)
+        assertFalse(report.offsetsInRange)
+    }
+
     @Test fun rejectsShortRandomAccessRead() {
         assertThrows(IllegalArgumentException::class.java) {
             ZimArchiveProbe.probe(RandomAccessSource { _, _ -> 79 }, 1000)
