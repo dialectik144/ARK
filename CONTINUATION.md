@@ -448,3 +448,58 @@ ALPHA-READINESS ASSESSMENT: not consumer-alpha-ready. The core offline engine is
 NEXT HIGHEST-VALUE TASKS: (1) configure stable signing and add an upgrade/data-retention smoke; (2) close the trust-boundary capability finding with a fresh audit; (3) unify knowledge edition identity across acquisition paths; (4) add a deterministic end-to-end acquisition/read/inference regression; (5) then begin Phase 2A canonical primitives from the North Star, evidence permitting.
 
 CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI through `0cc5e18`; SELF-VERIFIED by builder review plus adversarial sub-agent reviews; INDEPENDENTLY AUDITED: NO for these slices; PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started.
+
+
+## Phase 1D remediation closure handover (2026-12-20, cumulative audit response)
+
+Starting audited baseline: `e8471b5b0f1a1a1b0d708e8ea80d4476b750741b` (CI #192 / run `50622076667` green). Implementation HEAD before this documentation/version commit: `b61290571b8e9e8f1602f8254c8fac688f777e7a`. This handover commit increments `versionCode` from 9 to 10 and adds documentation only; it is the pushed branch HEAD.
+
+COMMITS FROM THE AUDITED BASELINE:
+- `53e5fce`: reader continuity is bound to exact package + content SHA-256 identity, persists/removes legacy keys, validates canonical `https://ark.reader` article paths, deduplicates bookmarks, restores scroll only for the matching canonical path, disables bookmarks on index/transient pages, and resolves requested article paths off the UI thread.
+- `faeb04c`: shared knowledge identity now gives Kiwix downloads and filename-recognised manual imports the same `kiwix.<edition>` package ID, validates exact 64-hex revisions, matches exact package + content digest across search/Ask/citations/reader links, migrates legacy `zim.` identities, and keeps family matching for readiness.
+- `d5b2cc4`: RULESET authority requires a persisted exact-user-approval capability derived from verified payload bytes; approval, trust, lifecycle, policy and semantic-authority representations have private constructors and re-bind exact manifest/package/version/digest/policy identity. Legacy caller trust booleans are rejected.
+- `7deb787`: model store distinguishes ABSENT / METADATA_ONLY / VERIFIED / DAMAGED, reports damaged expected identity, excludes damaged models from installed metadata and active use, restores a previous model on failed replacement, and UI/recommendation text separates measured publisher/device facts from size heuristics and unbenchmarked expectations.
+- `0824aa3`: Zstandard frame window log and XZ decompressor memory are explicitly bounded before/during decode, progress is reported, interruption is honoured, modern title-listing size/count is validated, and a missing/corrupt/stale persisted verification index is deleted and rebuilt from one full verified scan while changed content still fails the binding.
+- `b612905`: deterministic bundled-OpenZIM/model lifecycle integration tests were added; after a failed full digest check the exact failed model identity remains actionable for same-model repair; Android 35 smoke now covers invalid-import rejection, stale-index corruption/recovery, bookmark/zoom persistence across restart, persisted region selection, and damaged-model check/repair/removal via fixture/private-state injection.
+
+AUDIT FINDING STATUS:
+| Finding | Status | Evidence |
+|---|---|---|
+| Reader continuity durability/identity/performance boundaries | FIXED (builder implementation + local tests; CI cumulative on `7deb787`) | `ReaderContinuityTest`; `ReaderActivity`; smoke bookmark persistence across `force-stop`. Physical latency remains separately unverified. |
+| Knowledge identity consistency across acquisition/library/search/Ask/reader/bookmarks/citations/readiness | FIXED | `KnowledgeIdentityTest`; `KnowledgeAndModelLifecycleTest`; smoke exact search/source/reader flow. |
+| Model recommendations measured vs estimated and damaged-model truth | FIXED | `ModelCatalogPlannerTest`; `ModelStoreTest`; `KnowledgeAndModelLifecycleTest`; smoke `model-lifecycle` metadata-only → digest failure → repair/removal state. |
+| Regional relevance subdivision/global ordering and persistence | FIXED | Existing `KnowledgeCatalogTest` plus smoke restart preserving Australia and NSW relevance. |
+| RULESET owner-approved semantic-authority trust boundary | FIXED (capability hardening) | `RulesetTrustBoundaryTest`, `RulesetTrustPolicyTest`, `RulesetAuthorityPipelineTest`, `RulesetInstallerTest`; legacy trust booleans reject. Fresh independent audit required. |
+| Archive resource bounds and verification-index recovery | FIXED | `ZimClusterTest`; `ModernZimFormatTest`; `ArchiveVerificationIndexTest`; `KnowledgeAndModelLifecycleTest`; smoke corrupted-index recovery. |
+| Real knowledge download/install/read lifecycle | PARTIALLY FIXED / PHYSICAL DEVICE REQUIRED | Deterministic OpenZIM fixture lifecycle + expanded emulator smoke; real multi-GB Kiwix download and device checks not performed. |
+| Real local-AI download/install/inference lifecycle | PARTIALLY FIXED / PHYSICAL DEVICE REQUIRED | ModelStore lifecycle and damaged-model smoke; actual huge model download, runtime inference and physical-device checks not performed. |
+| Stable signing and in-place upgrades | OWNER ACTION REQUIRED | Build consumes `ARK_KEYSTORE_FILE` provided from secrets; `versionCode` is now 10. Secrets are still unconfigured, so CI artifacts are debug-signed and cannot update a previous installation. |
+| Genuine edition-matched answer-checking RULESET availability | OWNER ACTION REQUIRED / DEFERRED | No genuine publisher package is available; checked answers remain fail-closed and unavailable. Do not synthesize one. |
+
+LOCAL VERIFICATION (builder machine):
+- Standard `./gradlew :app:testDebugUnitTest` cannot run on this aarch64 host because downloaded x86_64 Android SDK `aapt2` cannot execute. A manual Kotlin compile against the debug class output plus all 47 JUnit test classes run via `/tmp/run-ark-tests.sh` passed **283/283 tests** on the final working tree. This is builder local verification, not CI or device evidence.
+- Python smoke syntax check passes (`python3 -m py_compile tools/android_ui_smoke.py`). The expanded smoke requires Android 35 emulator execution in CI.
+
+EXACT-SHA CI (GitHub Actions workflow `Build debug APK`):
+- `50629595775` on `7deb7874a2508e5a1e24a79a08b9e04ec0481796`: **success** (build, Gradle unit tests, APK, Android 35 smoke). https://github.com/dialectik144/ARK/actions/runs/50629595775
+- `50632340939` on `0824aa3ec4a94b6f399b011f6d06b6af1308e17c`: **success** (build, Gradle unit tests, APK, Android 35 smoke). https://github.com/dialectik144/ARK/actions/runs/50632340939
+- `50633977034` on `b61290571b8e9e8f1602f8254c8fac688f777e7a`: final result recorded on the run page; pending at initial documentation drafting. https://github.com/dialectik144/ARK/actions/runs/50633977034
+- The final documentation/version commit containing this section triggers its own exact-SHA CI run on the pushed branch HEAD; consult the commit checks / final handover report for that run number, conclusion and APK artifact URL.
+- Earlier intermediate commits `53e5fce`, `faeb04c`, `d5b2cc4` were pushed in rapid sequence and do not have separate workflow runs; their changes are included in the exact-SHA CI runs above and passed local tests.
+
+APK / ARTIFACT LOCATION:
+- The workflow uploads `ark-debug-apk` (containing `app-debug.apk`, now `versionCode 10`) as an expiring GitHub Actions artifact on the latest green run for the final HEAD. Download via the run page or GitHub API `/repos/dialectik144/ARK/actions/runs/<run>/artifacts`; the final exact URL/number is provided in the completion report. It remains debug-signed until the owner configures the stable keystore secrets.
+
+CONFIDENCE STATE:
+- IMPLEMENTED: all remediation commits above; `versionCode 10` and this handover are in this final documentation commit.
+- TESTED: local 283/283 JUnit tests pass; exact-SHA CI passed on `7deb787` and `0824aa3`; final CI on `b612905` and this documentation/version HEAD must be checked on the run pages/final report.
+- SELF-VERIFIED: builder regression analysis, adversarial edge-case tests and smoke assertions; builder self-verification is not independent audit.
+- INDEPENDENTLY AUDITED: **NO** for this remediation set. A fresh independent cumulative audit of the final remediation HEAD is required before Phase 1D can be called GREEN.
+- PHYSICALLY DEVICE-VERIFIED: **NO**. No physical Android device evidence exists for real compressed ZIMs, real model inference, reader rendering/inputs, restarts or upgrades.
+
+REMAINING BLOCKERS / OWNER ACTIONS:
+1. Configure repository secrets `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS`, `ARK_KEY_PASSWORD` with a stable private keystore (never commit it); verify the resulting APK updates an existing install in place with data retained. Without these secrets CI continues producing non-upgradable debug-signed APKs.
+2. Physically device-verify real Kiwix download → verify/install → library/search/reader → restart; real LiteRT-LM download → verify/install → Ask ARK draft → restart; reader bookmark/scroll/zoom persistence; interrupted/low-storage downloads; and in-place upgrade with library/model/user data retention.
+3. Physical compressed-ZIM gate per `docs/NATIVE_ACCESS.md`: open at least ten real compressed articles across clusters and record latency, memory, largest observed cluster and anomalies.
+4. Provide a genuine edition-matched answer-checking RULESET publisher/package if checked answers are required; until then checked answers remain unavailable by design.
+5. Obtain fresh independent audit of the remediation HEAD; Phase 1D is **NOT GREEN** and Phase 2 has not started. No physical/device, independent-audit or release-production claims are made here.

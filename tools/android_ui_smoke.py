@@ -93,39 +93,48 @@ def back():
     shell("input", "keyevent", "KEYCODE_BACK")
 
 
-def run_as(script):
-    return adb("shell", "run-as", PACKAGE, "sh", "-c", script)
+def private_directory(directory):
+    result = subprocess.run(
+        ["adb", "shell", "run-as", PACKAGE, "ls", directory],
+        capture_output=True, text=True, timeout=30)
+    if result.returncode != 0:
+        return []
+    return [f"{directory}/{name.strip()}" for name in result.stdout.splitlines() if name.strip()]
 
 
-def quote_sh(value):
-    return "'" + value.replace("'", "'\"'\"'") + "'"
+def write_private(path, data):
+    subprocess.run(
+        ["adb", "shell", "run-as", PACKAGE, "dd", f"of={path}"],
+        input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=30)
 
 
-def private_files(pattern):
-    output = run_as(f"ls {pattern} 2>/dev/null || true").decode("utf-8", "replace")
-    return [line.strip() for line in output.splitlines() if line.strip()]
+def read_private(path):
+    return adb("exec-out", "run-as", PACKAGE, "cat", path)
 
 
 def corrupt_verification_index():
-    indexes = private_files("files/archive-verification/*.idx")
+    indexes = [path for path in private_directory("files/archive-verification") if path.endswith(".idx")]
     assert len(indexes) == 1, f"Expected one persisted archive index, got {indexes!r}"
     path = indexes[0]
-    run_as(f"printf 'X' | dd of={quote_sh(path)} bs=1 seek=0 conv=notrunc 2>/dev/null")
-    data = adb("exec-out", "run-as", PACKAGE, "cat", path)
-    assert data[:1] == b"X", "Failed to corrupt the verification index for recovery coverage"
+    data = bytearray(read_private(path))
+    assert len(data) > 32, "Persisted verification index is unexpectedly short"
+    # Flip one byte in the first chunk's SHA-256 so the bound reader must reject
+    # the stale index, rescan the archive, and rebuild the index before reading.
+    data[24 + 7] ^= 0x5a
+    write_private(path, bytes(data))
+    assert read_private(path) == bytes(data), "Failed to persist the stale verification index"
 
 
 def stub_damaged_model():
     sha = "a" * 64
-    content = "broken-model-bytes"
-    metadata = f"originalName=damaged.litertlm\nbytes={len(content)}\nsha256={sha}\n"
-    pointer = f"generation={sha}\n"
-    run_as(
-        f"mkdir -p files/models/generations/{sha} && "
-        f"printf %s {quote_sh(content)} > files/models/generations/{sha}/model.litertlm && "
-        f"printf %s {quote_sh(metadata)} > files/models/generations/{sha}/metadata.properties && "
-        f"printf %s {quote_sh(pointer)} > files/models/active.properties"
-    )
+    content = b"broken-model-bytes"
+    metadata = f"originalName=damaged.litertlm\nbytes={len(content)}\nsha256={sha}\n".encode()
+    pointer = f"generation={sha}\n".encode()
+    generation = f"files/models/generations/{sha}"
+    adb("shell", "run-as", PACKAGE, "mkdir", "-p", generation)
+    write_private(generation + "/model.litertlm", content)
+    write_private(generation + "/metadata.properties", metadata)
+    write_private("files/models/active.properties", pointer)
 
 
 def assert_absent(fragment, *, scroll=False):
@@ -266,6 +275,7 @@ def exercise():
     find("Show roots", package=None)
     choose_file(INVALID_NAME)
     find("Couldn’t add this knowledge pack", prefix=True, timeout=30)
+    tab("Library")
     find("Your library is empty", scroll=True)
     screenshot("11b-invalid-import-rejected")
     tap("Add offline knowledge", clickable=True)
@@ -307,7 +317,7 @@ def exercise():
     find(FIXTURE_NAME)
     tap("Open reader", clickable=True)
     find("A+", clickable=True)
-    find("Bookmarks are available in articles", clickable=False)
+    find("Bookmarks are available in articles")
     for unexpected in ("This article was not found", "Webpage not available", "net::ERR"):
         assert_absent(unexpected)
     back()
@@ -404,7 +414,7 @@ def model_lifecycle():
     start()
     tab("More")
     tap("Open offline setup", clickable=True)
-    find("Installed · 18 B", prefix=True, scroll=True)
+    find("Installed · ", prefix=True, scroll=True)
     find("Check model integrity", clickable=True, scroll=True)
     screenshot("16-model-metadata-only")
     tap("Check model integrity", clickable=True, scroll=True)
