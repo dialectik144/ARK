@@ -72,8 +72,10 @@ class ReaderActivity : AppCompatActivity() {
   }
   val smaller=Button(this).apply { text="A−";isAllCaps=false;setOnClickListener { changeZoom(-15) } }
   val larger=Button(this).apply { text="A+";isAllCaps=false;setOnClickListener { changeZoom(15) } }
+  val bookmark=Button(this).apply { text="☆";isAllCaps=false;contentDescription="Bookmark this article";setOnClickListener { toggleBookmark() } }
   bar.addView(back,LinearLayout.LayoutParams(-2,-2))
   bar.addView(titleView,LinearLayout.LayoutParams(0,-2,1f))
+  bar.addView(bookmark,LinearLayout.LayoutParams(-2,-2))
   bar.addView(smaller,LinearLayout.LayoutParams(-2,-2))
   bar.addView(larger,LinearLayout.LayoutParams(-2,-2))
   web=WebView(this)
@@ -106,6 +108,11 @@ class ReaderActivity : AppCompatActivity() {
   web.webViewClient=object:WebViewClient() {
    override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse? =
     serve(request.url,request.isForMainFrame)
+
+   override fun onPageFinished(view:WebView,url:String) {
+    val history=loadHistory()
+    if(history!=null && history.url==url) view.scrollTo(0,history.scroll)
+   }
 
    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
     val uri=request.url
@@ -271,6 +278,12 @@ class ReaderActivity : AppCompatActivity() {
   val html="<!doctype html><meta name=\"viewport\" content=\"width=device-width\">"+
    "<body style=\"font-family:sans-serif;line-height:1.5;padding:16px\"><h1>"+
    escape(intent.getStringExtra(EXTRA_TITLE) ?: "Contents")+"</h1>"+
+   (loadHistory()?.let { "<p><a href=\""+escape(it.url)+"\">Continue: "+escape(it.title)+"</a></p>" } ?: "")+
+   (loadBookmarks().takeIf { it.isNotEmpty() }?.let { marks ->
+    "<h2>Bookmarks</h2><ul>"+marks.joinToString("") {
+     "<li><a href=\""+escape(it.url)+"\">"+escape(it.title)+"</a></li>"
+    }+"</ul>"
+   } ?: "")+
    "<p>Choose an article from the start of this pack, or find one through ARK search.</p>"+
    (if(items.isBlank()) "<p>No readable entries were found at the start of this pack.</p>" else "<ul>"+items+"</ul>")+
    "</body>"
@@ -289,6 +302,48 @@ class ReaderActivity : AppCompatActivity() {
  private fun escape(value:String)=value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
   .replace("\"","&quot;")
 
+ private data class ReadingPosition(val url:String,val scroll:Int,val title:String)
+ private fun historyKey()="last:"+intent.getStringExtra(EXTRA_ARCHIVE_URI)
+ private fun bookmarkKey()="bookmarks:"+intent.getStringExtra(EXTRA_ARCHIVE_URI)
+
+ private fun loadHistory():ReadingPosition? {
+  val parts=getSharedPreferences("reader",MODE_PRIVATE).getString(historyKey(),null)?.split('\n',limit=3)
+   ?: return null
+  if(parts.size<2) return null
+  val url=parts[0].takeIf { it.startsWith("https://$READER_HOST/") } ?: return null
+  return ReadingPosition(url,parts[1].toIntOrNull() ?: 0,parts.getOrElse(2) { "Continue reading" })
+ }
+
+ private fun saveHistory() {
+  if(!::web.isInitialized) return
+  val url=web.url ?: return
+  if(!url.startsWith("https://$READER_HOST/")) return
+  getSharedPreferences("reader",MODE_PRIVATE).edit()
+   .putString(historyKey(),url+"\n"+web.scrollY+"\n"+(web.title ?: "").replace("\n"," ")).apply()
+ }
+
+ private fun loadBookmarks():List<ReadingPosition> {
+  val raw=getSharedPreferences("reader",MODE_PRIVATE).getString(bookmarkKey(),"") ?: return emptyList()
+  return raw.split('\n').filter { it.isNotBlank() }.mapNotNull { line ->
+   val parts=line.split('\t',limit=2)
+   if(parts.size<2 || !parts[0].startsWith("https://$READER_HOST/")) null
+   else ReadingPosition(parts[0],0,parts[1])
+  }
+ }
+
+ private fun toggleBookmark() {
+  val url=web.url ?: return
+  if(!url.startsWith("https://$READER_HOST/")) return
+  val current=loadBookmarks()
+  val exists=current.any { it.url==url }
+  val next=if(exists) current.filterNot { it.url==url }
+   else current+ReadingPosition(url,0,(web.title ?: url).replace("\n"," "))
+  getSharedPreferences("reader",MODE_PRIVATE).edit()
+   .putString(bookmarkKey(),next.joinToString("\n") { it.url+"\t"+it.title }).apply()
+  android.widget.Toast.makeText(this,if(exists) "Bookmark removed" else "Bookmarked",android.widget.Toast.LENGTH_SHORT).show()
+  if(web.url=="https://$READER_HOST/") web.reload()
+ }
+
  private fun changeZoom(delta:Int) {
   zoom=(zoom+delta).coerceIn(70,200)
   web.settings.textZoom=zoom
@@ -301,6 +356,11 @@ class ReaderActivity : AppCompatActivity() {
  }
 
  private fun dp(value:Int)=(value*resources.displayMetrics.density).roundToInt()
+
+ override fun onPause() {
+  saveHistory()
+  super.onPause()
+ }
 
  override fun onDestroy() {
   worker.shutdownNow()
