@@ -23,12 +23,30 @@ class KnowledgeCatalogTest {
    assertTrue(region,visible.containsAll(globalIds))
   }
  }
- @Test fun topicFilterOffersOnlyTopicsThatHaveSources() {
-  for(topic in KnowledgeCatalog.availableTopics()) {
+ @Test fun topicFilterOffersOnlyTopicsThatHaveSources() {  for(topic in KnowledgeCatalog.availableTopics()) {
    assertTrue(topic.name,KnowledgeCatalog.search("",topic,"Global").isNotEmpty())
    assertTrue(topic.name,KnowledgeCatalog.search("",topic,"Global").all { it.covers(topic) })
   }
   val empty=KnowledgeTopic.entries.filterNot { it in KnowledgeCatalog.availableTopics() }
   assertTrue(empty.all { topic -> KnowledgeCatalog.sources.none { it.covers(topic) } })
+ }
+
+ @Test fun subdivisionSelectionOrdersCountryAndGlobalSourcesAsRelevant() {
+  val nsw=KnowledgeCatalog.search("",null,"Australia · New South Wales")
+  assertEquals("Australia · New South Wales",nsw.first().region)
+  assertTrue(nsw.any { it.region=="Australia" })
+  assertTrue(nsw.any { it.region=="Global" })
+  assertTrue(nsw.indexOfFirst { it.region=="Australia" }<nsw.indexOfFirst { it.region=="Global" })
+  assertTrue(nsw.indexOfFirst { it.region=="Australia · New South Wales" }<nsw.indexOfFirst { it.region=="Australia" })
+ }
+
+ @Test fun countrySelectionIncludesItsSubdivisionsWithoutHidingOtherRegions() {
+  val australia=KnowledgeCatalog.search("",null,"Australia")
+  assertTrue(australia.any { it.region=="Australia · New South Wales" })
+  assertTrue(australia.any { it.region=="United States" })
+  assertTrue(KnowledgeCatalog.regionApplies("Australia · New South Wales","Australia"))
+  assertTrue(KnowledgeCatalog.regionApplies("Australia","Australia · New South Wales"))
+  assertFalse(KnowledgeCatalog.regionApplies("United States","Australia"))
+  assertTrue(KnowledgeCatalog.regionApplies("Global","United States · California"))
  }
 }

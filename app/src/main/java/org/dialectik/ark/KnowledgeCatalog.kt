@@ -25,7 +25,13 @@ data class KnowledgeSource(
 }
 
 object KnowledgeCatalog {
- val regions=listOf("Global","Australia","United States","Canada","United Kingdom","Europe")
+ val regions=listOf("Global","Australia","Australia · New South Wales","Australia · Victoria",
+  "United States","United States · California","Canada","Canada · Ontario","United Kingdom","Europe")
+
+ /** A source applies to a selected region at country or subdivision level; Global always applies. */
+ fun regionApplies(sourceRegion:String,selected:String):Boolean =
+  sourceRegion=="Global" || sourceRegion==selected ||
+   selected.startsWith(sourceRegion+" · ") || sourceRegion.startsWith(selected+" · ")
 
  val sources=listOf(
   KnowledgeSource("kiwix","Kiwix offline library","Download complete offline knowledge archives (Wikipedia, Wiktionary and more) directly inside ARK or import a ZIM file.",
@@ -49,7 +55,7 @@ object KnowledgeCatalog {
    KnowledgeTopic.PREPAREDNESS,"Australia",formatNote="Online guides"),
   KnowledgeSource("nsw-ses","NSW SES — emergency planning checklists","Official New South Wales storm, flood and emergency planning checklists and household guidance.",
    "https://www.ses.nsw.gov.au/plan-and-prepare/emergency-planning-checklists",listOf("australia","nsw","flood","storm","checklist"),
-   KnowledgeTopic.PREPAREDNESS,"Australia",formatNote="Online checklists"),
+   KnowledgeTopic.PREPAREDNESS,"Australia · New South Wales",formatNote="Online checklists"),
   KnowledgeSource("cdc-emergency","US CDC — emergencies","Official United States emergency preparedness, response and health protection guidance.",
    "https://www.cdc.gov/emergency/",listOf("united states","cdc","health","emergency","outbreak"),
    KnowledgeTopic.HEALTH,"United States",formatNote="Online guidance"),
@@ -88,7 +94,12 @@ object KnowledgeCatalog {
     tokens.all { hay.contains(it,ignoreCase=true) }
    }
    .sortedWith(compareBy<KnowledgeSource> { source ->
-    when(source.region) { region -> 0; "Global" -> 1; else -> 2 }
+    when {
+     source.region==region -> 0
+     region!="Global" && regionApplies(source.region,region) -> 1
+     source.region=="Global" -> 2
+     else -> 3
+    }
    }.thenBy { it.topic.ordinal }.thenBy { it.name })
  }
 }

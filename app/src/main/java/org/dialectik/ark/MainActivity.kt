@@ -394,11 +394,12 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Clear filters") { directoryQuery = ""; directoryCategory = null; render() })
    return
   }
-  if (matches.any { it.region == region }) {
+  val relevant = matches.filter { KnowledgeCatalog.regionApplies(it.region, region) }
+  if (relevant.isNotEmpty()) {
    results.addView(ui.label(if (region == "Global") "Global sources" else "Relevant to $region", ArkUi.TextRole.SECTION))
-   matches.filter { it.region == region }.forEach { addDirectorySourceCard(results, it) }
+   relevant.forEach { addDirectorySourceCard(results, it) }
   }
-  val rest = matches.filter { it.region != region }
+  val rest = matches.filterNot { KnowledgeCatalog.regionApplies(it.region, region) }
   if (rest.isNotEmpty()) {
    results.addView(ui.label("Global and other regions", ArkUi.TextRole.SECTION))
    rest.forEach { addDirectorySourceCard(results, it) }
