@@ -48,8 +48,11 @@ class ModelCatalogPlannerTest {
  @Test fun incompatibleHardwareAndUnknownStorageFailOpenly() {
   val x86=DeviceProfile(12_000_000_000,6_000_000_000,20_000_000_000,listOf("x86_64"),35)
   val x86Plan=ModelCatalogPlanner.plan(entries,x86,ModelPreference.QUALITY)
-  assertNull(x86Plan.recommended)
-  assertTrue(x86Plan.options.none { it.eligible })
+  assertEquals(large,x86Plan.recommended)
+  val device32=x86.copy(supportedAbis=listOf("x86","armeabi-v7a"))
+  val excluded=ModelCatalogPlanner.plan(entries,device32,ModelPreference.QUALITY)
+  assertNull(excluded.recommended)
+  assertTrue(excluded.options.none { it.eligible })
   val unknown=DeviceProfile(12_000_000_000,6_000_000_000,null,arm64,35)
   assertNull(ModelCatalogPlanner.plan(entries,unknown,ModelPreference.QUALITY).recommended)
  }

@@ -447,7 +447,46 @@ class MainActivity : AppCompatActivity() {
   sources.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
   val settings = ui.card(body, "Offline setup", "Manage downloaded AI and what Ask ARK can use.")
   settings.addView(ui.button("Open offline setup") { navigate(ArkPage.SETUP) })
-  ui.card(body, "About", "ARK "+BuildConfig.VERSION_NAME+" · built for offline use")
+  val about=ui.card(body,"About","ARK "+BuildConfig.VERSION_NAME+" · build "+BuildConfig.VERSION_CODE)
+  about.addView(ui.button("Check for updates") { if(!busy) checkAppUpdate() })
+ }
+
+ @Suppress("DEPRECATION")
+ private fun installedApkSigner():String {
+  val signatures=if(android.os.Build.VERSION.SDK_INT>=28) {
+   packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+    .signingInfo?.apkContentsSigners
+  } else {
+   packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNATURES).signatures
+  }
+  val signer=signatures?.singleOrNull() ?: error("Could not identify the installed APK’s signing certificate.")
+  return java.security.MessageDigest.getInstance("SHA-256").digest(signer.toByteArray()).joinToString("") { "%02x".format(it) }
+ }
+
+ private fun checkAppUpdate() {
+  busy=true
+  report("Checking GitHub for ARK updates…")
+  worker.execute {
+   val result=runCatching { ArkAppUpdates.check(BuildConfig.VERSION_CODE,installedApkSigner()) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { update ->
+     when(update) {
+      is ArkUpdateStatus.Available -> {
+       report("ARK build "+update.update.versionCode+" is available.")
+       if(page==ArkPage.MORE) androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle("ARK update available")
+        .setMessage("Download build "+update.update.versionCode+" and open the APK. Android will ask you to update ARK and keep your existing data.")
+        .setNegativeButton("Later",null)
+        .setPositiveButton("Download APK") { _,_ -> openSource(update.update.url) }.show()
+      }
+      ArkUpdateStatus.DifferentSigner -> report("The published update uses a different signing key. Keep this installation to preserve your data.")
+      ArkUpdateStatus.Current -> report("You have the latest published ARK build.")
+      ArkUpdateStatus.NoPublishedBuild -> report("No signed ARK updates have been published yet.")
+     }
+    }.onFailure { report("Couldn’t check for updates. Tap for details.",it.message) }
+   } }
+  }
  }
 
  private fun householdSize():Int=readinessPrefs.getInt("household_size",4).coerceIn(1,20)
@@ -1123,11 +1162,31 @@ class MainActivity : AppCompatActivity() {
     "\n\nARK verifies the publisher SHA-256 and initializes the local runtime before installing. The model stays on this device and runs offline after installation."+
     if(enough) "" else "\n\nThis model cannot be downloaded or installed on this device right now.")
    .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
-    if(enough) runCatching { modelDownloadQueue.enqueue(entry) }
-     .onSuccess { report("Offline AI download queued. Open this screen again to see progress."); render() }
-     .onFailure { report("Couldn’t queue the model download. Tap for details.",it.message) }
+    if(enough && !busy) queueModelDownload(entry)
    }.show()
  }
+ private fun queueModelDownload(entry:ModelCatalogEntry) {
+  if(modelDownloadQueue.tasks().any { it.sha256==entry.sha256 }) {
+   report("This model already has a download. Check AI downloads to continue or discard it.")
+   return
+  }
+  busy=true
+  report("Checking the publisher’s download link…")
+  worker.execute {
+   val source=runCatching { ModelCatalogClient.verifyDownloadSource(entry) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    source.mapCatching {
+     check(modelInstallationSpace(entry.bytes)) { "Free up storage for the download and installed copy." }
+     modelDownloadQueue.enqueue(entry)
+    }.onSuccess {
+     if(page==ArkPage.SETUP) render()
+     report("Offline AI download queued. Open AI downloads to check progress and install.")
+    }.onFailure { report("Couldn’t start the model download. Tap for details.",it.message) }
+   } }
+  }
+ }
+
  private fun modelInstallationSpace(bytes:Long,alreadyDownloaded:Boolean=false):Boolean {
   val external=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return false
   return runCatching {
@@ -1145,9 +1204,20 @@ class MainActivity : AppCompatActivity() {
   if(tasks.isEmpty()) return
   body.addView(ui.label("AI downloads", ArkUi.TextRole.SECTION))
   tasks.forEach { task ->
-   val progress=modelDownloadQueue.progress(task)
-   val card=ui.card(body,task.title,progress.label)
-   if(progress.complete) card.addView(ui.button("Verify and install",primary=true) { installDownloadedModel(task) })
+   val card=ui.card(body,task.title)
+   val message=ui.label("")
+   card.addView(message)
+   val install=ui.button("Verify and install",primary=true) { installDownloadedModel(task) }
+   card.addView(install)
+   fun refresh() {
+    val progress=modelDownloadQueue.progress(task)
+    message.text=progress.label
+    install.visibility=if(progress.complete) View.VISIBLE else View.GONE
+    if(progress.pending) card.postDelayed({
+     if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
+    },2_000)
+   }
+   refresh()
    card.addView(ui.button("Discard download") {
     if(!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
      .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> modelDownloadQueue.remove(task.id); render() }.show()
@@ -1894,6 +1964,11 @@ class MainActivity : AppCompatActivity() {
    }
   }
  }
+ override fun onResume() {
+  super.onResume()
+  if(page==ArkPage.SETUP && !busy) render()
+ }
+
  override fun onDestroy() { cancelVerification=true; worker.shutdownNow(); super.onDestroy() }
 }
 

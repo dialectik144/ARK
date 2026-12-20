@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class ModelDownloadTask(val id:Long,val title:String,val filename:String,val bytes:Long,val sha256:String)
-data class ModelDownloadProgress(val label:String,val complete:Boolean)
+data class ModelDownloadProgress(val label:String,val complete:Boolean,val pending:Boolean=false)
 
 class ModelDownloadQueue(private val context:Context) {
  private val prefs=context.getSharedPreferences("model_downloads",Context.MODE_PRIVATE)
@@ -18,6 +18,8 @@ class ModelDownloadQueue(private val context:Context) {
   require(entry.bytes>0 && entry.sha256.matches(Regex("[0-9a-f]{64}")))
   val request=DownloadManager.Request(Uri.parse(entry.downloadUrl))
    .setTitle(entry.title).setDescription("ARK offline AI model")
+   .addRequestHeader("Accept-Encoding","identity")
+   .setMimeType("application/octet-stream")
    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
    .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,java.util.UUID.randomUUID().toString()+"-"+entry.filename)
   val task=ModelDownloadTask(manager.enqueue(request),entry.title,entry.filename,entry.bytes,entry.sha256)
@@ -39,11 +41,17 @@ class ModelDownloadQueue(private val context:Context) {
    val status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
    val soFar=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
    val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+   val reason=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
    return when(status) {
     DownloadManager.STATUS_SUCCESSFUL -> ModelDownloadProgress("Downloaded · ready to verify and install",true)
-    DownloadManager.STATUS_FAILED -> ModelDownloadProgress("Download failed.",false)
-    DownloadManager.STATUS_PAUSED -> ModelDownloadProgress("Download paused.",false)
-    else -> ModelDownloadProgress(if(total>0) "Downloading "+(soFar*100/total)+"%" else "Download queued.",false)
+    DownloadManager.STATUS_FAILED -> ModelDownloadProgress(modelDownloadFailure(reason),false)
+    DownloadManager.STATUS_PAUSED -> ModelDownloadProgress(when(reason) {
+     DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Waiting for a network connection."
+     DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi."
+     DownloadManager.PAUSED_WAITING_TO_RETRY -> "Connection interrupted · waiting to retry."
+     else -> "Download paused by Android."
+    },false,pending=true)
+    else -> ModelDownloadProgress(if(total>0) "Downloading "+(soFar*100/total)+"%" else "Download queued.",false,pending=true)
    }
   }
  }
@@ -55,3 +63,11 @@ class ModelDownloadQueue(private val context:Context) {
  }
 }
 
+
+internal fun modelDownloadFailure(reason:Int):String=when(reason) {
+ DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Download failed · free up storage and try again."
+ DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Download storage is unavailable · reconnect storage and try again."
+ DownloadManager.ERROR_CANNOT_RESUME -> "The interrupted download could not resume · discard it and start again."
+ in 400..599 -> "The model publisher returned HTTP "+reason+" · check model options again."
+ else -> "Download failed (Android code "+reason+") · check your connection and try again."
+}

@@ -17,7 +17,8 @@ data class ModelCatalogEntry(
 )
 
 internal fun modelDownloadUrl(repository:String,revision:String,filename:String):String? {
- if(!revision.matches(Regex("[0-9a-f]{40}")) || !filename.endsWith(".litertlm") ||
+ if(!repository.matches(Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+")) ||
+    !revision.matches(Regex("[0-9a-f]{40}")) || !filename.endsWith(".litertlm") ||
     !filename.matches(Regex("[A-Za-z0-9._-]+"))) return null
  return "https://huggingface.co/"+repository+"/resolve/"+revision+"/"+filename+"?download=true"
 }
@@ -28,10 +29,10 @@ object ModelCatalogClient {
  // from Hugging Face metadata at request time rather than hard-coded.
  private val candidates=listOf(
   Candidate(
-   "litert-community/gemma-3-270m-it",
-   "gemma3-270m-it-q8.litertlm",
+   "litert-community/SmolLM2-135M-Instruct",
+   "SmolLM2_135M_Instruct.litertlm",
    "Lightweight offline AI",
-   "Small Gemma model packaged for LiteRT-LM. Suits quick organisation and short replies on modest devices.",
+   "Small SmolLM2 model packaged for LiteRT-LM. Suits quick organisation and short replies on modest devices.",
    false
   ),
   Candidate(
@@ -43,9 +44,9 @@ object ModelCatalogClient {
   ),
   Candidate(
    "litert-community/gemma-4-E2B-it-litert-lm",
-   "gemma-4-E2B-it-web.litertlm",
+   "gemma-4-E2B-it.litertlm",
    "Expanded offline AI",
-   "A larger instruction model for more capable synthesis where storage and memory allow.",
+   "Gemma 4 E2B packaged for native LiteRT-LM CPU inference.",
    false
   )
  )
@@ -58,6 +59,45 @@ object ModelCatalogClient {
   return entries
  }
 
+ /** Confirms that the pinned public URL serves a LiteRT-LM bundle before queueing gigabytes. */
+ fun verifyDownloadSource(entry:ModelCatalogEntry) {
+  var url=URL(entry.downloadUrl)
+  repeat(6) {
+   require(url.protocol=="https" && url.userInfo==null) { "Model download requires a secure publisher link." }
+   val connection=(url.openConnection() as HttpURLConnection).apply {
+    connectTimeout=15_000
+    readTimeout=15_000
+    instanceFollowRedirects=false
+    setRequestProperty("Range","bytes=0-7")
+    setRequestProperty("Accept-Encoding","identity")
+   }
+   try {
+    when(val status=connection.responseCode) {
+     301,302,303,307,308 -> {
+      val location=connection.getHeaderField("Location") ?: error("The publisher returned an incomplete download link.")
+      url=URL(url,location)
+     }
+     200,206 -> {
+      val total=if(status==206) {
+       connection.getHeaderField("Content-Range")?.let {
+        Regex("bytes 0-7/([0-9]+)").matchEntire(it)?.groupValues?.get(1)?.toLongOrNull()
+       }
+      } else connection.getHeaderField("Content-Length")?.toLongOrNull()
+      require(total==entry.bytes) { "The publisher download size does not match the catalogue." }
+      val header=ByteArray(8)
+      java.io.DataInputStream(connection.inputStream).use { it.readFully(header) }
+      require(header.contentEquals("LITERTLM".toByteArray(Charsets.US_ASCII))) {
+       "The publisher link did not return a LiteRT-LM model."
+      }
+      return
+     }
+     else -> error("The publisher could not serve the model download (HTTP "+status+").")
+    }
+   } finally { connection.disconnect() }
+  }
+  error("The publisher download redirected too many times.")
+ }
+
  private fun resolve(candidate:Candidate):ModelCatalogEntry {
   val api=URL("https://huggingface.co/api/models/"+candidate.repository+"?blobs=true")
   val connection=(api.openConnection() as HttpURLConnection).apply {
@@ -67,6 +107,9 @@ object ModelCatalogClient {
   try {
    require(connection.responseCode==200) { "Model catalogue returned HTTP "+connection.responseCode+" for "+candidate.repository }
    val json=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+   require(json.opt("gated")==false && !json.optBoolean("private")) {
+    "This model is no longer available without a publisher account."
+   }
    val revision=json.optString("sha")
    val downloadUrl=modelDownloadUrl(candidate.repository,revision,candidate.filename)
     ?: error("Publisher revision or model filename is unavailable for "+candidate.repository)
@@ -114,7 +157,7 @@ object ModelCatalogPlanner {
   val options=entries.map { entry ->
    val reasons=buildList {
     if(device.apiLevel<26) add("Requires Android 8 or newer")
-    if(device.supportedAbis.none { it=="arm64-v8a" }) add("Publisher runtime requires a 64-bit ARM device")
+    if(device.supportedAbis.none { it=="arm64-v8a" || it=="x86_64" }) add("Requires a supported 64-bit Android processor")
     val storage=device.availableStorageBytes
     if(storage==null) add("Free storage could not be measured")
     else if(storage<entry.bytes*2+WORKING_MARGIN_BYTES) add("Needs room for the download and a verified installed copy")

@@ -1,3 +1,13 @@
+# Phase 1D — APK updates and direct offline AI acquisition
+
+- Baseline: `5008a89dc7c6489222f6271bfae2f2d9e9c23973` (CI #202). Application ID remains `org.dialectik.ark`; this build is version code 11.
+- IMPLEMENTED: More → Check for updates finds newer official GitHub APKs with the installed signing certificate. Android handles user confirmation and enforces signing and version compatibility during install. The original app and its data stay in place when no compatible update is offered.
+- IMPLEMENTED: CI can publish an exact tested APK as a Phase 1D prerelease after build and smoke succeed and stable signing is configured. Set `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS` and `ARK_KEY_PASSWORD` using the existing certificate for the installation being upgraded. Default debug APKs remain CI test artifacts. A previous APK signed with an unavailable key cannot be upgraded in place by changing the version code.
+- IMPLEMENTED: The catalogue uses the public SmolLM2 135M and 1.7B bundles and native Gemma 4 E2B, replacing the account-gated lightweight model and the Web-specific expanded bundle. A bounded request checks the pinned binary URL, size and format before Android queues the download. Installation still checks the complete publisher SHA-256 and initializes LiteRT-LM before replacing the active model.
+- SELF-VERIFIED: Anonymous range requests returned the LiteRT-LM signature and publisher sizes for all three configured files. The full SmolLM2 135M download matched its 142,819,328-byte size and publisher SHA-256. The pinned Android LiteRT-LM AAR packages arm64-v8a and x86_64 runtimes.
+- TESTING: Exact-commit CI runs the existing unit tests and emulator smoke, including a live lightweight model download and runtime-checked installation, plus the live Kiwix catalogue. Use the run on the commit containing this entry for its observed status.
+- INDEPENDENTLY AUDITED and PHYSICALLY DEVICE-VERIFIED: Pending for this change. Verify an in-place upgrade using matching APK signatures and repeat real model download, generation and offline library grounding on the Motorola Edge 60 Fusion. Phase 1D remains pending.
+
 # Phase 1D — In-app acquisition foundation\n\nActive development branch: dev/phase1d\nBaseline: Phase 1C HEAD 613147591b3136fa5861cfb7d9583875a2a4d4ad.\n\nGoal: make normal setup download offline AI models and knowledge packs inside ARK while preserving existing verification/install boundaries. Manual file import remains an Advanced fallback. Do not call Phase 1D GREEN before independent audit.\n\n# Active ARK checkpoint
 
 Active branch dev/phase1c. Canonical development control: AGENTS.md + docs/DEVELOPMENT_CONTROL.md.

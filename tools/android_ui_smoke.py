@@ -229,7 +229,8 @@ def exercise():
     find("Ask ARK", selected=True)
 
     tab("More")
-    tap("Open preparedness", clickable=True)
+    find("Check for updates", clickable=True, scroll=True)
+    tap("Open preparedness", clickable=True, scroll=True)
     find("Readiness overview")
     screenshot("09-preparedness")
     tap("View recommended plan", scroll=True, clickable=True)
@@ -407,6 +408,18 @@ def live_model_catalogue():
     find("Cancel")
     screenshot("17-live-model-download-confirmation")
     tap("Cancel")
+    tap("Review model options", scroll=True, clickable=True)
+    tap("Lightweight offline AI", prefix=True)
+    tap("Download", clickable=True)
+    find("Verify and install", clickable=True, scroll=True, timeout=180)
+    tap("Verify and install", clickable=True)
+    find("Ready · installed, verified and runtime-checked.", scroll=True, timeout=115)
+    screenshot("18-live-model-installed")
+    shell("am", "force-stop", PACKAGE)
+    start()
+    tab("More")
+    tap("Open offline setup", clickable=True, scroll=True)
+    find("Installed · ", prefix=True, scroll=True)
 
 
 def model_lifecycle():
