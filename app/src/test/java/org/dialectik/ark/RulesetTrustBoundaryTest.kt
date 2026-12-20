@@ -232,4 +232,62 @@ class RulesetTrustBoundaryTest {
   assertNotSame(lifecycle,otherLifecycle)
   assertTrue(authorized.rulesForAssessment().size==1)
  }
+
+ @Test fun confirmationInteractionPresentingPromptWithoutDecisionConfersNoApproval() {
+  val root=root()
+  val m=manifest()
+  var presentedPrompt:RulesetConfirmationPrompt?=null
+  val results=mutableListOf<RulesetConfirmationFlowResult>()
+  val prompt=RulesetApprovalStore.runConfirmationFlow(root,m,bytes,{ p,_ ->
+   presentedPrompt=p
+  }) { results += it }
+  assertSame(prompt,presentedPrompt)
+  assertEquals(RulesetConfirmationState.PENDING,prompt.state)
+  assertEquals(m.id,prompt.packageId)
+  assertEquals(m.version,prompt.packageVersion)
+  assertEquals(m.sha256,prompt.payloadSha256)
+  assertTrue(results.isEmpty())
+  assertNull(RulesetApprovalStore.loadExact(root,m))
+ }
+
+ @Test fun confirmationInteractionCancelAndDeclineAreNonAuthoritativeAndTerminal() {
+  val m=manifest()
+  listOf(
+   RulesetConfirmationDecision.Cancel to RulesetConfirmationState.CANCELLED,
+   RulesetConfirmationDecision.Decline to RulesetConfirmationState.DECLINED
+  ).forEach { (decision,expectedState) ->
+   val root=root()
+   val results=mutableListOf<RulesetConfirmationFlowResult>()
+   val prompt=RulesetApprovalStore.runConfirmationFlow(root,m,bytes,{ _,onDecision ->
+    onDecision(decision)
+    onDecision(RulesetConfirmationDecision.Approve)
+   }) { results += it }
+   assertEquals(expectedState,prompt.state)
+   assertEquals(2,results.size)
+   assertTrue(results.all { it is RulesetConfirmationFlowResult.NotApproved })
+   assertNull(RulesetApprovalStore.loadExact(root,m))
+  }
+ }
+
+ @Test fun confirmationInteractionExplicitApproveAuthorizesOnceAndIgnoresPostApproveDismiss() {
+  val root=root()
+  val m=manifest()
+  val results=mutableListOf<RulesetConfirmationFlowResult>()
+  val prompt=RulesetApprovalStore.runConfirmationFlow(root,m,bytes,{ p,onDecision ->
+   assertEquals(m.title,p.title)
+   assertEquals(m.sha256,p.payloadSha256)
+   onDecision(RulesetConfirmationDecision.Approve)
+   // Simulate dialog onDismissListener calling Cancel after Approve, plus duplicate Approve.
+   assertNull(RulesetApprovalStore.resolveDecision(p,RulesetConfirmationDecision.Cancel))
+   onDecision(RulesetConfirmationDecision.Approve)
+  }) { results += it }
+  assertEquals(RulesetConfirmationState.CONFIRMED,prompt.state)
+  assertEquals(2,results.size)
+  val first=results[0] as RulesetConfirmationFlowResult.Approved
+  assertTrue(first.approval.explicitlyConfirmed)
+  assertTrue(first.approval.matches(m))
+  assertTrue(RulesetAuthorityPipeline.authorize(m,bytes,first.approval) is RulesetAuthorityPipelineResult.Authorized)
+  assertTrue(results[1] is RulesetConfirmationFlowResult.NotApproved)
+  assertNotNull(RulesetApprovalStore.loadExact(root,m))
+ }
 }

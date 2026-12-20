@@ -541,6 +541,19 @@ Starting HEAD: `8843ac9d2c9bab2d7f912b9446cad2e198e74d85` (CI #200 PASS).
   - Updated `RulesetTrustBoundaryTest` to assert `RulesetConfirmationPrompt` and `RulesetUserConfirmation` are final private-constructor capabilities, and to exercise the real `PENDING → CONFIRMED / DECLINED / CANCELLED` prompt lifecycle, double-confirm rejection, single-use replay rejection, identity/version/digest mismatch rejection, persisted reload revalidation, and legacy caller-trust rejection.
   - Updated surrounding RULESET tests to obtain confirmation through `RulesetApprovalStore.beginConfirmation(manifest, payload).confirm()`.
 - LOCAL VERIFICATION: `gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --rerun-tasks` passed (294 tests, 0 failures, 0 errors, 1 env-gated optional test skipped; `app-debug.apk` built).
-- CONFIDENCE STATE: IMPLEMENTED and locally TESTED; exact-SHA CI pending push. INDEPENDENTLY AUDITED: **NO** for this remediation commit (fresh independent targeted review of Finding 2 required; Finding 1 passed on `8843ac9`). PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D is **NOT GREEN** and Phase 2 has not started.
+- EXACT-SHA CI #201 (`50646449735`) on `9f7341680febae6053aeee3f18e992301d667af0`: PASS (`build` + `android-smoke`).
+
+### Confirmation-Interaction Boundary Hardening (2026-12-20)
+
+Starting HEAD: `9f7341680febae6053aeee3f18e992301d667af0` (CI #201 PASS).
+
+- ASSESSMENT & HARDENING:
+  - Audited `RulesetApprovalStore.kt` and `MainActivity.stageRulesetImport` under the supported production-path consent boundary.
+  - Added `RulesetConfirmationDecision`, `RulesetConfirmationInteraction`, `RulesetConfirmationFlowResult`, `RulesetApprovalStore.resolveDecision`, and `RulesetApprovalStore.runConfirmationFlow` to bind prompt presentation, explicit user decision, single-use confirmation minting, and `approveExact`.
+  - Updated `MainActivity.stageRulesetImport` to mint confirmation synchronously inside the `"Approve"` button click callback via `resolveDecision(prompt, Approve)` (eliminating the UI/worker race) and to close pending prompts on Cancel, dialog cancel, and dialog dismiss (`setOnDismissListener`).
+  - Added 3 regression tests in `RulesetTrustBoundaryTest` exercising the production confirmation-interaction lifecycle (presenting without decision, cancel/decline terminal non-authority, explicit approve single-use authorization + post-approve dismiss handling).
+- LOCAL VERIFICATION: `gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --rerun-tasks` passed (297 tests, 0 failures, 0 errors, 1 env-gated optional test skipped; `app-debug.apk` built).
+- CONFIDENCE STATE: IMPLEMENTED and locally TESTED; exact-SHA CI pending push. INDEPENDENTLY AUDITED: **NO** for this commit (ready for independent targeted review). PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D is **NOT GREEN** and Phase 2 has not started.
+
 
 

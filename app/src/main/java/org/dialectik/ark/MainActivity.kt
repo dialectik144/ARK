@@ -1278,14 +1278,20 @@ class MainActivity : AppCompatActivity() {
     staged.onSuccess { (manifest,bytes,prompt) ->
      androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Approve this answer-checking file?")
       .setMessage(prompt.title+"\nSHA-256: "+prompt.payloadSha256+"\n\nThese rules tell Ask ARK how to assess sources. Approval applies only to this file. Any changes require new approval.")
-      .setOnCancelListener { prompt.cancel() }
-      .setNegativeButton("Cancel") { _,_ -> prompt.cancel() }
+      .setOnCancelListener { RulesetApprovalStore.resolveDecision(prompt,RulesetConfirmationDecision.Cancel) }
+      .setOnDismissListener { RulesetApprovalStore.resolveDecision(prompt,RulesetConfirmationDecision.Cancel) }
+      .setNegativeButton("Cancel") { _,_ -> RulesetApprovalStore.resolveDecision(prompt,RulesetConfirmationDecision.Cancel) }
       .setPositiveButton("Approve") { _,_ ->
-       if(busy) { prompt.cancel(); return@setPositiveButton }
+       if(busy) { RulesetApprovalStore.resolveDecision(prompt,RulesetConfirmationDecision.Cancel); return@setPositiveButton }
+       val confirmation=runCatching {
+        RulesetApprovalStore.resolveDecision(prompt,RulesetConfirmationDecision.Approve)
+       }.getOrElse {
+        report("Couldn’t confirm answer checking. Tap for details.",it.message)
+        return@setPositiveButton
+       } ?: return@setPositiveButton
        busy=true
        worker.execute {
         val result=runCatching {
-         val confirmation=prompt.confirm()
          val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes,confirmation)
          val installed=RulesetInstaller.install(filesDir,manifest,bytes,approval)
          val record=(installed as? RulesetInstallResult.Installed)?.record ?: error((installed as RulesetInstallResult.Rejected).reason)

@@ -212,6 +212,21 @@ class RulesetApproval private constructor(
  }
 }
 
+sealed interface RulesetConfirmationDecision {
+ data object Approve : RulesetConfirmationDecision
+ data object Decline : RulesetConfirmationDecision
+ data object Cancel : RulesetConfirmationDecision
+}
+
+sealed interface RulesetConfirmationFlowResult {
+ data class Approved(val approval:RulesetApproval):RulesetConfirmationFlowResult
+ data class NotApproved(val state:RulesetConfirmationState,val reason:String):RulesetConfirmationFlowResult
+}
+
+fun interface RulesetConfirmationInteraction {
+ fun present(prompt:RulesetConfirmationPrompt,onDecision:(RulesetConfirmationDecision)->Unit)
+}
+
 object RulesetApprovalStore {
  const val USER_APPROVAL_POLICY="ark.user-exact-ruleset-approval.v1"
 
@@ -220,6 +235,57 @@ object RulesetApprovalStore {
   payloadBytes:ByteArray
  ):RulesetConfirmationPrompt =
   RulesetConfirmationPrompt.begin(manifest,payloadBytes)
+
+ /**
+  * Applies an explicit user decision to a pending confirmation prompt.
+  * Only [RulesetConfirmationDecision.Approve] produces a single-use
+  * [RulesetUserConfirmation]; decline, cancel, or missing decision closes
+  * the prompt without granting confirmation.
+  */
+ fun resolveDecision(
+  prompt:RulesetConfirmationPrompt,
+  decision:RulesetConfirmationDecision?
+ ):RulesetUserConfirmation? = when(decision) {
+  RulesetConfirmationDecision.Approve -> prompt.confirm()
+  RulesetConfirmationDecision.Decline -> { prompt.decline(); null }
+  RulesetConfirmationDecision.Cancel,null -> { prompt.cancel(); null }
+ }
+
+ /**
+  * Production confirmation-to-approval flow binding [beginConfirmation],
+  * explicit user [interaction], [resolveDecision], and [approveExact].
+  * Presenting the prompt alone never confers approval.
+  */
+ fun runConfirmationFlow(
+  root:File,
+  manifest:PackageManifest,
+  payloadBytes:ByteArray,
+  interaction:RulesetConfirmationInteraction,
+  onResult:(RulesetConfirmationFlowResult)->Unit
+ ):RulesetConfirmationPrompt {
+  val prompt=beginConfirmation(manifest,payloadBytes)
+  val completed=AtomicBoolean(false)
+  interaction.present(prompt) { decision ->
+   if(!completed.compareAndSet(false,true)) {
+    onResult(RulesetConfirmationFlowResult.NotApproved(prompt.state,"RULESET confirmation decision was already processed."))
+    return@present
+   }
+   val confirmation=runCatching { resolveDecision(prompt,decision) }.getOrElse {
+    onResult(RulesetConfirmationFlowResult.NotApproved(prompt.state,it.message ?: "RULESET confirmation could not be completed."))
+    return@present
+   }
+   if(confirmation==null) {
+    onResult(RulesetConfirmationFlowResult.NotApproved(prompt.state,"RULESET was not approved by the user."))
+    return@present
+   }
+   val result=runCatching { approveExact(root,manifest,payloadBytes,confirmation) }.fold(
+    { RulesetConfirmationFlowResult.Approved(it) },
+    { RulesetConfirmationFlowResult.NotApproved(prompt.state,it.message ?: "RULESET approval failed.") }
+   )
+   onResult(result)
+  }
+  return prompt
+ }
 
  fun approveExact(
   root:File,
