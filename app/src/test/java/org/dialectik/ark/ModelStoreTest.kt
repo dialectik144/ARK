@@ -1,6 +1,7 @@
 package org.dialectik.ark
 
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,6 +32,24 @@ class ModelStoreTest {
   }
   val active=ModelStore.active(root)
   assertNotNull(active);assertEquals(first.sha256,active!!.sha256)
+ }
+ @Test fun replacingModelPrunesThePreviousGeneration() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val first=ModelStore.install(root,"first.litertlm",ByteArrayInputStream("first-model".toByteArray())) { }
+  val second=ModelStore.install(root,"second.litertlm",ByteArrayInputStream("second-model".toByteArray())) { }
+  assertEquals(second.sha256,ModelStore.active(root)!!.sha256)
+  assertFalse(File(root,"models/generations/"+first.sha256).exists())
+  assertEquals(listOf(second.sha256),File(root,"models/generations").listFiles()!!.map { it.name })
+ }
+ @Test fun removesActiveModelAndAllGenerations() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  ModelStore.install(root,"first.litertlm",ByteArrayInputStream("first-model".toByteArray())) { }
+  ModelStore.install(root,"second.litertlm",ByteArrayInputStream("second-model".toByteArray())) { }
+  assertTrue(ModelStore.remove(root))
+  assertNull(ModelStore.active(root))
+  assertNull(ModelStore.installedMetadata(root))
+  assertEquals(0,File(root,"models/generations").listFiles()!!.size)
+  assertFalse(ModelStore.remove(root))
  }
  @Test fun displayMetadataSkipsExpensiveHashButActiveVerificationStillFailsClosed() {
   val root=Files.createTempDirectory("ark-model").toFile()

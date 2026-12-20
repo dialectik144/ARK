@@ -45,8 +45,29 @@ object ModelStore {
    java.io.FileOutputStream(pointerTmp).use { pointer.store(it,"ARK active synthesis model generation");it.fd.sync() }
    Files.move(pointerTmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
 
-   return active(root)?.takeIf { it.sha256==sha } ?: error("Committed model generation failed reload verification.")
+   val installed=active(root)?.takeIf { it.sha256==sha } ?: error("Committed model generation failed reload verification.")
+   pruneGenerations(dir,keep=sha)
+   return installed
   } finally { staging.delete() }
+ }
+
+ /**
+  * Removes the active model and every stored generation. Knowledge packs,
+  * supplies and preferences are untouched. Returns true when a model existed.
+  */
+ fun remove(root:File):Boolean {
+  val dir=File(root,DIR)
+  val activeFile=File(dir,ACTIVE)
+  if(!activeFile.exists()) return false
+  require(activeFile.delete()) { "The active model pointer could not be removed." }
+  File(dir,GENERATIONS).listFiles()?.forEach { it.deleteRecursively() }
+  return true
+ }
+
+ private fun pruneGenerations(dir:File,keep:String) {
+  File(dir,GENERATIONS).listFiles()?.forEach { generation ->
+   if(generation.name!=keep) generation.deleteRecursively()
+  }
  }
 
  /**

@@ -855,6 +855,11 @@ class MainActivity : AppCompatActivity() {
   modelDownloadPanel()
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
+  if (installed != null) model.addView(ui.button("Remove offline AI") {
+   if (!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove offline AI?")
+    .setMessage("The downloaded model is deleted from this device. Your knowledge library and supplies are not affected.")
+    .setNegativeButton("Cancel",null).setPositiveButton("Remove") { _,_ -> removeInstalledModel() }.show()
+  })
   val device = DeviceProfileCollector.collect(this)
   val plan = ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
   val recommendation = ui.card(body, "Model recommendation", if (modelOptions.isEmpty())
@@ -1044,6 +1049,21 @@ class MainActivity : AppCompatActivity() {
     result.fold(
      { report("Offline AI model added.") },
      { report("Couldn’t add the offline AI model. Tap for details.", it.message) }
+    )
+    render()
+   } }
+  }
+ }
+ private fun removeInstalledModel() {
+  if (busy) return
+  busy=true; modelActivity="Removing the offline AI model…"; render()
+  worker.execute {
+   val result=runCatching { ModelStore.remove(filesDir) }
+   runOnUiThread { if (!isDestroyed) {
+    busy=false; modelActivity=null
+    result.fold(
+     { removed -> report(if (removed) "Offline AI removed." else "No offline AI model was installed.") },
+     { report("Couldn’t remove the offline AI model. Tap for details.", it.message) }
     )
     render()
    } }
