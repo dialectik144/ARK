@@ -23,12 +23,20 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  }
 }
 
-internal fun knowledgeAvailability(accessRetained: Boolean, hasFileBinding: Boolean, publisherVerified: Boolean): String =
+internal enum class PackAccessState { RECONNECT, REBIND, READY }
+
+internal fun packAccessState(accessRetained: Boolean, hasFileBinding: Boolean): PackAccessState =
  when {
-  !accessRetained -> "Reconnect this download to keep using it."
-  !hasFileBinding -> "This download needs to be added again."
-  publisherVerified -> "Ready offline · Verified download"
-  else -> "Ready offline"
+  !accessRetained -> PackAccessState.RECONNECT
+  !hasFileBinding -> PackAccessState.REBIND
+  else -> PackAccessState.READY
+ }
+
+internal fun knowledgeAvailability(accessRetained: Boolean, hasFileBinding: Boolean, publisherVerified: Boolean): String =
+ when (packAccessState(accessRetained, hasFileBinding)) {
+  PackAccessState.RECONNECT -> "Reconnect this download to keep using it."
+  PackAccessState.REBIND -> "This download needs to be added again."
+  PackAccessState.READY -> if (publisherVerified) "Ready offline · Verified download" else "Ready offline"
  }
 
 internal fun packCountLabel(count: Int): String =

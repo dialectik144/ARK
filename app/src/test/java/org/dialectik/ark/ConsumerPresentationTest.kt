@@ -29,6 +29,9 @@ class ConsumerPresentationTest {
   assertEquals("This download needs to be added again.", knowledgeAvailability(true, false, true))
   assertEquals("Ready offline · Verified download", knowledgeAvailability(true, true, true))
   assertEquals("Ready offline", knowledgeAvailability(true, true, false))
+  assertEquals(PackAccessState.RECONNECT, packAccessState(false, true))
+  assertEquals(PackAccessState.REBIND, packAccessState(true, false))
+  assertEquals(PackAccessState.READY, packAccessState(true, true))
  }
 
  @Test fun firstRunLibraryLabelsDistinguishEmptySingularAndPluralStates() {

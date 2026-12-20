@@ -244,19 +244,29 @@ class MainActivity : AppCompatActivity() {
   archives.toList().forEach { archive ->
    val uri = Uri.parse(archive.optString("uri"))
    val managed = archive.optBoolean("managed", false)
-   val granted = managed || contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-   val availability = knowledgeAvailability(
-    granted, archive.optLong("contentBytes", -1) > 0 &&
-     archive.optString("contentSha256").isNotBlank() && archive.optString("packageId").isNotBlank(),
-    archive.optString("integrity") == "publisher-verified"
-   )
+   val access = archiveHasAccess(archive)
+   val binding = archiveHasBinding(archive)
+   val state = packAccessState(access, binding)
+   val availability = knowledgeAvailability(access, binding, archive.optString("integrity") == "publisher-verified")
    val size = archive.optLong("contentBytes", -1).takeIf { it > 0 }?.let(::formatBytes)
    val metadata = listOfNotNull(if (managed) "Kiwix download" else "Imported file", size, archive.optLong("entries").toString() + " entries")
    val card = ui.card(body, archive.optString("name").ifBlank { "Knowledge pack" }, metadata.joinToString(" · ") + "\n" + availability)
-   card.addView(ui.button("Read a preview") { if (!busy) readFirstEntry(archive) })
+   if (state == PackAccessState.READY) card.addView(ui.button("Read a preview") { if (!busy) readFirstEntry(archive) })
+   else card.addView(ui.button("Add this file again", primary = true) { if (!busy) picker.launch(arrayOf("*/*")) })
    card.addView(ui.button("Pack details") { if (!busy) showPackDetails(archive, uri) })
   }
  }
+
+ /** A pack is usable only when its file is actually reachable, not merely recorded. */
+ private fun archiveHasAccess(archive:JSONObject):Boolean {
+  val uri = Uri.parse(archive.optString("uri"))
+  if (archive.optBoolean("managed", false))
+   return runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } }.getOrDefault(false)
+  return contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+ }
+
+ private fun archiveHasBinding(archive:JSONObject):Boolean =
+  archive.optLong("contentBytes", -1) > 0 && archive.optString("contentSha256").isNotBlank() && archive.optString("packageId").isNotBlank()
 
  private fun showPackDetails(archive: JSONObject, uri: Uri) {
   val options = arrayOf("Check access", "Browse entries", "View original source", "Verify file checksum", "Technical details", "Remove from library")
@@ -269,16 +279,21 @@ class MainActivity : AppCompatActivity() {
      3 -> verificationDialog(uri)
      4 -> showDetails("Technical details", "Format: " + archive.optString("format") + "\n" + integrityLabel(archive.optString("integrity")) +
       "\nPackage ID: " + archive.optString("packageId") + "\nSHA-256: " + archive.optString("contentSha256"))
-     5 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove this knowledge pack?")
-      .setMessage("The original file stays on your device.")
+     5 -> {
+      val managed = archive.optBoolean("managed", false)
+      androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove this knowledge pack?")
+      .setMessage(if (managed) "The downloaded file will be removed from this device." else "The original file stays on your device.")
       .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
        if (!busy) {
+        if (managed) downloadQueue.tasks()
+         .firstOrNull { downloadQueue.completedUri(it)?.toString() == uri.toString() }?.let { downloadQueue.discard(it.id) }
         archives.remove(archive)
         save()
         runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         render()
        }
       }.show()
+     }
     }
    }.setNegativeButton("Close", null).show()
  }
@@ -573,7 +588,8 @@ class MainActivity : AppCompatActivity() {
    }.show()
  }
  private fun showPreparationPlan(profile:ScenarioProfile) {
-  val installed=archives.mapNotNull { it.optString("packageId").takeIf(String::isNotBlank) }.toSet()
+  val installed=archives.filter { archiveHasAccess(it) && archiveHasBinding(it) }
+   .mapNotNull { it.optString("packageId").takeIf(String::isNotBlank) }.toSet()
   val plan=ReadinessEngine.plan(profile,installed)
   val details=plan.recommendations.joinToString("\n\n") {
    val size=it.estimatedBytes?.let { bytes -> " • about "+java.text.NumberFormat.getNumberInstance().format(bytes/1_000_000_000.0)+" GB" } ?: ""
@@ -771,11 +787,8 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun checkingStatus():AnswerCheckingStatus {
-  val usablePacks=archives.filter { archive ->
-   archive.optBoolean("managed",false) || contentResolver.persistedUriPermissions.any {
-    it.isReadPermission && it.uri.toString()==archive.optString("uri")
-   }
-  }.map { InstalledKnowledgeIdentity(it.optString("packageId"),it.optString("contentSha256")) }
+  val usablePacks=archives.filter { archiveHasAccess(it) && archiveHasBinding(it) }
+   .map { InstalledKnowledgeIdentity(it.optString("packageId"),it.optString("contentSha256")) }
    .filter { it.packageId.isNotBlank() && it.revision.matches(Regex("[a-f0-9]{64}")) }.toSet()
   return answerCheckingStatus(RulesetCatalogue.loadAuthorities(filesDir),usablePacks)
  }
@@ -1673,7 +1686,11 @@ class MainActivity : AppCompatActivity() {
        var retained=false
        if(persistRequested) retained=runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
        a.put("retained",retained)
-       archives.removeAll { it.optString("uri")==uri.toString() }; archives.add(a); save()
+       archives.removeAll {
+        it.optString("uri")==uri.toString() ||
+         (a.optString("contentSha256").isNotBlank() && it.optString("contentSha256")==a.optString("contentSha256"))
+       }
+       archives.add(a); save()
        status.text=if(retained || managed) "Added to library." else "Opened successfully. To keep access after restart, add the file from ARK’s file picker."
        if (page == ArkPage.LIBRARY) render() else navigate(ArkPage.LIBRARY)
       } catch (_:Exception) { status.text="The file was recognized, but ARK could not add it to the library." }
