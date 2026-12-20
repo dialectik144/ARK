@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.*
 import android.view.View
+import java.io.File
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -166,6 +167,7 @@ class MainActivity : AppCompatActivity() {
   body.addView(ui.button(text, primary, onClick))
  }
  private fun save() { prefs.edit().putString("archives",JSONArray(archives).toString()).apply() }
+ private fun saveNow() { prefs.edit().putString("archives",JSONArray(archives).toString()).commit() }
 
  private fun navigate(destination: ArkPage) {
   if (page == destination) {
@@ -252,6 +254,8 @@ class MainActivity : AppCompatActivity() {
    val metadata = listOfNotNull(if (managed) "Kiwix download" else "Imported file", size, archive.optLong("entries").toString() + " entries")
    val card = ui.card(body, archive.optString("name").ifBlank { "Knowledge pack" }, metadata.joinToString(" · ") + "\n" + availability)
    if (state == PackAccessState.READY) card.addView(ui.button("Read a preview") { if (!busy) readFirstEntry(archive) })
+   else if (managed) card.addView(ui.button("Download this pack again", primary = true) { navigate(ArkPage.ACQUIRE) })
+   else if (state == PackAccessState.REBIND) card.addView(ui.button("Refresh pack details", primary = true) { if (!busy) inspect(uri) })
    else card.addView(ui.button("Add this file again", primary = true) { if (!busy) picker.launch(arrayOf("*/*")) })
    card.addView(ui.button("Pack details") { if (!busy) showPackDetails(archive, uri) })
   }
@@ -260,13 +264,31 @@ class MainActivity : AppCompatActivity() {
  /** A pack is usable only when its file is actually reachable, not merely recorded. */
  private fun archiveHasAccess(archive:JSONObject):Boolean {
   val uri = Uri.parse(archive.optString("uri"))
-  if (archive.optBoolean("managed", false))
+  if (archive.optBoolean("managed", false)) {
+   val local = archive.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it) }
+   if (local != null) return local.isFile && local.canRead()
    return runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } }.getOrNull() == true
+  }
   return contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
  }
 
  private fun archiveHasBinding(archive:JSONObject):Boolean =
   archive.optLong("contentBytes", -1) > 0 && archive.optString("contentSha256").isNotBlank() && archive.optString("packageId").isNotBlank()
+
+ /** Releases access and clears the managed file for an entry that is being replaced or removed. */
+ private fun retireArchive(archive:JSONObject) {
+  val uri = Uri.parse(archive.optString("uri"))
+  if (archive.optBoolean("managed", false)) {
+   val downloadId = archive.optLong("downloadId", -1)
+   if (downloadId >= 0) downloadQueue.discard(downloadId)
+   else {
+    val task = downloadQueue.tasks().firstOrNull { downloadQueue.completedUri(it)?.toString() == uri.toString() }
+    if (task != null) downloadQueue.discard(task.id)
+    else archive.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it).delete() }
+   }
+  }
+  runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+ }
 
  private fun showPackDetails(archive: JSONObject, uri: Uri) {
   val options = arrayOf("Check access", "Browse entries", "View original source", "Verify file checksum", "Technical details", "Remove from library")
@@ -285,11 +307,9 @@ class MainActivity : AppCompatActivity() {
       .setMessage(if (managed) "The downloaded file will be removed from this device." else "The original file stays on your device.")
       .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
        if (!busy) {
-        if (managed) downloadQueue.tasks()
-         .firstOrNull { downloadQueue.completedUri(it)?.toString() == uri.toString() }?.let { downloadQueue.discard(it.id) }
         archives.remove(archive)
-        save()
-        runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        saveNow()
+        retireArchive(archive)
         render()
        }
       }.show()
@@ -694,7 +714,8 @@ class MainActivity : AppCompatActivity() {
  private fun downloadPanel() {
   val tasks=downloadQueue.tasks().filter { task ->
    val uri=downloadQueue.completedUri(task)
-   uri==null || archives.none { it.optString("uri")==uri.toString() }
+   archives.none { it.optString("localPath").isNotBlank() && it.optString("localPath")==task.localPath } &&
+    (uri==null || archives.none { it.optString("uri")==uri.toString() })
   }
   if(tasks.isEmpty()) return
   body.addView(ui.label("Downloads", ArkUi.TextRole.SECTION))
@@ -719,9 +740,8 @@ class MainActivity : AppCompatActivity() {
     val retry=downloadQueue.retryEntry(task)
     if(retry!=null) action("Retry download") {
      if(!busy) {
-      downloadQueue.discard(task.id)
       runCatching { downloadQueue.enqueue(retry) }
-       .onSuccess { report("Download restarted."); render() }
+       .onSuccess { downloadQueue.discard(task.id); report("Download restarted."); render() }
        .onFailure { report("Couldn’t restart the download. Tap for details.",it.message) }
      }
     }
@@ -746,7 +766,7 @@ class MainActivity : AppCompatActivity() {
     "Expected "+formatBytes(task.expectedBytes)+" but found "+formatBytes(actualBytes)+" on this device.")
    return
   }
-  inspect(uri,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title)
+  inspect(uri,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title,localPath=task.localPath,downloadId=task.id)
  }
  private fun verifyDownloadedTask(task:KiwixDownloadTask) {
   if(busy) return
@@ -1564,7 +1584,10 @@ class MainActivity : AppCompatActivity() {
   val packageId=archive.optString("packageId")
   require(bytes>0 && hash.isNotBlank() && packageId.isNotBlank()) { BoundZimArchive.REVALIDATION_REQUIRED }
   val uri=Uri.parse(archive.optString("uri"))
-  return SafRandomAccessSource(contentResolver,uri).use { source ->
+  val local=archive.optString("localPath").takeIf { it.isNotBlank() }?.let { File(it) }
+   ?.takeIf { archive.optBoolean("managed",false) && it.isFile }
+  val openUri=if(local!=null) Uri.fromFile(local) else uri
+  return SafRandomAccessSource(contentResolver,openUri).use { source ->
    val bound=BoundZimArchive.open(source,ArchiveFingerprint(bytes,hash))
    read(bound,bound.header,packageId)
   }
@@ -1663,7 +1686,8 @@ class MainActivity : AppCompatActivity() {
  }
  private fun inspect(
   uri:Uri,persistRequested:Boolean=true,managed:Boolean=false,packageId:String?=null,
-  integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null,downloadTitle:String?=null
+  integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null,downloadTitle:String?=null,
+  localPath:String?=null,downloadId:Long?=null
  ) {
   busy=true; status.text="Checking knowledge pack…"
   worker.execute {
@@ -1677,6 +1701,7 @@ class MainActivity : AppCompatActivity() {
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
     JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: name).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",packageId ?: ("zim."+header.archiveId)).put("archiveId",header.archiveId).put("integrity",integrity)
      .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
+     .put("localPath",localPath ?: "").put("downloadId",downloadId ?: -1L)
    }
    runOnUiThread {
     if(!isDestroyed) {
@@ -1686,10 +1711,13 @@ class MainActivity : AppCompatActivity() {
        var retained=false
        if(persistRequested) retained=runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
        a.put("retained",retained)
-       archives.removeAll {
-        it.optString("uri")==uri.toString() ||
-         (a.optString("contentSha256").isNotBlank() && it.optString("contentSha256")==a.optString("contentSha256"))
-       }
+       val sameUri=archives.filter { it.optString("uri")==uri.toString() }
+       val sameContent=if(retained || managed) archives.filter {
+        it.optString("uri")!=uri.toString() && a.optString("contentSha256").isNotBlank() &&
+         it.optString("contentSha256")==a.optString("contentSha256")
+       } else emptyList()
+       (sameUri+sameContent).forEach { archives.remove(it) }
+       sameContent.forEach(::retireArchive)
        archives.add(a); save()
        status.text=if(retained || managed) "Added to library." else "Opened successfully. To keep access after restart, add the file from ARK’s file picker."
        if (page == ArkPage.LIBRARY) render() else navigate(ArkPage.LIBRARY)

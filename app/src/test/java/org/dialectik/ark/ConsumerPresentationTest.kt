@@ -25,13 +25,16 @@ class ConsumerPresentationTest {
  }
 
  @Test fun missingAccessOrLegacyBindingTakesPriorityOverPriorVerification() {
+  val states=listOf(
+   Triple(false,false,PackAccessState.RECONNECT),
+   Triple(false,true,PackAccessState.RECONNECT),
+   Triple(true,false,PackAccessState.REBIND),
+   Triple(true,true,PackAccessState.READY))
+  states.forEach { (access,binding,expected) -> assertEquals(expected, packAccessState(access, binding)) }
   assertEquals("Reconnect this download to keep using it.", knowledgeAvailability(false, true, true))
   assertEquals("This download needs to be added again.", knowledgeAvailability(true, false, true))
   assertEquals("Ready offline · Verified download", knowledgeAvailability(true, true, true))
   assertEquals("Ready offline", knowledgeAvailability(true, true, false))
-  assertEquals(PackAccessState.RECONNECT, packAccessState(false, true))
-  assertEquals(PackAccessState.REBIND, packAccessState(true, false))
-  assertEquals(PackAccessState.READY, packAccessState(true, true))
  }
 
  @Test fun firstRunLibraryLabelsDistinguishEmptySingularAndPluralStates() {
