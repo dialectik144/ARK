@@ -52,6 +52,14 @@ class LocalAssistantTest {
   assertEquals(listOf("Pack: Water: content is not readable text."),retrieval.unavailable)
  }
 
+ @Test fun readableTextAcceptsCrlfButRejectsBinaryOrMalformedPayloads() {
+  assertEquals("a\nb",decodeReadableText("a\r\nb".toByteArray()))
+  assertEquals("a\nb",decodeReadableText("a\rb".toByteArray()))
+  assertNull(decodeReadableText(byteArrayOf(0x61,0x00,0x62)))
+  assertNull(decodeReadableText(byteArrayOf(0x61,0x07,0x62)))
+  assertNull(decodeReadableText(byteArrayOf(0xC3.toByte())))
+ }
+
  @Test fun truncationNeverSplitsASurrogatePair() {
   assertEquals("ab","ab\uD83D\uDE00cd".takeUnicodeScalars(3))
   assertEquals("ab\uD83D\uDE00","ab\uD83D\uDE00cd".takeUnicodeScalars(4))

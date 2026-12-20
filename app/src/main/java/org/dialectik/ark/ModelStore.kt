@@ -45,8 +45,9 @@ object ModelStore {
    val previousPointer=File(dir,ACTIVE).takeIf { it.isFile }?.readBytes()
    writePointer(dir,sha)
    val installed=active(root)?.takeIf { it.sha256==sha } ?: run {
-    restorePointer(dir,previousPointer)
-    error("Committed model generation failed reload verification.")
+    val restored=restorePointer(dir,previousPointer)
+    error("Committed model generation failed reload verification."+
+     (if(restored) " The previous model was restored." else " The previous model pointer could not be restored."))
    }
    pruneGenerations(dir,keep=sha)
    return installed
@@ -60,14 +61,16 @@ object ModelStore {
   */
  fun remove(root:File):Boolean {
   val dir=File(root,DIR)
+  val pointer=File(dir,ACTIVE)
   var removed=false
-  if(File(dir,ACTIVE).delete()) removed=true
+  if(pointer.delete()) removed=true
   File(dir,GENERATIONS).listFiles()?.forEach { if(it.deleteRecursively()) removed=true }
   legacyFiles(dir).forEach { if(it.delete()) removed=true }
+  check(!pointer.exists()) { "The active model pointer could not be removed." }
   return removed
  }
 
- private fun legacyFiles(dir:File)=listOf(LEGACY_MODEL,LEGACY_MODEL+".previous",ACTIVE+".previous",ACTIVE+".candidate").map { File(dir,it) }
+ private fun legacyFiles(dir:File)=listOf(LEGACY_MODEL,LEGACY_MODEL+".previous",ACTIVE+".previous",ACTIVE+".candidate",ACTIVE+".tmp").map { File(dir,it) }
 
  private fun pruneGenerations(dir:File,keep:String) {
   File(dir,GENERATIONS).listFiles()?.forEach { generation ->
@@ -89,15 +92,16 @@ object ModelStore {
   Files.move(tmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
  }
 
- private fun restorePointer(dir:File,previous:ByteArray?) {
-  runCatching {
-   if(previous==null) File(dir,ACTIVE).delete()
-   else {
-    val tmp=File(dir,ACTIVE+".tmp");tmp.writeBytes(previous)
-    Files.move(tmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-   }
+ private fun restorePointer(dir:File,previous:ByteArray?):Boolean = runCatching {
+  if(previous==null) {
+   File(dir,ACTIVE).delete()
+   !File(dir,ACTIVE).exists()
+  } else {
+   val tmp=File(dir,ACTIVE+".tmp");tmp.writeBytes(previous)
+   Files.move(tmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+   File(dir,ACTIVE).readBytes().contentEquals(previous)
   }
- }
+ }.getOrDefault(false)
 
  /**
   * Lightweight metadata check for screen rendering. It verifies the generation
@@ -135,11 +139,26 @@ object ModelStore {
   val name=metadata.getProperty("originalName") ?: return null
   val bytes=metadata.getProperty("bytes")?.toLongOrNull() ?: return null
   val sha=metadata.getProperty("sha256") ?: return null
-  if(!file.isFile || !name.endsWith(".litertlm",true) || bytes !in 1..MAX_MODEL_BYTES ||
-     file.length()!=bytes || !sha.matches(Regex("[a-f0-9]{64}"))) return null
+  if(!name.endsWith(".litertlm",true) || bytes !in 1..MAX_MODEL_BYTES || !sha.matches(Regex("[a-f0-9]{64}"))) return null
+  if(!file.isFile) return repairMigrated(dir,name,bytes,sha,verifyDigest)
+  if(file.length()!=bytes) return null
   if(!verifyDigest) return InstalledSynthesisModel(file,name,bytes,sha)
   if(digestFile(file)!=sha) return null
-  return migrateLegacy(dir,file,name,bytes,sha) ?: InstalledSynthesisModel(file,name,bytes,sha)
+  return migrateLegacy(dir,file,name,bytes,sha)
+   ?: file.takeIf { it.isFile }?.let { InstalledSynthesisModel(it,name,bytes,sha) }
+ }
+
+ /**
+  * A previous migration may have moved the bytes before the pointer was
+  * committed. Adopt the verified generation instead of stranding the model.
+  */
+ private fun repairMigrated(dir:File,name:String,bytes:Long,sha:String,verifyDigest:Boolean):InstalledSynthesisModel? {
+  val generationDir=File(File(dir,GENERATIONS),sha)
+  val target=File(generationDir,"model.litertlm")
+  if(!target.isFile || target.length()!=bytes) return null
+  if(verifyDigest && digestFile(target)!=sha) return null
+  if(verifyDigest) runCatching { writeMetadata(generationDir,name,bytes,sha);writePointer(dir,sha) }
+  return InstalledSynthesisModel(target,name,bytes,sha)
  }
 
  /** Moves an already verified legacy model into the generation layout without losing it. */
@@ -150,8 +169,13 @@ object ModelStore {
   require(generationDir.exists() || generationDir.mkdirs()) { "Model generation storage could not be created." }
   if(!target.exists()) Files.move(legacy.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
   require(target.length()==bytes && digestFile(target)==sha) { "Migrated model failed integrity verification." }
-  writeMetadata(generationDir,name,bytes,sha)
-  writePointer(dir,sha)
+  try {
+   writeMetadata(generationDir,name,bytes,sha)
+   writePointer(dir,sha)
+  } catch(t:Throwable) {
+   if(!legacy.exists()) runCatching { Files.move(target.toPath(),legacy.toPath(),StandardCopyOption.REPLACE_EXISTING) }
+   throw t
+  }
   legacy.delete()
   InstalledSynthesisModel(target,name,bytes,sha)
  }.getOrNull()

@@ -98,13 +98,14 @@ object QuestionRetriever {
  }
 
  /** Strict UTF-8 with control rejection: binary payloads are not article excerpts. */
- private fun decodeReadableText(bytes:ByteArray):String? {
+ internal fun decodeReadableText(bytes:ByteArray):String? {
   val decoder=Charsets.UTF_8.newDecoder()
    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
   val text=runCatching { decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull() ?: return null
-  if(text.any { it=='\u0000' || (it.code<0x20 && it!='\n' && it!='\t') || it.code==0x7F || it.code in 0x80..0x9F }) return null
-  return text.trim()
+  val normalized=text.replace("\r\n","\n").replace('\r','\n')
+  if(normalized.any { it=='\u0000' || (it.code<0x20 && it!='\n' && it!='\t') || it.code==0x7F || it.code in 0x80..0x9F }) return null
+  return normalized.trim()
  }
 }
 
@@ -130,7 +131,7 @@ object UnverifiedDraftPrompt {
     }
    }
   }
-  return if(prompt.length<=maxChars) prompt else prompt.substring(0,maxChars)
+  return if(prompt.length<=maxChars) prompt else prompt.takeUnicodeScalars(maxChars)
  }
 
  fun sanitizeOutput(raw:String,maxChars:Int=4000):String {

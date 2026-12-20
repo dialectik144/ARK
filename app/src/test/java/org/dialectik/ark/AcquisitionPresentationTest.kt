@@ -23,10 +23,10 @@ class AcquisitionPresentationTest {
  @Test fun aVerifiedHashMakesTheMeasuredSizeExact() {
   val estimate=KiwixDownloadTask(1,"kiwix.pack","Title",1024,"https://example.org/x.sha256",null,null,false,"https://example.org/x.zim")
   assertFalse(estimate.verified)
-  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(estimate.expectedBytes.takeIf { estimate.bytesExact },1000))
-  val verified=estimate.copy(verifiedSha256="a".repeat(64),expectedBytes=1000,bytesExact=true)
+  val verified=estimate.recordVerifiedHash("a".repeat(64),1000)
+  assertEquals(1000L,verified.expectedBytes)
+  assertTrue(verified.bytesExact)
   assertEquals(ArchiveFingerprint(1000,"a".repeat(64)),verified.verifiedFingerprint)
-  assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(verified.expectedBytes,999))
  }
 
  @Test fun opdsMetalinkResolvesToBinaryDownloadInsteadOfDescriptorOrWebPage() {

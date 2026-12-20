@@ -90,8 +90,21 @@ class ModelStoreTest {
   assertTrue(File(models,"active.litertlm").exists())
   assertFalse(File(models,"generations").exists())
  }
- @Test fun removalReclaimsOrphanGenerationsAndLegacyFiles() {
+ @Test fun adoptsAGenerationLeftByAnInterruptedMigration() {
   val root=Files.createTempDirectory("ark-model").toFile()
+  val models=File(root,"models").apply { mkdirs() }
+  val content="legacy-model".toByteArray()
+  val sha=MessageDigest.getInstance("SHA-256").digest(content).joinToString(""){"%02x".format(it)}
+  val generation=File(models,"generations/$sha").apply { mkdirs() }
+  File(generation,"model.litertlm").writeBytes(content)
+  Properties().apply {
+   setProperty("originalName","legacy.litertlm");setProperty("bytes",content.size.toString());setProperty("sha256",sha)
+  }.store(File(models,"active.properties").outputStream(),"legacy layout")
+  assertEquals(sha,ModelStore.active(root)?.sha256)
+  assertTrue(File(generation,"metadata.properties").isFile)
+  assertEquals(sha,ModelStore.active(root)?.sha256)
+ }
+ @Test fun removalReclaimsOrphanGenerationsAndLegacyFiles() {  val root=Files.createTempDirectory("ark-model").toFile()
   val generation=File(root,"models/generations/"+"a".repeat(64)).apply { mkdirs() }
   File(generation,"model.litertlm").writeBytes("orphan".toByteArray())
   File(root,"models/active.litertlm").writeBytes("legacy".toByteArray())
