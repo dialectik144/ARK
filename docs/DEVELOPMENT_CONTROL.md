@@ -102,6 +102,7 @@ Record generalisable classes, not every bug. Link them to tests/docs when possib
 - **Flattened citation association:** retaining structured line/source relationships in validation is insufficient if presentation flattens them into one answer plus one packet-wide source action. Render controls from the structured lines and never infer controls by parsing displayed source text.
 
 - **Catalogue descriptor versus downloadable asset:** a provider listing may describe a website, Metalink or model repository rather than an installable binary. Resolve the actual supported file and its publisher metadata before queueing; bind verification to the staged bytes used for publication. A download completion is not a library registration or model installation.
+- **View-parent double attachment:** a UI helper that adds a view to a parent and returns it must not have its return value added to that same parent again; Android rejects a child that already has a parent. Name helpers by their side effect and keep a single attachment site. Regression: the Android smoke opens the knowledge source directory.
 - **Android framework stubs in plain JVM tests:** `org.json.JSONObject`/`JSONArray` are Android stubs under local unit tests and throw at runtime even when test compilation and the APK build succeed. Keep JSON adapters thin and test pure validation/logic separately (or provide a JVM test implementation); do not assume a compiled test exercised JSON handling. Regression: `SupplyCatalogTest`.
 
 ## Decision register

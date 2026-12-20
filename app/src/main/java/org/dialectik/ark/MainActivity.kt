@@ -355,16 +355,17 @@ class MainActivity : AppCompatActivity() {
   }
   if (matches.any { it.region == region }) {
    results.addView(ui.label(if (region == "Global") "Global sources" else "Relevant to $region", ArkUi.TextRole.SECTION))
-   matches.filter { it.region == region }.forEach { results.addView(directorySourceCard(results, it)) }
+   matches.filter { it.region == region }.forEach { addDirectorySourceCard(results, it) }
   }
   val rest = matches.filter { it.region != region }
   if (rest.isNotEmpty()) {
    results.addView(ui.label("Global and other regions", ArkUi.TextRole.SECTION))
-   rest.forEach { results.addView(directorySourceCard(results, it)) }
+   rest.forEach { addDirectorySourceCard(results, it) }
   }
  }
 
- private fun directorySourceCard(parent:LinearLayout, source:KnowledgeSource):LinearLayout {
+ /** Adds one source card to the parent and returns it. Callers must not add it again. */
+ private fun addDirectorySourceCard(parent:LinearLayout, source:KnowledgeSource):LinearLayout {
   val card = ui.card(parent, source.name, source.description)
   card.addView(ui.label(source.topic.label + " · " + source.region + " · " + source.access.label + " · " + source.formatNote, ArkUi.TextRole.MUTED))
   card.addView(ui.button(when (source.access) {
