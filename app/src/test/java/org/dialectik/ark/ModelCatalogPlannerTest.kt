@@ -71,4 +71,25 @@ class ModelCatalogPlannerTest {
   assertTrue(plan.options.first { it.entry==small }.notes.any { it.contains("fastest") })
   assertTrue(plan.explanation.contains("estimates"))
  }
+
+ @Test fun recommendationsDoNotClaimFileSizeMeasuresQualityContextOrUnbenchmarkedSpeed() {
+  val device=DeviceProfile(12_000_000_000,6_000_000_000,20_000_000_000,arm64,35)
+  val quality=ModelCatalogPlanner.plan(entries,device,ModelPreference.QUALITY)
+  assertTrue(quality.explanation.contains("no measured model-quality benchmark"))
+  assertTrue(quality.explanation.contains("size heuristic"))
+  val context=ModelCatalogPlanner.plan(entries,device,ModelPreference.CONTEXT)
+  assertTrue(context.explanation.contains("no measured context benchmark"))
+  assertTrue(context.explanation.contains("size heuristic"))
+  val speed=ModelCatalogPlanner.plan(entries,device,ModelPreference.SPEED)
+  assertTrue(speed.explanation.contains("no per-device speed benchmark"))
+  assertTrue(speed.options.first { it.entry==small }.notes.any { it.contains("no device benchmark") })
+  assertTrue(quality.explanation.contains("measured inputs"))
+ }
+
+ @Test fun unknownMemoryIsReportedRatherThanAssumedSufficient() {
+  val unknown=DeviceProfile(12_000_000_000,null,20_000_000_000,arm64,35)
+  val plan=ModelCatalogPlanner.plan(entries,unknown,ModelPreference.QUALITY)
+  assertTrue(plan.explanation.contains("memory was not reported"))
+  assertTrue(plan.options.all { option -> option.notes.any { it.contains("not measured") } })
+ }
 }

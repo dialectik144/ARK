@@ -121,10 +121,9 @@ object ModelCatalogPlanner {
    }
    val memoryNotes=buildList {
     val ram=device.availableMemoryBytes
-    if(ram!=null) {
-     if(ram<entry.bytes) add("Available memory is below this model's file size; it may not load.")
-     else if(ram<entry.bytes+WORKING_MARGIN_BYTES) add("Available memory may be tight for this model.")
-    }
+    if(ram==null) add("Available memory was not measured; memory fit remains unverified until installation.")
+    else if(ram<entry.bytes) add("Available memory is below this model's file size; it may not load. Memory fit is checked at installation.")
+    else if(ram<entry.bytes+WORKING_MARGIN_BYTES) add("Available memory may be tight for this model; memory fit is checked at installation.")
    }
    ModelCatalogOption(entry,reasons.isEmpty(),reasons.joinToString(". ").takeIf { it.isNotBlank() },false,memoryNotes)
   }
@@ -139,24 +138,27 @@ object ModelCatalogPlanner {
   val recommended=ranked.first()
   val speedEstimates=eligible.sortedBy { it.bytes }.mapIndexed { index, entry ->
    entry to when {
-    eligible.size<=1 -> "No speed comparison is available with one compatible model."
-    index==0 -> "Estimated fastest: smallest compatible file."
-    index==eligible.lastIndex -> "Estimated slowest: largest compatible file."
-    else -> "Estimated moderate speed."
+    eligible.size<=1 -> "No speed estimate: only one compatible file is listed, with no device benchmark."
+    index==0 -> "Estimated fastest by relative file size (smaller-file heuristic; no device benchmark)."
+    index==eligible.lastIndex -> "Estimated slowest by relative file size (larger-file heuristic; no device benchmark)."
+    else -> "Estimated intermediate speed by relative file size (no device benchmark)."
    }
   }.toMap()
   val explanation=buildString {
    append(recommended.title).append(" is suggested for ")
    append(when(preference) {
-    ModelPreference.QUALITY -> "quality: the largest compatible listed model, which needs the most storage and memory."
-    ModelPreference.SPEED -> "speed: the smallest compatible listed model, which downloads and initializes most quickly."
-    ModelPreference.EFFICIENCY -> "efficiency: the smallest compatible listed model, using the least storage and memory."
-    ModelPreference.STORAGE -> "storage: the smallest compatible listed model, leaving the most free space."
-    ModelPreference.CONTEXT -> "context capacity: ARK has no measured context benchmarks, so it shows the largest compatible listed model."
+    ModelPreference.QUALITY -> "quality: ARK has no measured model-quality benchmark, so the largest compatible listed file is shown provisionally as a size heuristic."
+    ModelPreference.SPEED -> "speed: estimated from the smallest compatible listed file, assuming smaller files download and initialize sooner; no per-device speed benchmark exists."
+    ModelPreference.EFFICIENCY -> "efficiency: the smallest compatible listed model uses the least file storage; battery and memory usage are not benchmarked."
+    ModelPreference.STORAGE -> "storage: the smallest compatible listed model leaves the most measured free space."
+    ModelPreference.CONTEXT -> "context capacity: ARK has no measured context benchmark, so the largest compatible listed file is shown provisionally as a size heuristic."
    })
    if(eligible.size==1) append(" It is also the only compatible listed model.")
-   else append(" "+eligible.size+" compatible models were compared by actual publisher file size.")
-   append(" Sizes and device limits are measured; speed and memory fit are estimates, and ARK checks the runtime before installing.")
+   else append(" "+eligible.size+" compatible models were compared using actual publisher file sizes.")
+   val ram=device.availableMemoryBytes
+   if(ram==null) append(" Available device memory was not reported, so memory fit is unverified.")
+   else append(" Reported available device memory was considered in the advisory notes below.")
+   append(" Publisher sizes, free storage and reported device memory are measured inputs; speed, memory fit, quality and context capacity are estimates or unmeasured. ARK checks the runtime before installing and keeps a working model if replacement fails.")
   }
   val ordered=ranked.map { entry ->
    val base=options.first { it.entry==entry }

@@ -232,11 +232,17 @@ class MainActivity : AppCompatActivity() {
   knowledge.addView(ui.button(if (archives.isEmpty()) "Add offline knowledge" else "Open library", primary = true) {
    navigate(if (archives.isEmpty()) ArkPage.ACQUIRE else ArkPage.LIBRARY)
   })
-  val model = ModelStore.installedMetadata(filesDir)
-  val ai = ui.card(body, "Offline AI", if (model == null) "Download a model to use the offline assistant."
-    else if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI installed · unverified drafts and checked answers available."
-    else "AI installed · drafts answers from library excerpts; checking files not installed.")
-  ai.addView(ui.button(if (model == null) "Set up offline AI" else "Open Ask ARK") {
+  val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  val model = inspection.model
+  val aiText = when (inspection.state) {
+   InstalledModelState.ABSENT -> "Download a model to use the offline assistant."
+   InstalledModelState.DAMAGED -> "Installed model needs repair: "+(inspection.reason ?: "integrity check failed")
+   InstalledModelState.METADATA_ONLY, InstalledModelState.VERIFIED ->
+    if (checkingStatus()==AnswerCheckingStatus.AVAILABLE) "AI metadata present · integrity is verified before use · unverified drafts and checked answers available."
+    else "AI metadata present · integrity is verified before use · drafts answers from library excerpts; checking files not installed."
+  }
+  val ai = ui.card(body, "Offline AI", aiText)
+  ai.addView(ui.button(if (model == null) "Repair or set up offline AI" else "Open Ask ARK") {
    navigate(if (model == null) ArkPage.SETUP else ArkPage.ASK)
   })
   val savedPlan = readinessPrefs.getString("saved_plan", null)
@@ -484,9 +490,16 @@ class MainActivity : AppCompatActivity() {
   val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
   suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
   suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
-  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+if(ModelStore.installedMetadata(filesDir)==null) "Offline AI not set up" else "Offline AI installed")
+  val modelInspection=ModelStore.inspect(filesDir,verifyDigest=false)
+  val modelLine=when(modelInspection.state) {
+   InstalledModelState.ABSENT -> "Offline AI not set up"
+   InstalledModelState.DAMAGED -> "Offline AI needs repair"
+   InstalledModelState.METADATA_ONLY, InstalledModelState.VERIFIED -> "Offline AI metadata present (checked before use)"
+  }
+  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" · "+modelLine)
   offline.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
-  if(ModelStore.installedMetadata(filesDir)==null) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
+  if(modelInspection.state==InstalledModelState.ABSENT) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
+  else if(modelInspection.state==InstalledModelState.DAMAGED) offline.addView(ui.button("Repair offline AI") { navigate(ArkPage.SETUP) })
   ui.card(body, "Emergency help", "ARK is a preparedness tool, not an emergency service. If you are in immediate danger, contact local emergency services.")
  }
 
@@ -838,7 +851,13 @@ class MainActivity : AppCompatActivity() {
 
  private fun renderAsk() {
   body.addView(ui.label("Ask questions using the knowledge on this device.", ArkUi.TextRole.LEAD))
-  val model = ModelStore.installedMetadata(filesDir)
+  val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  val model = inspection.model
+  if (inspection.state==InstalledModelState.DAMAGED) {
+   val card = ui.card(body, "Offline AI needs repair", "The installed model could not be opened: "+(inspection.reason ?: "integrity check failed")+". Reading and search still work offline.")
+   card.addView(ui.button("Repair offline AI", primary = true) { navigate(ArkPage.SETUP) })
+   return
+  }
   if (model == null) {
    val card = ui.card(body, "Set up offline AI", "Add a compatible model to use Ask ARK. You can already read and search your library.")
    card.addView(ui.button("Set up offline AI", primary = true) { navigate(ArkPage.SETUP) })
@@ -854,7 +873,7 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Open settings") { navigate(ArkPage.SETUP) })
    return
   }
-  val aiHeading = ui.card(body, "Offline AI", "Installed · "+formatBytes(model.bytes)+" · "+model.originalName)
+  val aiHeading = ui.card(body, "Offline AI", "Metadata present · full SHA-256 verified before each use · "+formatBytes(model.bytes)+" · "+model.originalName)
   aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title. Drafts can be wrong and are not checked against source claims."))
   val question = ui.field("Ask a question", lastDraftQuestion)
   body.addView(question)
@@ -942,21 +961,36 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun showDraftFailure(answer:LinearLayout,details:String) {
-  val card = ui.card(answer,"ARK couldn’t generate a draft","Check that the installed model is available or review your offline setup.")
+  val card = ui.card(answer,"ARK couldn’t generate a draft","Check that the installed model is available or repair it in offline setup.")
+  card.addView(ui.button("Repair offline AI") { navigate(ArkPage.SETUP) })
   card.addView(ui.button("View details") { showDetails("Draft details",details) })
  }
 
  private fun assistantSettings() {
   body.addView(ui.label("Manage offline AI and answer checking. You can read and search knowledge without AI."))
-  val installed = ModelStore.installedMetadata(filesDir)
-  val model = ui.card(body, "AI", modelActivity ?: if (installed == null) "Not downloaded yet." else "Installed · " + formatBytes(installed.bytes))
-  model.addView(ui.button(if (installed == null) "Download offline AI" else "Change offline AI model", primary = true) {
+  val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  val installed = inspection.model
+  val modelStatus = modelActivity ?: when (inspection.state) {
+   InstalledModelState.ABSENT -> "Not downloaded yet."
+   InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "stored model is damaged")+" Check or replace it below."
+   InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · metadata present; full SHA-256 is checked before use."
+   InstalledModelState.VERIFIED -> "Installed and verified · "+formatBytes(installed!!.bytes)
+  }
+  val model = ui.card(body, "AI", modelStatus)
+  model.addView(ui.button(when {
+   inspection.state==InstalledModelState.ABSENT -> "Download offline AI"
+   inspection.state==InstalledModelState.DAMAGED -> "Repair or replace offline AI"
+   else -> "Change offline AI model"
+  }, primary = true) {
    if (!busy) fetchModelOptions()
   })
   modelDownloadPanel()
+  if (inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Check model integrity", primary=true) {
+   if (!busy) checkInstalledModel()
+  })
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
-  if (installed != null) model.addView(ui.button("Remove offline AI") {
+  if (inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Remove offline AI") {
    if (!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove offline AI?")
     .setMessage("The downloaded model is deleted from this device. Your knowledge library and supplies are not affected.")
     .setNegativeButton("Cancel",null).setPositiveButton("Remove") { _,_ -> removeInstalledModel() }.show()
@@ -1047,11 +1081,14 @@ class MainActivity : AppCompatActivity() {
   }
   container.addView(ui.label(plan.explanation))
   lateinit var dialog:androidx.appcompat.app.AlertDialog
-  val installedSha=ModelStore.installedMetadata(filesDir)?.sha256
+  val installedInspection=ModelStore.inspect(filesDir,verifyDigest=false)
+  val installedSha=installedInspection.expectedSha256
+  val damaged=installedInspection.state==InstalledModelState.DAMAGED
   shown.forEach { entry ->
    val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
    val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
-    "Installed".takeIf { entry.sha256==installedSha },
+    "Installed".takeIf { !damaged && entry.sha256==installedSha },
+    "Repair same model".takeIf { damaged && entry.sha256==installedSha },
     "Recommended".takeIf { option.recommended },
     "Not compatible".takeIf { !option.eligible }).joinToString(" · ")
    container.addView(ui.button(label) {
@@ -1066,8 +1103,9 @@ class MainActivity : AppCompatActivity() {
  }
  private fun confirmModelDownload(option:ModelCatalogOption) {
   val entry=option.entry
-  if(ModelStore.installedMetadata(filesDir)?.sha256==entry.sha256) {
-   report("This offline AI model is already installed.")
+  val current=ModelStore.inspect(filesDir,verifyDigest=false)
+  if(current.state!=InstalledModelState.DAMAGED && current.model?.sha256==entry.sha256) {
+   report("This offline AI model is already installed. Use Check model integrity to verify its bytes.")
    return
   }
   val available=availableDownloadBytes()
@@ -1177,6 +1215,25 @@ class MainActivity : AppCompatActivity() {
    } }
   }
  }
+ private fun checkInstalledModel() {
+  if (busy) return
+  busy=true; modelActivity="Checking the stored model's full SHA-256…"; render()
+  worker.execute {
+   val inspection=ModelStore.inspect(filesDir,verifyDigest=true)
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    modelActivity=when(inspection.state) {
+     InstalledModelState.VERIFIED -> "Installed and verified · full SHA-256 matches."
+     InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "integrity check failed")
+     InstalledModelState.ABSENT -> "No offline AI model is installed."
+     InstalledModelState.METADATA_ONLY -> "Metadata present; full integrity was not established."
+    }
+    report(modelActivity ?: "")
+    render()
+   } }
+  }
+ }
+
  private fun stageRulesetImport(uri:Uri) {
   busy=true;status.text="Checking answer-checking file…"
   worker.execute {
@@ -1245,8 +1302,13 @@ class MainActivity : AppCompatActivity() {
    showDraftFailureNow("Allow access to the offline library in settings.")
    return
   }
-  if (ModelStore.installedMetadata(filesDir) == null) {
+  val modelInspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  if (modelInspection.state==InstalledModelState.ABSENT) {
    showDraftFailureNow("Add an offline AI model in settings.")
+   return
+  }
+  if (modelInspection.state==InstalledModelState.DAMAGED) {
+   showDraftFailureNow("The installed model is damaged. Repair or replace it in offline setup.")
    return
   }
   if (archives.isEmpty()) {
@@ -1272,7 +1334,7 @@ class MainActivity : AppCompatActivity() {
      }
     })
     val verifiedModel = ModelStore.active(filesDir)
-     ?: error("Installed model failed integrity verification. Reinstall it from Offline setup.")
+     ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
     val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
     val raw = LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
      ManagedRuntimeAdapter(runtime).generate(prompt)
@@ -1340,7 +1402,7 @@ class MainActivity : AppCompatActivity() {
     val query=DeterministicQueryOrchestrator.evaluate(proposition,selection,authorities)
     val packet=BoundedSynthesisBoundary.prepare(query)
     if(packet is SynthesisPacketResult.Refused) error(packet.reason)
-    val model=ModelStore.active(filesDir) ?: error("Installed model failed integrity verification.")
+    val model=ModelStore.active(filesDir) ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
     LiteRtLmSynthesisRuntime.openWithDeadline(model.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
      SynthesisOrchestrator.run(query,ManagedRuntimeAdapter(runtime))
     }

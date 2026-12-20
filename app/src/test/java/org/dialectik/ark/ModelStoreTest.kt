@@ -122,6 +122,48 @@ class ModelStoreTest {
   assertEquals(first.sha256,again.sha256)
   assertEquals(first.sha256,ModelStore.active(root)?.sha256)
  }
+
+ @Test fun metadataInspectionIsDistinctFromFullDigestVerification() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  val metadata=ModelStore.inspect(root,verifyDigest=false)
+  assertEquals(InstalledModelState.METADATA_ONLY,metadata.state)
+  assertEquals(installed.sha256,metadata.model?.sha256)
+  val verified=ModelStore.inspect(root,verifyDigest=true)
+  assertEquals(InstalledModelState.VERIFIED,verified.state)
+  assertEquals(installed.sha256,verified.model?.sha256)
+ }
+
+ @Test fun structurallyDamagedInstallationIsReportedForRepairAndReplaced() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  installed.file.delete()
+  val damaged=ModelStore.inspect(root,verifyDigest=false)
+  assertEquals(InstalledModelState.DAMAGED,damaged.state)
+  assertNull(damaged.model)
+  assertEquals(installed.sha256,damaged.expectedSha256)
+  assertTrue(damaged.reason?.contains("incomplete")==true || damaged.reason?.contains("missing")==true)
+  assertNull(ModelStore.installedMetadata(root))
+  assertNull(ModelStore.active(root))
+  val repaired=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  assertEquals(installed.sha256,repaired.sha256)
+  assertEquals(InstalledModelState.VERIFIED,ModelStore.inspect(root,verifyDigest=true).state)
+ }
+
+ @Test fun sameLengthTamperingIsDamagedAtVerificationTimeAndRepairable() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val installed=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  installed.file.writeBytes("tampr-bytes".toByteArray())
+  assertEquals(InstalledModelState.METADATA_ONLY,ModelStore.inspect(root,verifyDigest=false).state)
+  val checked=ModelStore.inspect(root,verifyDigest=true)
+  assertEquals(InstalledModelState.DAMAGED,checked.state)
+  assertEquals(installed.sha256,checked.expectedSha256)
+  assertTrue(checked.reason?.contains("digest")==true)
+  assertNull(ModelStore.active(root))
+  val repaired=ModelStore.install(root,"fixture.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  assertEquals(installed.sha256,repaired.sha256)
+  assertEquals(InstalledModelState.VERIFIED,ModelStore.inspect(root,verifyDigest=true).state)
+ }
 }
 
 

@@ -9,6 +9,15 @@ import java.nio.file.StandardCopyOption
 
 data class InstalledSynthesisModel(val file:File,val originalName:String,val bytes:Long,val sha256:String)
 
+enum class InstalledModelState { ABSENT, METADATA_ONLY, VERIFIED, DAMAGED }
+
+data class InstalledModelInspection(
+ val state:InstalledModelState,
+ val model:InstalledSynthesisModel?=null,
+ val reason:String?=null,
+ val expectedSha256:String?=null
+)
+
 object ModelStore {
  private const val MAX_MODEL_BYTES=8L*1024*1024*1024
  private const val DIR="models";private const val ACTIVE="active.properties";private const val GENERATIONS="generations"
@@ -108,29 +117,72 @@ object ModelStore {
   * pointer, metadata identity and file length without re-hashing multi-gigabyte
   * weights on the UI thread. Use [active] before inference.
   */
- fun installedMetadata(root:File):InstalledSynthesisModel? = readActive(root,verifyDigest=false)
+ fun installedMetadata(root:File):InstalledSynthesisModel? =
+  inspect(root,verifyDigest=false).let { if(it.state==InstalledModelState.DAMAGED) null else it.model }
 
- fun active(root:File):InstalledSynthesisModel? = readActive(root,verifyDigest=true)
+ fun active(root:File):InstalledSynthesisModel? =
+  inspect(root,verifyDigest=true).let { if(it.state==InstalledModelState.VERIFIED) it.model else null }
 
- private fun readActive(root:File,verifyDigest:Boolean):InstalledSynthesisModel? {
+ /**
+  * Reports metadata-only, verified, damaged and absent states distinctly.
+  * [verifyDigest] reads every stored byte; call it off the UI thread.
+  */
+ fun inspect(root:File,verifyDigest:Boolean):InstalledModelInspection {
   val dir=File(root,DIR);val activeFile=File(dir,ACTIVE)
-  if(!activeFile.isFile) return null
-  return runCatching {
-   val pointer=Properties().also { activeFile.inputStream().use(it::load) }
-   val generation=pointer.getProperty("generation") ?: return@runCatching readLegacy(dir,pointer,verifyDigest)
-   require(generation.matches(Regex("[a-f0-9]{64}")))
-   val generationDir=File(File(dir,GENERATIONS),generation)
-   val file=File(generationDir,"model.litertlm");val metaFile=File(generationDir,"metadata.properties")
-   require(file.isFile && metaFile.isFile) { "Active model generation is incomplete." }
-   val p=Properties().also { metaFile.inputStream().use(it::load) }
-   val name=p.getProperty("originalName") ?: error("Missing model name.")
-   val bytes=p.getProperty("bytes")?.toLongOrNull() ?: error("Invalid model size.")
-   val sha=p.getProperty("sha256") ?: error("Missing model digest.")
-   require(sha==generation && name.endsWith(".litertlm",true) && bytes in 1..MAX_MODEL_BYTES)
-   require(file.length()==bytes) { "Stored model size mismatch." }
-   if(verifyDigest) require(digestFile(file)==sha) { "Stored model digest mismatch." }
-   InstalledSynthesisModel(file,name,bytes,sha)
-  }.getOrNull()
+  if(!activeFile.isFile) {
+   val legacyFile=File(dir,LEGACY_MODEL)
+   if(!legacyFile.isFile) return InstalledModelInspection(InstalledModelState.ABSENT)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Model pointer is missing.")
+  }
+  val pointer=runCatching { Properties().also { activeFile.inputStream().use(it::load) } }
+   .getOrNull() ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Active model pointer is corrupt.")
+  val generation=pointer.getProperty("generation")
+   ?: return inspectLegacy(dir,pointer,verifyDigest)
+  if(!generation.matches(Regex("[a-f0-9]{64}")))
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Active model pointer is invalid.")
+  val generationDir=File(File(dir,GENERATIONS),generation)
+  val file=File(generationDir,"model.litertlm");val metaFile=File(generationDir,"metadata.properties")
+  if(!file.isFile || !metaFile.isFile)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Active model generation is incomplete.",generation)
+  val p=runCatching { Properties().also { metaFile.inputStream().use(it::load) } }.getOrNull()
+   ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Model metadata is corrupt.",generation)
+  val name=p.getProperty("originalName") ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Missing model name.",generation)
+  val bytes=p.getProperty("bytes")?.toLongOrNull() ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Invalid model size.",generation)
+  val sha=p.getProperty("sha256") ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Missing model digest.",generation)
+  if(sha!=generation || !name.endsWith(".litertlm",true) || bytes !in 1..MAX_MODEL_BYTES)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Model metadata identity is invalid.",generation)
+  if(file.length()!=bytes)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Stored model size mismatch.",sha)
+  if(!verifyDigest) return InstalledModelInspection(InstalledModelState.METADATA_ONLY,InstalledSynthesisModel(file,name,bytes,sha),expectedSha256=sha)
+  if(digestFile(file)!=sha)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Stored model digest mismatch.",sha)
+  return InstalledModelInspection(InstalledModelState.VERIFIED,InstalledSynthesisModel(file,name,bytes,sha),expectedSha256=sha)
+ }
+
+ private fun inspectLegacy(dir:File,metadata:Properties,verifyDigest:Boolean):InstalledModelInspection {
+  val file=File(dir,LEGACY_MODEL)
+  val name=metadata.getProperty("originalName")
+  val bytes=metadata.getProperty("bytes")?.toLongOrNull()
+  val sha=metadata.getProperty("sha256")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+  if(name==null || bytes==null || sha==null || !name.endsWith(".litertlm",true) ||
+     bytes !in 1..MAX_MODEL_BYTES)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Legacy model metadata is invalid.",sha)
+  if(!file.isFile) {
+   val repaired=repairMigrated(dir,name,bytes,sha,verifyDigest)
+    ?: return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Legacy model file is missing.",sha)
+   return InstalledModelInspection(
+    if(verifyDigest) InstalledModelState.VERIFIED else InstalledModelState.METADATA_ONLY,
+    repaired,expectedSha256=sha)
+  }
+  if(file.length()!=bytes)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Stored model size mismatch.",sha)
+  if(!verifyDigest)
+   return InstalledModelInspection(InstalledModelState.METADATA_ONLY,InstalledSynthesisModel(file,name,bytes,sha),expectedSha256=sha)
+  if(digestFile(file)!=sha)
+   return InstalledModelInspection(InstalledModelState.DAMAGED,null,"Stored model digest mismatch.",sha)
+  val migrated=migrateLegacy(dir,file,name,bytes,sha)
+   ?: return InstalledModelInspection(InstalledModelState.VERIFIED,InstalledSynthesisModel(file,name,bytes,sha),expectedSha256=sha)
+  return InstalledModelInspection(InstalledModelState.VERIFIED,migrated,expectedSha256=sha)
  }
 
  /** Reads the pre-generation layout, migrating it only after the digest is verified. */
