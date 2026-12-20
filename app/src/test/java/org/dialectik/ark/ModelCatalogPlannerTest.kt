@@ -60,4 +60,15 @@ class ModelCatalogPlannerTest {
   assertEquals(small,plan.recommended)
   assertFalse(plan.options.first { it.entry==medium }.eligible)
  }
+ @Test fun memoryNotesAreAdvisoryAndSpeedIsAnExplicitEstimate() {
+  val tight=DeviceProfile(4_000_000_000,1_500_000_000,20_000_000_000,arm64,35)
+  val plan=ModelCatalogPlanner.plan(entries,tight,ModelPreference.QUALITY)
+  assertEquals(large,plan.recommended)
+  val mediumOption=plan.options.first { it.entry==medium }
+  assertTrue(mediumOption.eligible)
+  assertTrue(mediumOption.notes.toString(),mediumOption.notes.any { it.contains("memory") })
+  assertTrue(plan.options.first { it.entry==large }.notes.any { it.contains("slowest") })
+  assertTrue(plan.options.first { it.entry==small }.notes.any { it.contains("fastest") })
+  assertTrue(plan.explanation.contains("estimates"))
+ }
 }

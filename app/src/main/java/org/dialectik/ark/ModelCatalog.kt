@@ -95,7 +95,8 @@ data class ModelCatalogOption(
  val entry:ModelCatalogEntry,
  val eligible:Boolean,
  val reason:String?,
- val recommended:Boolean
+ val recommended:Boolean,
+ val notes:List<String> = emptyList()
 )
 data class ModelCatalogPlan(
  val options:List<ModelCatalogOption>,
@@ -118,7 +119,14 @@ object ModelCatalogPlanner {
     if(storage==null) add("Free storage could not be measured")
     else if(storage<entry.bytes*2+WORKING_MARGIN_BYTES) add("Needs room for the download and a verified installed copy")
    }
-   ModelCatalogOption(entry,reasons.isEmpty(),reasons.joinToString(". ").takeIf { it.isNotBlank() },false)
+   val memoryNotes=buildList {
+    val ram=device.availableMemoryBytes
+    if(ram!=null) {
+     if(ram<entry.bytes) add("Available memory is below this model's file size; it may not load.")
+     else if(ram<entry.bytes+WORKING_MARGIN_BYTES) add("Available memory may be tight for this model.")
+    }
+   }
+   ModelCatalogOption(entry,reasons.isEmpty(),reasons.joinToString(". ").takeIf { it.isNotBlank() },false,memoryNotes)
   }
   val eligible=options.filter { it.eligible }.map { it.entry }
   if(entries.isEmpty()) return ModelCatalogPlan(emptyList(),null,"No downloadable models are currently listed by the configured publishers.")
@@ -129,6 +137,14 @@ object ModelCatalogPlanner {
    ModelPreference.SPEED,ModelPreference.EFFICIENCY,ModelPreference.STORAGE -> eligible.sortedWith(compareBy<ModelCatalogEntry> { it.bytes }.thenBy { it.title })
   }
   val recommended=ranked.first()
+  val speedEstimates=eligible.sortedBy { it.bytes }.mapIndexed { index, entry ->
+   entry to when {
+    eligible.size<=1 -> "No speed comparison is available with one compatible model."
+    index==0 -> "Estimated fastest: smallest compatible file."
+    index==eligible.lastIndex -> "Estimated slowest: largest compatible file."
+    else -> "Estimated moderate speed."
+   }
+  }.toMap()
   val explanation=buildString {
    append(recommended.title).append(" is suggested for ")
    append(when(preference) {
@@ -140,9 +156,12 @@ object ModelCatalogPlanner {
    })
    if(eligible.size==1) append(" It is also the only compatible listed model.")
    else append(" "+eligible.size+" compatible models were compared by actual publisher file size.")
+   append(" Sizes and device limits are measured; speed and memory fit are estimates, and ARK checks the runtime before installing.")
   }
-  val ordered=ranked.map { entry -> options.first { it.entry==entry }.copy(recommended=entry==recommended) } +
-   options.filter { !it.eligible }
+  val ordered=ranked.map { entry ->
+   val base=options.first { it.entry==entry }
+   base.copy(recommended=entry==recommended,notes=base.notes+speedEstimates.getValue(entry))
+  } + options.filter { !it.eligible }
   return ModelCatalogPlan(ordered,recommended,explanation)
  }
 }

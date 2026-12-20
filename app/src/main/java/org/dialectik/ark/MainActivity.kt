@@ -1030,9 +1030,11 @@ class MainActivity : AppCompatActivity() {
   }
   container.addView(ui.label(plan.explanation))
   lateinit var dialog:androidx.appcompat.app.AlertDialog
+  val installedSha=ModelStore.installedMetadata(filesDir)?.sha256
   shown.forEach { entry ->
    val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
    val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
+    "Installed".takeIf { entry.sha256==installedSha },
     "Recommended".takeIf { option.recommended },
     "Not compatible".takeIf { !option.eligible }).joinToString(" · ")
    container.addView(ui.button(label) {
@@ -1047,10 +1049,15 @@ class MainActivity : AppCompatActivity() {
  }
  private fun confirmModelDownload(option:ModelCatalogOption) {
   val entry=option.entry
+  if(ModelStore.installedMetadata(filesDir)?.sha256==entry.sha256) {
+   report("This offline AI model is already installed.")
+   return
+  }
   val available=availableDownloadBytes()
   val enough=option.eligible && modelInstallationSpace(entry.bytes)
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
    .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable download storage: "+formatBytes(available)+
+    (if(option.notes.isEmpty()) "" else "\n\n"+option.notes.joinToString("\n"))+
     (option.reason?.let { "\n\nNot selectable here: "+it+"." } ?: "")+
     "\n\nARK verifies the publisher SHA-256 and initializes the local runtime before installing. The model stays on this device and runs offline after installation."+
     if(enough) "" else "\n\nThis model cannot be downloaded or installed on this device right now.")
