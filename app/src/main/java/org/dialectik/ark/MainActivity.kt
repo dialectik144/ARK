@@ -687,24 +687,38 @@ class MainActivity : AppCompatActivity() {
    val progress=downloadQueue.progress(task)
    line(task.title+"\n"+progress.label)
    if(progress.complete) {
-    when {
+    val uri=downloadQueue.completedUri(task)
+    val actualBytes=uri?.let(::downloadedBytes)
+    if(downloadSizeState(task.expectedBytes,actualBytes)==DownloadSizeState.MISMATCH) {
+     line("Incomplete download: "+formatBytes(actualBytes)+" of "+formatBytes(task.expectedBytes)+".")
+     action("Discard incomplete download") { discardDownload(task) }
+    } else when {
      task.verified -> action("Add verified "+task.title+" to library") { addDownloadedTask(task,"publisher-verified") }
      (task.checksumUrl!=null || task.expectedSha256!=null) && task.expectedBytes!=null -> action("Verify "+task.title) { verifyDownloadedTask(task) }
      else -> action("Add "+task.title+" (publisher verification unavailable)") { addDownloadedTask(task,"publisher-hash-unavailable") }
     }
    }
-   action("Discard download") {
-    if(!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
-     .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> downloadQueue.discard(task.id); render() }.show()
-   }
+   action("Discard download") { discardDownload(task) }
   }
+ }
+ private fun downloadedBytes(uri:Uri):Long? = runCatching {
+  contentResolver.openFileDescriptor(uri,"r")?.use { it.statSize.takeIf { size -> size>=0 } }
+ }.getOrNull()
+ private fun discardDownload(task:KiwixDownloadTask) {
+  if(busy) return
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
+   .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> downloadQueue.discard(task.id); render() }.show()
  }
  private fun addDownloadedTask(task:KiwixDownloadTask, integrity:String) {
   if(busy) return
-  downloadQueue.completedUri(task)?.let {
-   inspect(it,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title)
+  val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available; try downloading again."; return }
+  val actualBytes=downloadedBytes(uri)
+  if(downloadSizeState(task.expectedBytes,actualBytes)==DownloadSizeState.MISMATCH) {
+   report("This download is incomplete. Discard it and download again.",
+    "Expected "+formatBytes(task.expectedBytes)+" but found "+formatBytes(actualBytes)+" on this device.")
+   return
   }
-   ?: run { status.text="Completed file is not available; try downloading again." }
+  inspect(uri,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title)
  }
  private fun verifyDownloadedTask(task:KiwixDownloadTask) {
   if(busy) return

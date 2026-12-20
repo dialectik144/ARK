@@ -10,4 +10,13 @@ class PackageIntegrityTest {
  @Test fun changed() { assertEquals(IntegrityResult.HASH_MISMATCH,PackageIntegrity.verify("abd".byteInputStream(),3,hash)) }
  @Test fun cancelled() { assertEquals(IntegrityResult.CANCELLED,PackageIntegrity.verify(bytes.inputStream(),3,hash){true}) }
  @Test fun invalid() { assertEquals(IntegrityResult.INVALID_EXPECTATION,PackageIntegrity.verify(bytes.inputStream(),3,"bad")) }
+ @Test fun completedDownloadSizeIsCheckedOnlyAgainstExactMetadata() {
+  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(null,123))
+  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(123,null))
+  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(0,0))
+  assertEquals(DownloadSizeState.UNKNOWN,downloadSizeState(123,-1))
+  assertEquals(DownloadSizeState.MATCHES,downloadSizeState(123,123))
+  assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(123,122))
+  assertEquals(DownloadSizeState.MISMATCH,downloadSizeState(123,124))
+ }
 }

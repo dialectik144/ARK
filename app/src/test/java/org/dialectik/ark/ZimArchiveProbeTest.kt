@@ -26,6 +26,16 @@ class ZimArchiveProbeTest {
         val data=fixture()
         val report=ZimArchiveProbe.probe(RandomAccessSource { _, destination -> data.copyInto(destination); destination.size }, 250)
         assertFalse(report.offsetsInRange)
+        assertTrue(report.reason.contains("file length 250"))
+    }
+
+    @Test fun rejectsChecksumPastFileAndReportsMeasuredBoundaries() {
+        val data=fixture()
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(72,900)
+        val report=ZimArchiveProbe.probe(RandomAccessSource { _, destination -> data.copyInto(destination); destination.size }, 800)
+        assertFalse(report.offsetsInRange)
+        assertTrue(report.reason,report.reason.contains("checksum 900"))
+        assertTrue(report.reason,report.reason.contains("file length 800"))
     }
 
     @Test fun rejectsShortRandomAccessRead() {

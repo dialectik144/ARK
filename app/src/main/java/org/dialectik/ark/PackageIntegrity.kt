@@ -3,6 +3,15 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 enum class IntegrityResult { MATCH, SIZE_MISMATCH, HASH_MISMATCH, CANCELLED, INVALID_EXPECTATION }
+
+enum class DownloadSizeState { UNKNOWN, MATCHES, MISMATCH }
+
+/** Compares a completed download with exact publisher metadata when both are known. */
+fun downloadSizeState(expectedBytes:Long?, actualBytes:Long?):DownloadSizeState = when {
+ expectedBytes==null || expectedBytes<=0 || actualBytes==null || actualBytes<0 -> DownloadSizeState.UNKNOWN
+ expectedBytes==actualBytes -> DownloadSizeState.MATCHES
+ else -> DownloadSizeState.MISMATCH
+}
 object PackageIntegrity {
  fun verify(input:InputStream, expectedBytes:Long, expectedHash:String, cancelled:()->Boolean={false}):IntegrityResult {
   if(expectedBytes<=0 || !expectedHash.matches(Regex("[a-fA-F0-9]{64}"))) return IntegrityResult.INVALID_EXPECTATION

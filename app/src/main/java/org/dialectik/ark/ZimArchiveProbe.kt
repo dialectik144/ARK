@@ -31,13 +31,17 @@ object ZimArchiveProbe {
             header.clusterPointerPosition to tableBytes(header.clusters,POINTER_BYTES)
         )
         val offsetsValid=tables.all { (start, size) -> start>=HEADER_BYTES && size!=null && fits(start,size,length) } &&
-            header.mimeListPosition>=HEADER_BYTES && (length==null || header.mimeListPosition<length)
+            header.mimeListPosition>=HEADER_BYTES && (length==null || header.mimeListPosition<length) &&
+            (header.checksumPosition<=0 || length==null || header.checksumPosition<=length)
         return ZimAccessReport(
             header=header,
             randomAccess=true,
             offsetsInRange=offsetsValid,
             reason=when {
-                !offsetsValid -> "The archive directory is incomplete or outside the reported file."
+                !offsetsValid -> "The archive directory is incomplete or outside the reported file "+
+                    "(file length ${length ?: "unknown"} bytes; URL table ${header.urlPointerPosition}; "+
+                    "cluster table ${header.clusterPointerPosition}; MIME list ${header.mimeListPosition}; "+
+                    "checksum ${header.checksumPosition}). The download may be incomplete."
                 else -> "Archive header and directory tables are structurally readable."
             }
         )
