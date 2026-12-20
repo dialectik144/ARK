@@ -31,7 +31,19 @@ jobs:
           echo "$(cat /tmp/gradle.sha256)  /tmp/gradle.zip" | sha256sum -c -
           unzip -q /tmp/gradle.zip -d /tmp/ark-gradle
           /tmp/ark-gradle/gradle-8.10.2/bin/gradle wrapper --gradle-version 8.10.2 --gradle-distribution-sha256-sum "$(cat /tmp/gradle.sha256)" --no-daemon
+      - name: Prepare stable signing key
+        env:
+          ARK_KEYSTORE_BASE64: ${{ secrets.ARK_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ARK_KEYSTORE_BASE64" ]; then
+            echo "$ARK_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ark.keystore"
+            echo "ARK_KEYSTORE_FILE=$RUNNER_TEMP/ark.keystore" >> "$GITHUB_ENV"
+          fi
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+        env:
+          ARK_KEYSTORE_PASSWORD: ${{ secrets.ARK_KEYSTORE_PASSWORD }}
+          ARK_KEY_ALIAS: ${{ secrets.ARK_KEY_ALIAS }}
+          ARK_KEY_PASSWORD: ${{ secrets.ARK_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: ark-debug-apk

@@ -7,3 +7,12 @@ build/
 *.aab
 *.bak
 .cxx/
+.kotlin/
+captures/
+.externalNativeBuild/
+__pycache__/
+*.pyc
+*.keystore
+*.jks
+*.p12
+*.pem
