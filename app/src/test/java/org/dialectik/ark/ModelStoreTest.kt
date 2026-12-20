@@ -3,6 +3,8 @@ package org.dialectik.ark
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Properties
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -58,6 +60,54 @@ class ModelStoreTest {
   installed.file.writeBytes("tampr-bytes".toByteArray())
   assertEquals(installed.sha256,ModelStore.installedMetadata(root)?.sha256)
   assertNull(ModelStore.active(root))
+ }
+ @Test fun migratesVerifiedLegacyModelWithoutLosingIt() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val models=File(root,"models").apply { mkdirs() }
+  val content="legacy-model".toByteArray()
+  val sha=MessageDigest.getInstance("SHA-256").digest(content).joinToString(""){"%02x".format(it)}
+  File(models,"active.litertlm").writeBytes(content)
+  Properties().apply {
+   setProperty("originalName","legacy.litertlm");setProperty("bytes",content.size.toString());setProperty("sha256",sha)
+  }.store(File(models,"active.properties").outputStream(),"legacy layout")
+  assertEquals(sha,ModelStore.installedMetadata(root)?.sha256)
+  assertTrue(File(models,"active.litertlm").exists())
+  assertEquals(sha,ModelStore.active(root)?.sha256)
+  assertFalse(File(models,"active.litertlm").exists())
+  val migrated=File(models,"generations/$sha/model.litertlm")
+  assertTrue(migrated.isFile)
+  assertEquals(migrated.canonicalFile,ModelStore.active(root)?.file?.canonicalFile)
+ }
+ @Test fun unverifiedLegacyModelIsNeverMigrated() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val models=File(root,"models").apply { mkdirs() }
+  File(models,"active.litertlm").writeBytes("legacy-model".toByteArray())
+  Properties().apply {
+   setProperty("originalName","legacy.litertlm");setProperty("bytes","12")
+   setProperty("sha256",MessageDigest.getInstance("SHA-256").digest("different!!!".toByteArray()).joinToString(""){"%02x".format(it)})
+  }.store(File(models,"active.properties").outputStream(),"legacy layout")
+  assertNull(ModelStore.active(root))
+  assertTrue(File(models,"active.litertlm").exists())
+  assertFalse(File(models,"generations").exists())
+ }
+ @Test fun removalReclaimsOrphanGenerationsAndLegacyFiles() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val generation=File(root,"models/generations/"+"a".repeat(64)).apply { mkdirs() }
+  File(generation,"model.litertlm").writeBytes("orphan".toByteArray())
+  File(root,"models/active.litertlm").writeBytes("legacy".toByteArray())
+  assertTrue(ModelStore.remove(root))
+  assertFalse(generation.exists())
+  assertFalse(File(root,"models/active.litertlm").exists())
+  assertFalse(ModelStore.remove(root))
+ }
+ @Test fun reinstallingSameModelReplacesCorruptGeneration() {
+  val root=Files.createTempDirectory("ark-model").toFile()
+  val first=ModelStore.install(root,"same.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  first.file.writeBytes("tampr-bytes".toByteArray())
+  assertNull(ModelStore.active(root))
+  val again=ModelStore.install(root,"same.litertlm",ByteArrayInputStream("model-bytes".toByteArray())) { }
+  assertEquals(first.sha256,again.sha256)
+  assertEquals(first.sha256,ModelStore.active(root)?.sha256)
  }
 }
 

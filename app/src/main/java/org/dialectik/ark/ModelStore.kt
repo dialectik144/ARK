@@ -12,11 +12,13 @@ data class InstalledSynthesisModel(val file:File,val originalName:String,val byt
 object ModelStore {
  private const val MAX_MODEL_BYTES=8L*1024*1024*1024
  private const val DIR="models";private const val ACTIVE="active.properties";private const val GENERATIONS="generations"
+ private const val LEGACY_MODEL="active.litertlm"
 
  fun install(root:File,originalName:String,input:InputStream,validateCandidate:(File)->Unit):InstalledSynthesisModel {
   require(originalName.endsWith(".litertlm",true)) { "A .litertlm model bundle is required." }
   val dir=File(root,DIR).apply { require(exists() || mkdirs()) { "Model storage could not be created." } }
-  val staging=File(dir,"candidate.litertlm")
+  // A unique staging file means two installs can never write the same inode.
+  val staging=File(dir,"candidate-"+java.util.UUID.randomUUID()+".litertlm")
   val digest=MessageDigest.getInstance("SHA-256");var total=0L
   try {
    java.io.FileOutputStream(staging).use { out ->
@@ -29,44 +31,71 @@ object ModelStore {
    require(staging.length()==total && digestFile(staging)==sha) { "Persisted model candidate failed integrity verification." }
    validateCandidate(staging)
 
-   val generationDir=File(File(dir,GENERATIONS),sha).apply { require(exists() || mkdirs()) { "Model generation storage could not be created." } }
+   val generationDir=File(File(dir,GENERATIONS),sha)
    val generationModel=File(generationDir,"model.litertlm")
-   val generationMeta=File(generationDir,"metadata.properties")
+   if(generationModel.isFile && (generationModel.length()!=total || digestFile(generationModel)!=sha)) {
+    // A corrupt copy of this exact generation must not wedge every reinstall.
+    generationDir.deleteRecursively()
+   }
+   require(generationDir.exists() || generationDir.mkdirs()) { "Model generation storage could not be created." }
    if(!generationModel.exists()) Files.move(staging.toPath(),generationModel.toPath(),StandardCopyOption.ATOMIC_MOVE)
    require(generationModel.length()==total && digestFile(generationModel)==sha) { "Published model generation failed integrity verification." }
+   writeMetadata(generationDir,originalName,total,sha)
 
-   val metadata=Properties().apply { setProperty("originalName",originalName);setProperty("bytes",total.toString());setProperty("sha256",sha) }
-   val metadataTmp=File(generationDir,"metadata.properties.tmp")
-   java.io.FileOutputStream(metadataTmp).use { metadata.store(it,"ARK local synthesis model generation");it.fd.sync() }
-   Files.move(metadataTmp.toPath(),generationMeta.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-
-   val pointerTmp=File(dir,"active.properties.tmp")
-   val pointer=Properties().apply { setProperty("generation",sha) }
-   java.io.FileOutputStream(pointerTmp).use { pointer.store(it,"ARK active synthesis model generation");it.fd.sync() }
-   Files.move(pointerTmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-
-   val installed=active(root)?.takeIf { it.sha256==sha } ?: error("Committed model generation failed reload verification.")
+   val previousPointer=File(dir,ACTIVE).takeIf { it.isFile }?.readBytes()
+   writePointer(dir,sha)
+   val installed=active(root)?.takeIf { it.sha256==sha } ?: run {
+    restorePointer(dir,previousPointer)
+    error("Committed model generation failed reload verification.")
+   }
    pruneGenerations(dir,keep=sha)
    return installed
   } finally { staging.delete() }
  }
 
  /**
-  * Removes the active model and every stored generation. Knowledge packs,
-  * supplies and preferences are untouched. Returns true when a model existed.
+  * Removes the active model, every stored generation and any legacy model file.
+  * Knowledge packs, supplies and preferences are untouched. Returns true when
+  * anything was removed, including orphaned generations without a pointer.
   */
  fun remove(root:File):Boolean {
   val dir=File(root,DIR)
-  val activeFile=File(dir,ACTIVE)
-  if(!activeFile.exists()) return false
-  require(activeFile.delete()) { "The active model pointer could not be removed." }
-  File(dir,GENERATIONS).listFiles()?.forEach { it.deleteRecursively() }
-  return true
+  var removed=false
+  if(File(dir,ACTIVE).delete()) removed=true
+  File(dir,GENERATIONS).listFiles()?.forEach { if(it.deleteRecursively()) removed=true }
+  legacyFiles(dir).forEach { if(it.delete()) removed=true }
+  return removed
  }
+
+ private fun legacyFiles(dir:File)=listOf(LEGACY_MODEL,LEGACY_MODEL+".previous",ACTIVE+".previous",ACTIVE+".candidate").map { File(dir,it) }
 
  private fun pruneGenerations(dir:File,keep:String) {
   File(dir,GENERATIONS).listFiles()?.forEach { generation ->
    if(generation.name!=keep) generation.deleteRecursively()
+  }
+  legacyFiles(dir).forEach { it.delete() }
+ }
+
+ private fun writeMetadata(generationDir:File,name:String,bytes:Long,sha:String) {
+  val metadata=Properties().apply { setProperty("originalName",name);setProperty("bytes",bytes.toString());setProperty("sha256",sha) }
+  val tmp=File(generationDir,"metadata.properties.tmp")
+  java.io.FileOutputStream(tmp).use { metadata.store(it,"ARK local synthesis model generation");it.fd.sync() }
+  Files.move(tmp.toPath(),File(generationDir,"metadata.properties").toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+ }
+
+ private fun writePointer(dir:File,sha:String) {
+  val tmp=File(dir,ACTIVE+".tmp")
+  java.io.FileOutputStream(tmp).use { Properties().apply { setProperty("generation",sha) }.store(it,"ARK active synthesis model generation");it.fd.sync() }
+  Files.move(tmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+ }
+
+ private fun restorePointer(dir:File,previous:ByteArray?) {
+  runCatching {
+   if(previous==null) File(dir,ACTIVE).delete()
+   else {
+    val tmp=File(dir,ACTIVE+".tmp");tmp.writeBytes(previous)
+    Files.move(tmp.toPath(),File(dir,ACTIVE).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+   }
   }
  }
 
@@ -84,7 +113,7 @@ object ModelStore {
   if(!activeFile.isFile) return null
   return runCatching {
    val pointer=Properties().also { activeFile.inputStream().use(it::load) }
-   val generation=pointer.getProperty("generation") ?: error("Missing active model generation.")
+   val generation=pointer.getProperty("generation") ?: return@runCatching readLegacy(dir,pointer,verifyDigest)
    require(generation.matches(Regex("[a-f0-9]{64}")))
    val generationDir=File(File(dir,GENERATIONS),generation)
    val file=File(generationDir,"model.litertlm");val metaFile=File(generationDir,"metadata.properties")
@@ -99,6 +128,33 @@ object ModelStore {
    InstalledSynthesisModel(file,name,bytes,sha)
   }.getOrNull()
  }
+
+ /** Reads the pre-generation layout, migrating it only after the digest is verified. */
+ private fun readLegacy(dir:File,metadata:Properties,verifyDigest:Boolean):InstalledSynthesisModel? {
+  val file=File(dir,LEGACY_MODEL)
+  val name=metadata.getProperty("originalName") ?: return null
+  val bytes=metadata.getProperty("bytes")?.toLongOrNull() ?: return null
+  val sha=metadata.getProperty("sha256") ?: return null
+  if(!file.isFile || !name.endsWith(".litertlm",true) || bytes !in 1..MAX_MODEL_BYTES ||
+     file.length()!=bytes || !sha.matches(Regex("[a-f0-9]{64}"))) return null
+  if(!verifyDigest) return InstalledSynthesisModel(file,name,bytes,sha)
+  if(digestFile(file)!=sha) return null
+  return migrateLegacy(dir,file,name,bytes,sha) ?: InstalledSynthesisModel(file,name,bytes,sha)
+ }
+
+ /** Moves an already verified legacy model into the generation layout without losing it. */
+ private fun migrateLegacy(dir:File,legacy:File,name:String,bytes:Long,sha:String):InstalledSynthesisModel? = runCatching {
+  val generationDir=File(File(dir,GENERATIONS),sha)
+  val target=File(generationDir,"model.litertlm")
+  if(target.isFile && (target.length()!=bytes || digestFile(target)!=sha)) generationDir.deleteRecursively()
+  require(generationDir.exists() || generationDir.mkdirs()) { "Model generation storage could not be created." }
+  if(!target.exists()) Files.move(legacy.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE)
+  require(target.length()==bytes && digestFile(target)==sha) { "Migrated model failed integrity verification." }
+  writeMetadata(generationDir,name,bytes,sha)
+  writePointer(dir,sha)
+  legacy.delete()
+  InstalledSynthesisModel(target,name,bytes,sha)
+ }.getOrNull()
 
  private fun digestFile(file:File):String {
   val md=MessageDigest.getInstance("SHA-256")
