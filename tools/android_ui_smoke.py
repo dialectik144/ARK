@@ -193,7 +193,7 @@ def exercise():
     back()
     tap("Estimate how long supplies last", scroll=True, clickable=True)
     type_text("Available quantity (litres, kg, or units)", "12")
-    type_text("Number of people", "2")
+    type_text("Number of people", "2", prefix=True)
     type_text("Quantity used per person per day", "3")
     back()
     tap("Calculate duration", scroll=True, clickable=True)
