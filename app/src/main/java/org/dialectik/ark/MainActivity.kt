@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
  private var busy = false
  private var modelOptions: List<ModelCatalogEntry> = emptyList()
  private var modelActivity: String? = null
+ private var modelCheckFailedSha: String? = null
  private var directoryQuery = ""
  private var directoryCategory: KnowledgeTopic? = null
  private var supplyQuery = ""
@@ -970,27 +971,29 @@ class MainActivity : AppCompatActivity() {
   body.addView(ui.label("Manage offline AI and answer checking. You can read and search knowledge without AI."))
   val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
   val installed = inspection.model
-  val modelStatus = modelActivity ?: when (inspection.state) {
-   InstalledModelState.ABSENT -> "Not downloaded yet."
-   InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "stored model is damaged")+" Check or replace it below."
-   InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · metadata present; full SHA-256 is checked before use."
-   InstalledModelState.VERIFIED -> "Installed and verified · "+formatBytes(installed!!.bytes)
+  val needsRepair = inspection.state==InstalledModelState.DAMAGED ||
+   (inspection.state==InstalledModelState.METADATA_ONLY && inspection.model?.sha256==modelCheckFailedSha)
+  val modelStatus = modelActivity ?: when {
+   needsRepair -> "Needs repair · "+(inspection.reason ?: "Stored model digest mismatch.")+" Check or replace it below."
+   inspection.state==InstalledModelState.ABSENT -> "Not downloaded yet."
+   inspection.state==InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · metadata present; full SHA-256 is checked before use."
+   else -> "Installed and verified · "+formatBytes(installed!!.bytes)
   }
   val model = ui.card(body, "AI", modelStatus)
   model.addView(ui.button(when {
    inspection.state==InstalledModelState.ABSENT -> "Download offline AI"
-   inspection.state==InstalledModelState.DAMAGED -> "Repair or replace offline AI"
+   needsRepair -> "Repair or replace offline AI"
    else -> "Change offline AI model"
   }, primary = true) {
    if (!busy) fetchModelOptions()
   })
   modelDownloadPanel()
-  if (inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Check model integrity", primary=true) {
+  if (needsRepair || inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Check model integrity", primary=true) {
    if (!busy) checkInstalledModel()
   })
   model.addView(ui.button("Works on this device") { showModelCompatibility() })
   model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
-  if (inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Remove offline AI") {
+  if (needsRepair || inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Remove offline AI") {
    if (!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove offline AI?")
     .setMessage("The downloaded model is deleted from this device. Your knowledge library and supplies are not affected.")
     .setNegativeButton("Cancel",null).setPositiveButton("Remove") { _,_ -> removeInstalledModel() }.show()
@@ -1083,7 +1086,8 @@ class MainActivity : AppCompatActivity() {
   lateinit var dialog:androidx.appcompat.app.AlertDialog
   val installedInspection=ModelStore.inspect(filesDir,verifyDigest=false)
   val installedSha=installedInspection.expectedSha256
-  val damaged=installedInspection.state==InstalledModelState.DAMAGED
+  val damaged=installedInspection.state==InstalledModelState.DAMAGED ||
+   (installedInspection.state==InstalledModelState.METADATA_ONLY && installedInspection.model?.sha256==modelCheckFailedSha)
   shown.forEach { entry ->
    val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
    val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
@@ -1104,7 +1108,9 @@ class MainActivity : AppCompatActivity() {
  private fun confirmModelDownload(option:ModelCatalogOption) {
   val entry=option.entry
   val current=ModelStore.inspect(filesDir,verifyDigest=false)
-  if(current.state!=InstalledModelState.DAMAGED && current.model?.sha256==entry.sha256) {
+  val knownDamaged=current.state==InstalledModelState.DAMAGED ||
+   (current.state==InstalledModelState.METADATA_ONLY && current.model?.sha256==modelCheckFailedSha)
+  if(!knownDamaged && current.model?.sha256==entry.sha256) {
    report("This offline AI model is already installed. Use Check model integrity to verify its bytes.")
    return
   }
@@ -1169,6 +1175,7 @@ class MainActivity : AppCompatActivity() {
     busy=false
     result.fold({
      modelActivity="Ready · installed, verified and runtime-checked."
+     modelCheckFailedSha=null
      report("Offline AI is installed and ready.")
      modelDownloadQueue.remove(task.id)
     }, {
@@ -1193,7 +1200,7 @@ class MainActivity : AppCompatActivity() {
    runOnUiThread { if(!isDestroyed) {
     busy=false
     result.fold(
-     { report("Offline AI model added.") },
+     { modelCheckFailedSha=null; report("Offline AI model added.") },
      { report("Couldn’t add the offline AI model. Tap for details.", it.message) }
     )
     render()
@@ -1206,7 +1213,7 @@ class MainActivity : AppCompatActivity() {
   worker.execute {
    val result=runCatching { ModelStore.remove(filesDir) }
    runOnUiThread { if (!isDestroyed) {
-    busy=false; modelActivity=null
+    busy=false; modelActivity=null; modelCheckFailedSha=null
     result.fold(
      { removed -> report(if (removed) "Offline AI removed." else "No offline AI model was installed.") },
      { report("Couldn’t remove the offline AI model. Tap for details.", it.message) }
@@ -1222,6 +1229,11 @@ class MainActivity : AppCompatActivity() {
    val inspection=ModelStore.inspect(filesDir,verifyDigest=true)
    runOnUiThread { if(!isDestroyed) {
     busy=false
+    modelCheckFailedSha=when(inspection.state) {
+     InstalledModelState.DAMAGED -> inspection.expectedSha256
+     InstalledModelState.VERIFIED, InstalledModelState.ABSENT -> null
+     else -> modelCheckFailedSha
+    }
     modelActivity=when(inspection.state) {
      InstalledModelState.VERIFIED -> "Installed and verified · full SHA-256 matches."
      InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "integrity check failed")

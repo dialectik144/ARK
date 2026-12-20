@@ -11,6 +11,7 @@ RESULTS = pathlib.Path(sys.argv[1])
 RESULTS.mkdir(parents=True, exist_ok=True)
 FIXTURE = pathlib.Path("app/src/test/resources/official-openzim-small.zim")
 FIXTURE_NAME = "ark-smoke-fixture.zim"
+INVALID_NAME = "ark-smoke-invalid.zim"
 
 
 def adb(*args, timeout=30):
@@ -92,6 +93,41 @@ def back():
     shell("input", "keyevent", "KEYCODE_BACK")
 
 
+def run_as(script):
+    return adb("shell", "run-as", PACKAGE, "sh", "-c", script)
+
+
+def quote_sh(value):
+    return "'" + value.replace("'", "'\"'\"'") + "'"
+
+
+def private_files(pattern):
+    output = run_as(f"ls {pattern} 2>/dev/null || true").decode("utf-8", "replace")
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def corrupt_verification_index():
+    indexes = private_files("files/archive-verification/*.idx")
+    assert len(indexes) == 1, f"Expected one persisted archive index, got {indexes!r}"
+    path = indexes[0]
+    run_as(f"printf 'X' | dd of={quote_sh(path)} bs=1 seek=0 conv=notrunc 2>/dev/null")
+    data = adb("exec-out", "run-as", PACKAGE, "cat", path)
+    assert data[:1] == b"X", "Failed to corrupt the verification index for recovery coverage"
+
+
+def stub_damaged_model():
+    sha = "a" * 64
+    content = "broken-model-bytes"
+    metadata = f"originalName=damaged.litertlm\nbytes={len(content)}\nsha256={sha}\n"
+    pointer = f"generation={sha}\n"
+    run_as(
+        f"mkdir -p files/models/generations/{sha} && "
+        f"printf %s {quote_sh(content)} > files/models/generations/{sha}/model.litertlm && "
+        f"printf %s {quote_sh(metadata)} > files/models/generations/{sha}/metadata.properties && "
+        f"printf %s {quote_sh(pointer)} > files/models/active.properties"
+    )
+
+
 def assert_absent(fragment, *, scroll=False):
     for attempt in range(3 if scroll else 1):
         root = hierarchy()
@@ -112,13 +148,17 @@ def start():
     find("Home", selected=True)
 
 
-def choose_fixture():
+def choose_file(name):
     try:
-        tap(FIXTURE_NAME, package=None, timeout=8)
+        tap(name, package=None, timeout=8)
     except AssertionError:
         tap("Show roots", package=None)
         tap("Downloads", package=None)
-        tap(FIXTURE_NAME, package=None)
+        tap(name, package=None)
+
+
+def choose_fixture():
+    choose_file(FIXTURE_NAME)
 
 
 def exercise():
@@ -214,15 +254,27 @@ def exercise():
     # Android document picker, then exercise the actual bound source reader on the fixture’s textual Language entry.
     shell("mkdir", "-p", "/sdcard/Download")
     adb("push", str(FIXTURE), "/sdcard/Download/"+FIXTURE_NAME)
-    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-          "-d", "file:///sdcard/Download/"+FIXTURE_NAME)
+    invalid = RESULTS / "ark-smoke-invalid.zim"
+    invalid.write_text("this is not a ZIM archive", encoding="utf-8")
+    adb("push", str(invalid), "/sdcard/Download/"+INVALID_NAME)
+    for filename in (FIXTURE_NAME, INVALID_NAME):
+        shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+              "-d", "file:///sdcard/Download/"+filename)
     tab("Library")
+    tap("Add offline knowledge", clickable=True)
+    tap("Import from device", scroll=True, clickable=True)
+    find("Show roots", package=None)
+    choose_file(INVALID_NAME)
+    find("Couldn’t add this knowledge pack", prefix=True, timeout=30)
+    find("Your library is empty", scroll=True)
+    screenshot("11b-invalid-import-rejected")
     tap("Add offline knowledge", clickable=True)
     tap("Import from device", scroll=True, clickable=True)
     find("Show roots", package=None)
     choose_fixture()
     find(FIXTURE_NAME, scroll=True)
     screenshot("12-library-populated")
+    corrupt_verification_index()
     tab("Search")
     type_text("Article title or pack name", "Language")
     back()
@@ -243,11 +295,33 @@ def exercise():
     find("A+", clickable=True)
     for unexpected in ("This article was not found", "Webpage not available", "net::ERR"):
         assert_absent(unexpected)
+    tap("Bookmark this article", clickable=True)
+    find("Remove bookmark", clickable=True)
+    tap("A+", clickable=True)
     screenshot("13a-reader")
     back()
 
     shell("am", "force-stop", PACKAGE)
     start()
+    tab("Library")
+    find(FIXTURE_NAME)
+    tap("Open reader", clickable=True)
+    find("A+", clickable=True)
+    find("Bookmarks are available in articles", clickable=False)
+    for unexpected in ("This article was not found", "Webpage not available", "net::ERR"):
+        assert_absent(unexpected)
+    back()
+    tab("Search")
+    type_text("Article title or pack name", "Language")
+    back()
+    tap("Search", selected=False, clickable=True)
+    tap("Read article", scroll=True, clickable=True)
+    find("Remove bookmark", clickable=True)
+    assert_absent("This article was not found")
+    screenshot("13a-bookmark-persisted")
+    tap("Remove bookmark", clickable=True)
+    find("Bookmark this article", clickable=True)
+    back()
     tab("Library")
     find(FIXTURE_NAME)
     tab("More")
@@ -258,6 +332,16 @@ def exercise():
     find("Relevant to Australia", scroll=True)
     find("Australian Red Cross", prefix=True, scroll=True)
     screenshot("13b-knowledge-directory")
+    back()
+    shell("am", "force-stop", PACKAGE)
+    start()
+    tab("More")
+    tap("Open knowledge sources", clickable=True)
+    find("Knowledge sources")
+    find("Region: Australia", clickable=True)
+    find("Relevant to Australia", scroll=True)
+    find("Australian Red Cross", prefix=True, scroll=True)
+    screenshot("13c-region-persisted")
     back()
     tap("Open preparedness", clickable=True)
     find("Water — ", prefix=True, scroll=True)
@@ -313,6 +397,27 @@ def live_model_catalogue():
     tap("Cancel")
 
 
+def model_lifecycle():
+    start()
+    shell("am", "force-stop", PACKAGE)
+    stub_damaged_model()
+    start()
+    tab("More")
+    tap("Open offline setup", clickable=True)
+    find("Installed · 18 B", prefix=True, scroll=True)
+    find("Check model integrity", clickable=True, scroll=True)
+    screenshot("16-model-metadata-only")
+    tap("Check model integrity", clickable=True, scroll=True)
+    find("Needs repair", prefix=True, scroll=True, timeout=30)
+    find("Repair or replace offline AI", clickable=True, scroll=True)
+    screenshot("17-model-damaged")
+    tap("Remove offline AI", clickable=True, scroll=True)
+    tap("Remove", clickable=True)
+    find("Not downloaded yet.", prefix=True, scroll=True, timeout=20)
+    find("Download offline AI", clickable=True, scroll=True)
+    screenshot("18-model-removed")
+
+
 def run_test(name, test):
     print("Starting "+name, flush=True)
     shell("am", "force-stop", PACKAGE)
@@ -335,7 +440,7 @@ def run_test(name, test):
             traceback.print_exc()
 
 
-results=[run_test("consumer-flow",exercise)]
+results=[run_test("consumer-flow",exercise),run_test("model-lifecycle",model_lifecycle)]
 if "--live-catalogues" in sys.argv:
     results.append(run_test("knowledge-catalogue",live_knowledge_catalogue))
     results.append(run_test("model-catalogue",live_model_catalogue))
