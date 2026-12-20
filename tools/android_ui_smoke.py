@@ -92,6 +92,16 @@ def back():
     shell("input", "keyevent", "KEYCODE_BACK")
 
 
+def assert_absent(fragment, *, scroll=False):
+    for attempt in range(3 if scroll else 1):
+        root = hierarchy()
+        for node in root.iter("node"):
+            text = (node.get("text") or "") + " " + (node.get("content-desc") or "")
+            assert fragment not in text, f"Unexpected UI text {fragment!r} in {text!r}"
+        if scroll:
+            swipe(up=True)
+
+
 def tab(label):
     tap(label, clickable=True)
     find(label, selected=True)
@@ -229,6 +239,12 @@ def exercise():
     assert any("Document: Language" in value for value in details), details
     screenshot("13-exact-source")
     tap("Close", clickable=True)
+    tap("Read article", scroll=True, clickable=True)
+    find("A+", clickable=True)
+    for unexpected in ("This article was not found", "Webpage not available", "net::ERR"):
+        assert_absent(unexpected)
+    screenshot("13a-reader")
+    back()
 
     shell("am", "force-stop", PACKAGE)
     start()

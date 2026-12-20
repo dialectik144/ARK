@@ -16,5 +16,6 @@
     <data android:mimeType="application/x-zim"/>
    </intent-filter>
   </activity>
+  <activity android:name=".ReaderActivity" android:exported="false"/>
  </application>
 </manifest>

@@ -252,12 +252,19 @@ class MainActivity : AppCompatActivity() {
    val size = archive.optLong("contentBytes", -1).takeIf { it > 0 }?.let(::formatBytes)
    val metadata = listOfNotNull(if (managed) "Kiwix download" else "Imported file", size, archive.optLong("entries").toString() + " entries")
    val card = ui.card(body, archive.optString("name").ifBlank { "Knowledge pack" }, metadata.joinToString(" · ") + "\n" + availability)
-   if (state == PackAccessState.READY) card.addView(ui.button("Read a preview") { if (!busy) readFirstEntry(archive) })
+   if (state == PackAccessState.READY) card.addView(ui.button("Open reader", primary = true) { if (!busy) openReader(archive) })
    else if (managed) card.addView(ui.button("Download this pack again", primary = true) { navigate(ArkPage.ACQUIRE) })
    else if (state == PackAccessState.REBIND) card.addView(ui.button("Refresh pack details", primary = true) { if (!busy) inspect(uri) })
    else card.addView(ui.button("Add this file again", primary = true) { if (!busy) picker.launch(arrayOf("*/*")) })
    card.addView(ui.button("Pack details") { if (!busy) showPackDetails(archive, uri) })
   }
+ }
+
+ private fun openReader(archive:JSONObject, entryPath:String?=null, title:String?=null) {
+  startActivity(Intent(this,ReaderActivity::class.java)
+   .putExtra(ReaderActivity.EXTRA_ARCHIVE_URI,archive.optString("uri"))
+   .putExtra(ReaderActivity.EXTRA_ENTRY_PATH,entryPath)
+   .putExtra(ReaderActivity.EXTRA_TITLE,title ?: archive.optString("name")))
  }
 
  /** A pack is usable only when its file is actually reachable, not merely recorded. */
@@ -512,6 +519,10 @@ class MainActivity : AppCompatActivity() {
    val excerpt = match.evidence.text.take(240).dropLastWhile { it.isHighSurrogate() }
    card.addView(ui.label(if (excerpt.length < match.evidence.text.length) excerpt + "…" else excerpt))
    card.addView(ui.button("View source") { showDetails("Source details", sourceDetails(match.evidence.source) + "\n\n" + match.evidence.text) })
+   val pack = archives.firstOrNull { it.optString("packageId") == match.evidence.source.packageId }
+   if (pack != null) card.addView(ui.button("Read article") {
+    openReader(pack, match.evidence.source.documentId, match.evidence.source.documentId)
+   })
   }
   matchingPacks.forEach { pack ->
    val card = ui.card(results, pack.optString("name"), "Offline knowledge pack")
@@ -901,6 +912,10 @@ class MainActivity : AppCompatActivity() {
     excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
     excerptCard.addView(ui.button("View source") {
      showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
+    })
+    val pack = archives.firstOrNull { it.optString("packageId") == excerpt.source.packageId }
+    if (pack != null) excerptCard.addView(ui.button("Read article") {
+     openReader(pack, excerpt.source.documentId, excerpt.articleTitle)
     })
    }
   }
@@ -1734,6 +1749,7 @@ class MainActivity : AppCompatActivity() {
     require(integrity!="publisher-verified" || publisherFingerprint!=null) { BoundZimArchive.REVALIDATION_REQUIRED }
     val (header,fingerprint)=SafRandomAccessSource(contentResolver,uri).use { source ->
      val bound=BoundZimArchive.open(source,publisherFingerprint)
+     ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
      bound.header to bound.fingerprint
     }
     var name="Knowledge pack"
