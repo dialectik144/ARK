@@ -52,7 +52,12 @@ object ZimDirectory {
     private val CONTENT_NAMESPACES=charArrayOf('C','A')
     private const val TITLE_LISTING_PATH="listing/titleOrdered/v1"
 
-    fun findExact(source:RandomAccessSource,header:ZimHeader,query:String):ZimEntry? {
+    fun findExact(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        query:String,
+        progress:((Long,Long)->Unit)?=null
+    ):ZimEntry? {
         val needle=query.trim()
         if(needle.isEmpty()) return null
         val variants=listOf(needle,needle.replace(' ','_'),needle.replaceFirstChar { it.titlecase() },needle.lowercase(),needle.lowercase().replace(' ','_'))
@@ -63,7 +68,7 @@ object ZimDirectory {
             for(variant in titleVariants) findByTitle(source,header,variant)?.let { return it }
         } else {
             // Resolve and decompress the title listing once per query instead of once per variant.
-            val listing=loadTitleListing(source,header) ?: return null
+            val listing=loadTitleListing(source,header,progress) ?: return null
             for(variant in titleVariants) findInListing(listing,header,variant)?.let { return it }
         }
         return null
@@ -111,8 +116,14 @@ object ZimDirectory {
         return results
     }
 
-    fun findByTitle(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? =
-        if(header.hasLegacyTitleTable) findByLegacyTitleTable(source,header,title) else findByTitleListing(source,header,title)
+    fun findByTitle(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        title:String,
+        progress:((Long,Long)->Unit)?=null
+    ):ZimEntry? =
+        if(header.hasLegacyTitleTable) findByLegacyTitleTable(source,header,title)
+        else findByTitleListing(source,header,title,progress)
 
     private fun findByLegacyTitleTable(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
         var low=0L; var high=header.entries-1
@@ -139,19 +150,32 @@ object ZimDirectory {
     }
 
     /** Current archives list article entry numbers in title order inside `X/listing/titleOrdered/v1`. */
-    private fun findByTitleListing(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
-        val listing=loadTitleListing(source,header) ?: return null
+    private fun findByTitleListing(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        title:String,
+        progress:((Long,Long)->Unit)?=null
+    ):ZimEntry? {
+        val listing=loadTitleListing(source,header,progress) ?: return null
         return findInListing(listing,header,title)
     }
 
     private class TitleListing(val source:RandomAccessSource,val span:Pair<Long,Long>?,val blob:ByteArray?,val count:Long)
 
-    private fun loadTitleListing(source:RandomAccessSource,header:ZimHeader):TitleListing? {
+    private fun loadTitleListing(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        progress:((Long,Long)->Unit)?=null
+    ):TitleListing? {
         val listing=findByPath(source,header,'X',TITLE_LISTING_PATH) ?: return null
         require(listing.kind==ZimEntryKind.CONTENT) { "Title listing is not content." }
         val span=ZimCluster.uncompressedBlobSpan(source,header,listing)
-        val blob=if(span==null) ZimCluster.readBlob(source,header,listing) else null
-        val count=(span?.second ?: blob!!.size.toLong())/4
+        val blob=if(span==null) ZimCluster.readBlob(source,header,listing,progress) else null
+        val size=span?.second ?: blob!!.size.toLong()
+        require(size%4L==0L) { "Title listing size is invalid." }
+        val count=size/4
+        require(count<=header.entries) { "Title listing exceeds the archive entry count." }
+        if(span!=null) progress?.invoke(size,size)
         return TitleListing(source,span,blob,count)
     }
 

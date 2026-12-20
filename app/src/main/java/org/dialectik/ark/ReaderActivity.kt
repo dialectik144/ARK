@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -235,9 +236,8 @@ class ReaderActivity : AppCompatActivity() {
   val saf=SafRandomAccessSource(contentResolver,openUri)
   val fingerprint=ArchiveFingerprint(bytes,hash)
   try {
-   val cached=ArchiveVerificationIndex.load(filesDir,fingerprint)
    var lastProgress=0L
-   val bound=BoundZimArchive.open(saf,fingerprint,cached) { position,total ->
+   withVerifiedArchive(filesDir,saf,fingerprint,{ position,total ->
     val now=android.os.SystemClock.elapsedRealtime()
     if(now-lastProgress>=500) {
      lastProgress=now
@@ -247,25 +247,20 @@ class ReaderActivity : AppCompatActivity() {
      }
     }
     !isDestroyed && !Thread.currentThread().isInterrupted
-   }
-   if(cached==null) ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
-   val probed=bound.header
-   synchronized(lock) {
-    if(isDestroyed) { saf.close(); return }
-    source=saf
-    archive=bound
-    header=probed
+   }) { bound ->
+    val probed=bound.header
+    if(isDestroyed) throw IOException("Reader closed.")
+    synchronized(lock) {
+     source=saf
+     archive=bound
+     header=probed
+    }
    }
   } catch(t:Throwable) {
-   if(cachedIndexIsStale(t,fingerprint)) ArchiveVerificationIndex.delete(filesDir,fingerprint)
    saf.close()
    throw t
   }
  }
-
- private fun cachedIndexIsStale(t:Throwable,fingerprint:ArchiveFingerprint):Boolean =
-  t is IllegalArgumentException && t.message==BoundZimArchive.REVALIDATION_REQUIRED &&
-   ArchiveVerificationIndex.load(filesDir,fingerprint)!=null
 
  private fun formatSize(bytes:Long):String =
   if(bytes>=1_000_000_000) String.format(java.util.Locale.US,"%.1f GB",bytes/1_000_000_000.0)
@@ -274,41 +269,67 @@ class ReaderActivity : AppCompatActivity() {
  private fun serve(url:Uri,mainFrame:Boolean):WebResourceResponse {
   if(url.scheme!="https" || url.host!=READER_HOST)
    return textResponse(404,"This resource is not part of the offline pack.")
-  val bound=archive ?: return textResponse(503,"The knowledge pack is still opening.")
-  val probed=header ?: return textResponse(503,"The knowledge pack is still opening.")
   val path=Uri.decode(url.encodedPath ?: "/").trim('/')
   synchronized(lock) {
-   return runCatching {
-    if(path.isBlank()) {
+   var bound=archive ?: return textResponse(503,"The knowledge pack is still opening.")
+   var probed=header ?: return textResponse(503,"The knowledge pack is still opening.")
+   var failure:Throwable?=null
+   for(attempt in 0..1) {
+    try {
+     return renderLocked(bound,probed,path,mainFrame)
+    } catch(t:Throwable) {
+     failure=t
      if(mainFrame) servedArticlePath=null
-     return@runCatching indexPage(bound,probed)
-    }
-    val entry=resolve(bound,probed,path)
-     ?: run {
-      if(mainFrame) servedArticlePath=null
-      return@runCatching textResponse(404,"This article was not found in the pack.")
+     if(t is IllegalArgumentException && t.message==BoundZimArchive.REVALIDATION_REQUIRED) {
+      val hadIndex=ArchiveVerificationIndex.load(filesDir,bound.fingerprint)!=null
+      if(hadIndex) ArchiveVerificationIndex.delete(filesDir,bound.fingerprint)
+      val openSource=source
+      if(attempt==0 && hadIndex && openSource!=null) {
+       val recovered=runCatching {
+        withVerifiedArchive(filesDir,openSource,bound.fingerprint,{ _, _ ->
+         !isDestroyed && !Thread.currentThread().isInterrupted
+        }) { it }
+       }.getOrNull()
+       if(recovered!=null) {
+        val newHeader=runCatching { recovered.header }.getOrNull()
+        if(newHeader!=null) {
+         archive=recovered;header=newHeader;bound=recovered;probed=newHeader
+         continue
+        }
+       }
+      }
      }
-    val resolved=ZimDirectory.resolveRedirect(bound,probed,entry)
-    if(resolved.kind!=ZimEntryKind.CONTENT) {
-     if(mainFrame) servedArticlePath=null
-     return@runCatching textResponse(404,"This link does not point to article content.")
+     break
     }
-    val read=ZimCluster.readBlobWithProvenance(bound,probed,resolved,packageId,bound.fingerprint.sha256)
-    val mime=mimeType(bound,probed,resolved.mimeType) ?: "application/octet-stream"
-    if(mainFrame && !renderable(mime)) {
-     servedArticlePath=null
-     return@runCatching textResponse(415,"ARK cannot display this content type offline: "+mime)
-    }
-    if(mainFrame) servedArticlePath=path
-    WebResourceResponse(mime,if(mime.startsWith("text/") || mime.contains("html")) "utf-8" else null,
-     ByteArrayInputStream(read.bytes))
-   }.getOrElse {
-    if(mainFrame) servedArticlePath=null
-    if(it is IllegalArgumentException && it.message==BoundZimArchive.REVALIDATION_REQUIRED)
-     ArchiveVerificationIndex.delete(filesDir,bound.fingerprint)
-    textResponse(500,"Could not read this article.\n"+(it.message ?: ""))
    }
+   return textResponse(500,"Could not read this article.\n"+(failure?.message ?: ""))
   }
+ }
+
+ private fun renderLocked(bound:BoundZimArchive,probed:ZimHeader,path:String,mainFrame:Boolean):WebResourceResponse {
+  if(path.isBlank()) {
+   if(mainFrame) servedArticlePath=null
+   return indexPage(bound,probed)
+  }
+  val entry=resolve(bound,probed,path)
+  if(entry==null) {
+   if(mainFrame) servedArticlePath=null
+   return textResponse(404,"This article was not found in the pack.")
+  }
+  val resolved=ZimDirectory.resolveRedirect(bound,probed,entry)
+  if(resolved.kind!=ZimEntryKind.CONTENT) {
+   if(mainFrame) servedArticlePath=null
+   return textResponse(404,"This link does not point to article content.")
+  }
+  val read=ZimCluster.readBlobWithProvenance(bound,probed,resolved,packageId,bound.fingerprint.sha256)
+  val mime=mimeType(bound,probed,resolved.mimeType) ?: "application/octet-stream"
+  if(mainFrame && !renderable(mime)) {
+   servedArticlePath=null
+   return textResponse(415,"ARK cannot display this content type offline: "+mime)
+  }
+  if(mainFrame) servedArticlePath=path
+  return WebResourceResponse(mime,if(mime.startsWith("text/") || mime.contains("html")) "utf-8" else null,
+   ByteArrayInputStream(read.bytes))
  }
 
  private fun renderable(mime:String):Boolean =

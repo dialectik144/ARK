@@ -61,14 +61,15 @@ object QuestionRetriever {
  /** Reads title-matching excerpts from one bound archive, bounded to a small result count. */
  fun searchArchive(
   source:RandomAccessSource,header:ZimHeader,packageId:String,revision:String,
-  fullQuery:String,terms:List<String>,limit:Int
+  fullQuery:String,terms:List<String>,limit:Int,
+  progress:((Long,Long)->Unit)?=null
  ):ArchiveSearchResult {
   if(limit<=0) return ArchiveSearchResult(emptyList())
   val candidates=LinkedHashMap<Long,ZimEntry>()
   fun consider(entry:ZimEntry?) { if(entry!=null && entry.kind!=ZimEntryKind.DELETED) candidates.putIfAbsent(entry.index,entry) }
-  consider(ZimDirectory.findExact(source,header,fullQuery))
+  consider(ZimDirectory.findExact(source,header,fullQuery,progress))
   for(term in terms) {
-   consider(ZimDirectory.findExact(source,header,term))
+   consider(ZimDirectory.findExact(source,header,term,progress))
    val variants=listOf(term,term.replaceFirstChar { it.titlecase() },term.uppercase(java.util.Locale.ROOT)).distinct()
    for(variant in variants) {
     ZimDirectory.findPathPrefix(source,header,'C',variant,limit*2).forEach(::consider)

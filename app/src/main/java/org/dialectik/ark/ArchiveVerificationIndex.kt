@@ -65,3 +65,32 @@ internal object ArchiveVerificationIndex {
  private fun chunkBytes()=1024*1024
  private fun maxBytes()=24L+MAX_CHUNKS*32L
 }
+
+/**
+ * Opens a bound archive, using persisted per-chunk validation when it is intact
+ * and falling back to one full verified scan when the index is missing,
+ * corrupt, stale or deleted. A changed file still fails the expected binding.
+ */
+internal fun <T> withVerifiedArchive(
+ root:File,
+ source:RandomAccessSource,
+ fingerprint:ArchiveFingerprint,
+ scanProgress:((Long,Long)->Boolean)?=null,
+ read:(BoundZimArchive)->T
+):T {
+ fun attempt(cached:List<ByteArray>?):BoundZimArchive {
+  val bound=BoundZimArchive.open(source,fingerprint,cached,scanProgress)
+  if(cached==null) ArchiveVerificationIndex.store(root,bound.fingerprint,bound.chunkHashesSnapshot())
+  return bound
+ }
+ val cached=ArchiveVerificationIndex.load(root,fingerprint)
+ if(cached!=null) {
+  try {
+   return read(attempt(cached))
+  } catch(t:IllegalArgumentException) {
+   if(t.message!=BoundZimArchive.REVALIDATION_REQUIRED) throw t
+   ArchiveVerificationIndex.delete(root,fingerprint)
+  }
+ }
+ return read(attempt(null))
+}

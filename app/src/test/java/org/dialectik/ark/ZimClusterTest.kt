@@ -61,6 +61,36 @@ class ZimClusterTest {
         }
     }
 
+    @Test fun rejectsZstdFrameWindowBeyondBoundedDecodeLimit() {
+        val compressed=hex("28b52ffd04889d0100a402080000008808000041524b206c617267652d77696e646f77207a7374642072656772657373696f6e2e200100da42f155192a5f8865")
+        compressed[5]=0x90.toByte()
+        val data=archive(5,compressed)
+        val error=runCatching { ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) }.exceptionOrNull()
+        assert(error?.message?.contains("window")==true) { "Expected a bounded zstd window failure, got $error" }
+    }
+
+    @Test fun rejectsXzStreamWhoseDecompressorMemoryExceedsBoundedLimit() {
+        val compressed=hex("fd377a585a000004e6d6b44604c0110d210120000000000000000000f77a200d01000c080000000d00000068656c6c6f000000002fd93d46cd3f871700012d0d79931d7e1fb6f37d010000000004595a")
+        val data=archive(4,compressed)
+        val error=runCatching { ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) }.exceptionOrNull()
+        assert(error?.message?.contains("XZ decompressor memory")==true) { "Expected a bounded xz memory failure, got $error" }
+    }
+
+    @Test fun compressedReadReportsProgressAndHonoursInterruption() {
+        val compressed=hex("fd377a585a000004e6d6b44604c0110d2101160000000000000000008888cd6801000c080000000d00000068656c6c6f000000002fd93d46cd3f871700012d0d79931d7e1fb6f37d010000000004595a")
+        val data=archive(4,compressed)
+        val progress=mutableListOf<Pair<Long,Long>>()
+        assertEquals("hello",String(ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) { read,total ->
+            progress.add(read to total)
+        }))
+        assert(progress.isNotEmpty())
+        Thread.currentThread().interrupt()
+        try {
+            val error=runCatching { ZimCluster.readBlob(source(data),header((257+compressed.size).toLong()),entry()) }.exceptionOrNull()
+            assert(error?.message?.contains("interrupted")==true) { "Expected interruption failure, got $error" }
+        } finally { Thread.interrupted() }
+    }
+
     @Test fun corruptedZstdFailsBoundedly() {
         val compressed=hex("28b52ffd240d690000080000000d00000068656c6c6f49cf91d9")
         compressed[compressed.lastIndex]=(compressed.last().toInt() xor 0x7f).toByte()

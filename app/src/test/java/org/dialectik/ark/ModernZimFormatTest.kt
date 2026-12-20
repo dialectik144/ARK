@@ -39,7 +39,9 @@ class ModernZimFormatTest {
         // typed as a person would type it
         assertEquals("Boil_water_advisory",ZimDirectory.findExact(source,header,"Boil water advisory")?.path)
         assertEquals("water",ZimDirectory.findExact(source,header,"Water")?.path)
-        assertNull(ZimDirectory.findExact(source,header,"no such article"))
+        val progress=mutableListOf<Pair<Long,Long>>()
+        assertNull(ZimDirectory.findExact(source,header,"no such article") { read,total -> progress.add(read to total) })
+        assertTrue(progress.isNotEmpty())
     }
 
     @Test fun orderingFollowsUtf8BytesNotUtf16Units() {

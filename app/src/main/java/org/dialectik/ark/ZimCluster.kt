@@ -3,8 +3,10 @@ package org.dialectik.ark
 import com.github.luben.zstd.ZstdInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.tukaani.xz.MemoryLimitException
 import org.tukaani.xz.XZInputStream
 
 data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compression:Int) {
@@ -27,11 +29,20 @@ data class ZimBlobRead(val bytes:ByteArray,val sourceRef:SourceRef,val compressi
 object ZimCluster {
     private const val MAX_COMPRESSED_CLUSTER=32*1024*1024
     private const val MAX_DECOMPRESSED_CLUSTER=64*1024*1024
+    private const val MAX_XZ_MEMORY_KIB=128*1024
+    private const val MAX_ZSTD_WINDOW_LOG=27
 
-    fun readBlob(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry):ByteArray =
-        readBlobWithProvenance(source,header,entry,"unregistered","unknown").bytes
+    fun readBlob(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry,progress:((Long,Long)->Unit)?=null):ByteArray =
+        readBlobWithProvenance(source,header,entry,"unregistered","unknown",progress).bytes
 
-    fun readBlobWithProvenance(source:RandomAccessSource,header:ZimHeader,entry:ZimEntry,packageId:String,revision:String):ZimBlobRead {
+    fun readBlobWithProvenance(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        entry:ZimEntry,
+        packageId:String,
+        revision:String,
+        progress:((Long,Long)->Unit)?=null
+    ):ZimBlobRead {
         require(entry.kind==ZimEntryKind.CONTENT) { "Entry is not content" }
         val clusterIndex=entry.cluster ?: error("Content entry has no cluster")
         val blobIndex=entry.blob ?: error("Content entry has no blob")
@@ -49,8 +60,18 @@ object ZimCluster {
             1 -> body
             2 -> error("Legacy ZIM zip compression (type 2) is not supported")
             3 -> error("Legacy ZIM bzip2 compression (type 3) is not supported")
-            4 -> decompressBounded(XZInputStream(ByteArrayInputStream(body)))
-            5 -> decompressBounded(ZstdInputStream(ByteArrayInputStream(body)))
+            4 -> try {
+                decompressBounded(XZInputStream(ByteArrayInputStream(body),MAX_XZ_MEMORY_KIB),progress)
+            } catch(e:MemoryLimitException) {
+                throw IllegalArgumentException("XZ decompressor memory exceeds ARK's "+MAX_XZ_MEMORY_KIB/1024+" MiB safety bound.",e)
+            }
+            5 -> try {
+                decompressBounded(ZstdInputStream(ByteArrayInputStream(body)).setLongMax(MAX_ZSTD_WINDOW_LOG),progress)
+            } catch(e:com.github.luben.zstd.ZstdIOException) {
+                if(e.message?.contains("too much memory",ignoreCase=true)==true)
+                    throw IllegalArgumentException("Zstandard frame window exceeds ARK's bounded decode window.",e)
+                throw e
+            }
             else -> error("Unsupported ZIM cluster compression type "+compression)
         }
         val blob=extractBlob(cluster,blobIndex,if(extended) 8 else 4)
@@ -86,18 +107,20 @@ object ZimCluster {
         return header.checksumPosition
     }
 
-    private fun decompressBounded(input:java.io.InputStream):ByteArray {
+    private fun decompressBounded(input:java.io.InputStream,progress:((Long,Long)->Unit)?=null):ByteArray {
         input.use { stream ->
             val out=ByteArrayOutputStream()
             val buffer=ByteArray(32*1024)
             var total=0
             while(true) {
+                if(Thread.currentThread().isInterrupted) throw IOException("Cluster decompression interrupted.")
                 val n=stream.read(buffer)
                 if(n<0) break
-                if(n==0) throw java.io.IOException("Compressed cluster made no progress")
+                if(n==0) throw IOException("Compressed cluster made no progress")
                 total+=n
                 require(total<=MAX_DECOMPRESSED_CLUSTER) { "Decompressed cluster exceeds ARK's current safety bound" }
                 out.write(buffer,0,n)
+                progress?.invoke(total.toLong(),MAX_DECOMPRESSED_CLUSTER.toLong())
             }
             return out.toByteArray()
         }

@@ -602,7 +602,7 @@ class MainActivity : AppCompatActivity() {
    val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
     ExactEvidenceArchive(archive.optString("name","Archive")) {
      withInstalledArchive(archive) { source,header,packageId ->
-      val found=ZimDirectory.findExact(source,header,query) ?: return@withInstalledArchive null
+      val found=ZimDirectory.findExact(source,header,query,::titleListingProgress) ?: return@withInstalledArchive null
       val entry=ZimDirectory.resolveRedirect(source,header,found)
       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
       ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
@@ -1329,7 +1329,7 @@ class MainActivity : AppCompatActivity() {
     val retrieval = QuestionRetriever.retrieve(question,archives.mapIndexed { index,archive ->
      QuestionArchive(archive.optString("name","Archive "+(index+1))) { fullQuery,terms ->
       withInstalledArchive(archive) { source,header,packageId ->
-       QuestionRetriever.searchArchive(source,header,packageId,source.fingerprint.sha256,fullQuery,terms,3)
+       QuestionRetriever.searchArchive(source,header,packageId,source.fingerprint.sha256,fullQuery,terms,3,::titleListingProgress)
       }
      }
     })
@@ -1387,7 +1387,7 @@ class MainActivity : AppCompatActivity() {
     val selection=ExactEvidenceSelector.select(question,archives.map { archive ->
      ExactEvidenceArchive(archive.optString("name","Archive")) {
       withInstalledArchive(archive) { source,header,packageId ->
-       val found=ZimDirectory.findExact(source,header,question) ?: return@withInstalledArchive null
+       val found=ZimDirectory.findExact(source,header,question,::titleListingProgress) ?: return@withInstalledArchive null
        val entry=ZimDirectory.resolveRedirect(source,header,found)
        require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
        ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
@@ -1716,15 +1716,8 @@ class MainActivity : AppCompatActivity() {
   val openUri=if(local!=null) Uri.fromFile(local) else uri
   val fingerprint=ArchiveFingerprint(bytes,hash)
   return SafRandomAccessSource(contentResolver,openUri).use { source ->
-   val cached=ArchiveVerificationIndex.load(filesDir,fingerprint)
-   val bound=BoundZimArchive.open(source,fingerprint,cached,::archiveScanProgress)
-   if(cached==null) ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
-   try {
+   withVerifiedArchive(filesDir,source,fingerprint,::archiveScanProgress) { bound ->
     read(bound,bound.header,packageId)
-   } catch(t:IllegalArgumentException) {
-    // A stale index must not permanently block a freshly re-verified file.
-    if(cached!=null && t.message==BoundZimArchive.REVALIDATION_REQUIRED) ArchiveVerificationIndex.delete(filesDir,fingerprint)
-    throw t
    }
   }
  }
@@ -1739,6 +1732,15 @@ class MainActivity : AppCompatActivity() {
     (if(total>0) " of "+formatBytes(total) else "")+"…"
   }
   return !Thread.currentThread().isInterrupted
+ }
+ private var lastListingProgressAt=0L
+ private fun titleListingProgress(read:Long,total:Long) {
+  val now=android.os.SystemClock.elapsedRealtime()
+  if(now-lastListingProgressAt<500) return
+  lastListingProgressAt=now
+  runOnUiThread {
+   if(!isDestroyed) status.text="Reading title index: "+formatBytes(read)+" decompressed…"
+  }
  }
  private fun checkAccess(archive:JSONObject) {
   busy=true; status.text="Checking pack access…"

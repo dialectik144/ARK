@@ -1,6 +1,7 @@
 package org.dialectik.ark
 
 import java.io.File
+import java.io.RandomAccessFile
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,66 @@ class ArchiveVerificationIndexTest {
   val file=File(root,"archive-verification/"+fingerprint.sha256+".idx")
   file.writeBytes(file.readBytes().copyOf(file.length().toInt()-5))
   assertNull(ArchiveVerificationIndex.load(root,fingerprint))
+ }
+
+ @Test fun corruptTrailingAndDeletedIndexesAreRejectedAndCanBeRecreated() {
+  val root=storage.root
+  val fingerprint=ArchiveFingerprint(10,"f".repeat(64))
+  val hashes=List(1) { ByteArray(32) { 7 } }
+  assertTrue(ArchiveVerificationIndex.store(root,fingerprint,hashes))
+  val file=File(root,"archive-verification/"+fingerprint.sha256+".idx")
+  val bytes=file.readBytes()
+  file.writeBytes(bytes.copyOf().also { it[0]=(it[0].toInt() xor 0xff).toByte() })
+  assertNull(ArchiveVerificationIndex.load(root,fingerprint))
+  assertTrue(ArchiveVerificationIndex.store(root,fingerprint,hashes))
+  assertNotNull(ArchiveVerificationIndex.load(root,fingerprint))
+  file.writeBytes(file.readBytes()+"trailing".toByteArray())
+  assertNull(ArchiveVerificationIndex.load(root,fingerprint))
+  assertTrue(ArchiveVerificationIndex.delete(root,fingerprint))
+  assertNull(ArchiveVerificationIndex.load(root,fingerprint))
+  assertTrue(ArchiveVerificationIndex.store(root,fingerprint,hashes))
+  assertEquals(1,ArchiveVerificationIndex.load(root,fingerprint)?.size)
+ }
+
+ @Test fun withVerifiedArchiveRecoversStaleIndexButRejectsChangedContent() {
+  val root=storage.root
+  val file=storage.newFile("recover.zim")
+  val original=ByteArray(1024*1024+9) { (it%239).toByte() }
+  file.writeBytes(original)
+  fun <T> readFile(read:(RandomAccessSource)->T):T = RandomAccessFile(file,"r").use { input ->
+   read(RandomAccessSource { position,buffer ->
+    input.seek(position);input.read(buffer)
+   })
+  }
+  val fingerprint=readFile { source -> BoundZimArchive.open(source).fingerprint }
+  val hashes=readFile { source -> BoundZimArchive.open(source,fingerprint).chunkHashesSnapshot() }
+  assertTrue(ArchiveVerificationIndex.store(root,fingerprint,hashes))
+  val stale=checkNotNull(ArchiveVerificationIndex.load(root,fingerprint)).map { it.copyOf() }.toMutableList()
+  stale[1][0]=(stale[1][0].toInt() xor 0x5a).toByte()
+  assertTrue(ArchiveVerificationIndex.store(root,fingerprint,stale))
+  readFile { source ->
+   withVerifiedArchive(root,source,fingerprint) { bound ->
+    assertEquals(1,bound.read(1024*1024+1,ByteArray(1)))
+   }
+  }
+  val rebuilt=checkNotNull(ArchiveVerificationIndex.load(root,fingerprint))
+  assertArrayEquals(hashes[1],rebuilt[1])
+
+  file.writeBytes(original.copyOf().also { it[0]=(it[0].toInt() xor 0x01).toByte() })
+  readFile { source ->
+   assertThrows(IllegalArgumentException::class.java) {
+    withVerifiedArchive(root,source,fingerprint) { bound -> bound.read(0,ByteArray(1)) }
+   }
+  }
+  assertNull(ArchiveVerificationIndex.load(root,fingerprint))
+
+  file.writeBytes(original)
+  readFile { source ->
+   withVerifiedArchive(root,source,fingerprint) { bound ->
+    assertEquals(1,bound.read(1024*1024+1,ByteArray(1)))
+   }
+  }
+  assertNotNull(ArchiveVerificationIndex.load(root,fingerprint))
  }
 
  @Test fun deleteRemovesOnlyThatContentIdentity() {
