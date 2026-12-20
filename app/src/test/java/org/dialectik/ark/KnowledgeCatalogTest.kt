@@ -23,4 +23,12 @@ class KnowledgeCatalogTest {
    assertTrue(region,visible.containsAll(globalIds))
   }
  }
+ @Test fun topicFilterOffersOnlyTopicsThatHaveSources() {
+  for(topic in KnowledgeCatalog.availableTopics()) {
+   assertTrue(topic.name,KnowledgeCatalog.search("",topic,"Global").isNotEmpty())
+   assertTrue(topic.name,KnowledgeCatalog.search("",topic,"Global").all { it.covers(topic) })
+  }
+  val empty=KnowledgeTopic.entries.filterNot { it in KnowledgeCatalog.availableTopics() }
+  assertTrue(empty.all { topic -> KnowledgeCatalog.sources.none { it.covers(topic) } })
+ }
 }

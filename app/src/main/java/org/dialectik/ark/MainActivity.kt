@@ -211,7 +211,6 @@ class MainActivity : AppCompatActivity() {
    ArkPage.PREPAREDNESS -> renderPreparedness()
    ArkPage.SUPPLIES -> resourceInventory()
    ArkPage.CALCULATOR -> resourceCalculator()
-   ArkPage.SHARE -> line("Sharing offline knowledge from ARK is planned. This version does not send files or personal information.")
   }
   scroll.post { if (page == destination) scroll.scrollTo(0, previousScroll) }
  }
@@ -360,7 +359,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun chooseDirectoryTopic() {
-  val options = listOf<KnowledgeTopic?>(null) + KnowledgeTopic.entries
+  val options = listOf<KnowledgeTopic?>(null) + KnowledgeCatalog.availableTopics()
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Knowledge topic")
    .setSingleChoiceItems(options.map { it?.label ?: "All topics" }.toTypedArray(),
     options.indexOf(directoryCategory).coerceAtLeast(0)) { dialog, which ->
@@ -423,8 +422,7 @@ class MainActivity : AppCompatActivity() {
   sources.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
   val settings = ui.card(body, "Offline setup", "Manage downloaded AI and what Ask ARK can use.")
   settings.addView(ui.button("Open offline setup") { navigate(ArkPage.SETUP) })
-  val about = ui.card(body, "About", "ARK "+BuildConfig.VERSION_NAME+" · built for offline use")
-  about.addView(ui.button("About sharing") { navigate(ArkPage.SHARE) })
+  ui.card(body, "About", "ARK "+BuildConfig.VERSION_NAME+" · built for offline use")
  }
 
  private fun householdSize():Int=readinessPrefs.getInt("household_size",4).coerceIn(1,20)
@@ -475,7 +473,7 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderSearch() {
-  val input = ui.field("Article title or topic", searchQuery)
+  val input = ui.field("Article title or pack name", searchQuery)
   body.addView(input)
   val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
   fun submit() {
@@ -1492,14 +1490,24 @@ class MainActivity : AppCompatActivity() {
    initial?.let { setText(SupplyCatalog.formatQuantity(it.quantity)) }
   }
   val unit=EditText(this).apply { hint="Unit (L, kg, items)"; setSingleLine(true); setText(initial?.unit ?: prefillUnit) }
+  val category=Spinner(this).apply {
+   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+    listOf("Category: detect from name")+SupplyCategory.entries.map { it.label })
+   setSelection(initial?.let { SupplyCategory.entries.indexOf(it.category)+1 } ?: 0)
+  }
   val expiry=EditText(this).apply { hint="Expiry (YYYY-MM-DD, optional)"; setSingleLine(true); setText(initial?.expiry ?: "") }
   val location=EditText(this).apply { hint="Location (optional)"; setSingleLine(true); setText(initial?.location ?: "") }
-  fields.addView(name);fields.addView(quantity);fields.addView(unit);fields.addView(expiry);fields.addView(location)
-  androidx.appcompat.app.AlertDialog.Builder(this)
+  val error=ui.label("",ArkUi.TextRole.MUTED)
+  fields.addView(name);fields.addView(quantity);fields.addView(unit);fields.addView(error)
+  fields.addView(category);fields.addView(expiry);fields.addView(location)
+  val dialog=androidx.appcompat.app.AlertDialog.Builder(this)
    .setTitle(if(initial==null) "Add a supply" else "Edit "+initial.name)
    .setView(ScrollView(this).apply { addView(fields) })
    .setNegativeButton("Cancel",null)
-   .setPositiveButton("Save") { _,_ ->
+   .setPositiveButton("Save",null)
+   .create()
+  dialog.setOnShowListener {
+   dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
     val n=name.text.toString().trim()
     val u=unit.text.toString().trim()
     val q=quantity.text.toString().toDoubleOrNull()
@@ -1509,19 +1517,24 @@ class MainActivity : AppCompatActivity() {
     val items=loadSupplies()
     if(n.isBlank() || u.isBlank() || n.length>100 || u.length>30 || q==null || !q.isFinite() || q<0 ||
        q>1_000_000_000 || normalizedExpiry==null || loc.length>80 || (initial==null && items.length()>=500)) {
-     status.text="Check the supply name, amount, unit, date (YYYY-MM-DD) and location. The list holds up to 500 items."
-    } else {
-     val item=SupplyItem(n,q,u,initial?.category ?: SupplyCatalog.inferCategory(n,u),normalizedExpiry,loc)
-     val updated=JSONArray()
-     if(initial!=null && index in 0 until items.length()) {
-      for(i in 0 until items.length()) updated.put(if(i==index) SupplyCatalog.toJson(item) else items.get(i))
-     } else {
-      for(i in 0 until items.length()) updated.put(items.get(i))
-      updated.put(SupplyCatalog.toJson(item))
-     }
-     store.edit().putString("items",updated.toString()).apply(); render()
+     error.text="Check the supply name, amount, unit, date (YYYY-MM-DD) and location. The list holds up to 500 items."
+     return@setOnClickListener
     }
-   }.show()
+    val chosen=if(category.selectedItemPosition<=0) (initial?.category ?: SupplyCatalog.inferCategory(n,u))
+     else SupplyCategory.entries[category.selectedItemPosition-1]
+    val item=SupplyItem(n,q,u,chosen,normalizedExpiry,loc)
+    val updated=JSONArray()
+    if(initial!=null && index in 0 until items.length()) {
+     for(i in 0 until items.length()) updated.put(if(i==index) SupplyCatalog.toJson(item) else items.get(i))
+    } else {
+     for(i in 0 until items.length()) updated.put(items.get(i))
+     updated.put(SupplyCatalog.toJson(item))
+    }
+    store.edit().putString("items",updated.toString()).apply()
+    dialog.dismiss(); render()
+   }
+  }
+  dialog.show()
  }
 
  private fun showCommonSupplyPicker() {
@@ -1558,8 +1571,13 @@ class MainActivity : AppCompatActivity() {
 
  private fun resourceCalculator() {
   line("Estimate how long your supplies will last at the usage rate you enter.")
+  val recordedWater=parsedSupplies(loadSupplies()).mapNotNull { SupplyCatalog.litersOf(it.second) }.sum()
   val stock=EditText(this).apply { hint="Available quantity (litres, kg, or units)"; inputType=8194 }
-  val people=EditText(this).apply { hint="Number of people"; inputType=2 }
+  if(recordedWater>0) {
+   line("Your recorded water is "+SupplyCatalog.formatQuantity(recordedWater)+" L.")
+   action("Use recorded water") { stock.setText(SupplyCatalog.formatQuantity(recordedWater)) }
+  }
+  val people=EditText(this).apply { hint="Number of people (household: "+householdSize()+")"; inputType=2 }
   val rate=EditText(this).apply { hint="Quantity used per person per day"; inputType=8194 }
   body.addView(stock); body.addView(people); body.addView(rate)
   val result=ui.label(""); body.addView(result)

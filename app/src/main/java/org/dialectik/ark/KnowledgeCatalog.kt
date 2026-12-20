@@ -67,6 +67,9 @@ object KnowledgeCatalog {
    KnowledgeTopic.PREPAREDNESS,"Europe",formatNote="Online resources")
  )
 
+ fun availableTopics():List<KnowledgeTopic> =
+  KnowledgeTopic.entries.filter { topic -> sources.any { it.covers(topic) } }
+
  fun search(query:String):List<KnowledgeSource> {
   val tokens=query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
   return sources.filter { source ->

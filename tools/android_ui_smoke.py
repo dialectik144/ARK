@@ -135,7 +135,7 @@ def exercise():
     
     tab("Search")
     find("Find an article")
-    type_text("Article title or topic", "arksmokenomatch")
+    type_text("Article title or pack name", "arksmokenomatch")
     screenshot("04-search-keyboard")
     back()
     tap("Search", selected=False, clickable=True)
@@ -214,7 +214,7 @@ def exercise():
     find(FIXTURE_NAME, scroll=True)
     screenshot("12-library-populated")
     tab("Search")
-    type_text("Article title or topic", "Language")
+    type_text("Article title or pack name", "Language")
     back()
     tap("Search", selected=False, clickable=True)
     try:
