@@ -17,11 +17,17 @@ class RulesetTrustBoundaryTest {
   "test-only",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
  private fun root():File=Files.createTempDirectory("ark-ruleset-boundary").toFile()
 
- private fun confirm(m:PackageManifest=manifest())=
-  RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256)
+ private fun confirmThroughPrompt(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetUserConfirmation =
+  RulesetApprovalStore.beginConfirmation(m,payload).confirm()
 
  @Test fun approvalPolicyAndSemanticAuthorityAreNonForgeableCapabilities() {
-  listOf(RulesetApproval::class.java,PolicyAuthorizedRuleset::class.java,SemanticAuthorityRuleset::class.java).forEach { type ->
+  listOf(
+   RulesetConfirmationPrompt::class.java,
+   RulesetUserConfirmation::class.java,
+   RulesetApproval::class.java,
+   PolicyAuthorizedRuleset::class.java,
+   SemanticAuthorityRuleset::class.java
+  ).forEach { type ->
    assertTrue(type.name+" must not be an open interface",!type.isInterface)
    assertTrue(type.name+" must be final",Modifier.isFinal(type.modifiers))
    val declared=type.declaredConstructors.filterNot { it.isSynthetic }
@@ -31,12 +37,17 @@ class RulesetTrustBoundaryTest {
   }
  }
 
- @Test fun caseA_verifiedAndStructurallyValidButUnconfirmedCreatesNoApproval() {
+ @Test fun caseA_verifiedAndStructurallyValidButUnconfirmedDeclinedOrCancelledCreatesNoApproval() {
   val root=root()
   val m=manifest()
   // Confirm manifest, exact-byte integrity, and structural registration all succeed independently.
   val verified=(RulesetIntegrityVerifier.verify(m,bytes) as RulesetIntegrityResult.Verified).payload
   assertTrue(RulesetRegistry.register(verified) is RulesetRegistrationResult.Registered)
+
+  // Beginning confirmation creates a PENDING prompt only — never an approval.
+  val pendingPrompt=RulesetApprovalStore.beginConfirmation(m,bytes)
+  assertEquals(RulesetConfirmationState.PENDING,pendingPrompt.state)
+  assertNull(RulesetApprovalStore.loadExact(root,m))
 
   // Missing confirmation must fail closed and persist nothing.
   assertThrows(IllegalArgumentException::class.java) {
@@ -44,38 +55,58 @@ class RulesetTrustBoundaryTest {
   }
   assertNull(RulesetApprovalStore.loadExact(root,m))
 
-  // Explicit decline (confirmed = false) must fail closed and persist nothing.
-  val declined=RulesetUserConfirmation.declineExact(m.id,m.version,m.sha256)
-  assertThrows(IllegalArgumentException::class.java) {
-   RulesetApprovalStore.approveExact(root,m,bytes,declined)
-  }
+  // Declining a prompt transitions it to DECLINED and permanently blocks confirmation.
+  assertTrue(pendingPrompt.decline())
+  assertEquals(RulesetConfirmationState.DECLINED,pendingPrompt.state)
+  assertThrows(IllegalStateException::class.java) { pendingPrompt.confirm() }
+  assertNull(RulesetApprovalStore.loadExact(root,m))
+
+  // Cancelling a prompt transitions it to CANCELLED and permanently blocks confirmation.
+  val cancelledPrompt=RulesetApprovalStore.beginConfirmation(m,bytes)
+  assertTrue(cancelledPrompt.cancel())
+  assertEquals(RulesetConfirmationState.CANCELLED,cancelledPrompt.state)
+  assertThrows(IllegalStateException::class.java) { cancelledPrompt.confirm() }
   assertNull(RulesetApprovalStore.loadExact(root,m))
  }
 
- @Test fun caseB_verifiedAndExplicitlyConfirmedConstructsApprovalAndAuthorizes() {
+ @Test fun caseB_verifiedAndExplicitlyConfirmedPromptConstructsApprovalOnceAndAuthorizes() {
   val root=root()
   val m=manifest()
-  val approved=RulesetApprovalStore.approveExact(root,m,bytes,confirm(m))
+  val prompt=RulesetApprovalStore.beginConfirmation(m,bytes)
+  assertEquals(RulesetConfirmationState.PENDING,prompt.state)
+  val confirmation=prompt.confirm()
+  assertEquals(RulesetConfirmationState.CONFIRMED,prompt.state)
+  assertTrue(confirmation.confirmed)
+  assertFalse(confirmation.isConsumed)
+
+  // Prompt cannot be confirmed a second time or retroactively cancelled/declined.
+  assertThrows(IllegalStateException::class.java) { prompt.confirm() }
+  assertFalse(prompt.cancel())
+  assertFalse(prompt.decline())
+
+  val approved=RulesetApprovalStore.approveExact(root,m,bytes,confirmation)
+  assertTrue(confirmation.isConsumed)
   assertTrue(approved.explicitlyConfirmed)
   assertTrue(approved.matches(m))
   assertEquals(RulesetApprovalStore.USER_APPROVAL_POLICY,approved.policyId)
   val authorized=RulesetAuthorityPipeline.authorize(m,bytes,approved)
   assertTrue(authorized is RulesetAuthorityPipelineResult.Authorized)
+
+  // Consumed confirmation cannot be replayed for another approval.
+  val secondRoot=root()
+  assertThrows(IllegalArgumentException::class.java) {
+   RulesetApprovalStore.approveExact(secondRoot,m,bytes,confirmation)
+  }
+  assertNull(RulesetApprovalStore.loadExact(secondRoot,m))
  }
 
  @Test fun caseC_confirmationIdentityMismatchIsRejected() {
   val root=root()
   val manifestA=manifest(id="rules.a")
   val manifestB=manifest(id="rules.b")
-  val confirmationForA=confirm(manifestA)
+  val confirmationForA=confirmThroughPrompt(manifestA,bytes)
   assertThrows(IllegalArgumentException::class.java) {
    RulesetApprovalStore.approveExact(root,manifestB,bytes,confirmationForA)
-  }
-  assertNull(RulesetApprovalStore.loadExact(root,manifestB))
-
-  val wrongPolicy=RulesetUserConfirmation.confirmExact(manifestB.id,manifestB.version,manifestB.sha256,"other.policy")
-  assertThrows(IllegalArgumentException::class.java) {
-   RulesetApprovalStore.approveExact(root,manifestB,bytes,wrongPolicy)
   }
   assertNull(RulesetApprovalStore.loadExact(root,manifestB))
  }
@@ -83,7 +114,7 @@ class RulesetTrustBoundaryTest {
  @Test fun caseD_digestChangeAfterConfirmationIsRejected() {
   val root=root()
   val originalManifest=manifest()
-  val confirmationForOriginal=confirm(originalManifest)
+  val confirmationForOriginal=confirmThroughPrompt(originalManifest,bytes)
   val modifiedBytes=(json+" ").toByteArray()
   val modifiedManifest=manifest(payload=modifiedBytes)
 
@@ -102,7 +133,7 @@ class RulesetTrustBoundaryTest {
   val root=root()
   val v1=manifest(version="1")
   val v2=manifest(version="2")
-  val confirmationForV1=confirm(v1)
+  val confirmationForV1=confirmThroughPrompt(v1,bytes)
   assertThrows(IllegalArgumentException::class.java) {
    RulesetApprovalStore.approveExact(root,v2,bytes,confirmationForV1)
   }
@@ -112,7 +143,7 @@ class RulesetTrustBoundaryTest {
  @Test fun caseF_persistedApprovalRetainsConfirmationAndIdentityBindingAcrossReload() {
   val root=root()
   val m=manifest()
-  val approved=RulesetApprovalStore.approveExact(root,m,bytes,confirm(m))
+  val approved=RulesetApprovalStore.approveExact(root,m,bytes,confirmThroughPrompt(m,bytes))
   val reloaded=RulesetApprovalStore.loadExact(root,m)
   assertNotNull(reloaded)
   assertTrue(reloaded!!.explicitlyConfirmed)
@@ -143,7 +174,7 @@ class RulesetTrustBoundaryTest {
 
  @Test fun approvalForOnePackageCannotAuthorizeAnotherIdentityOrChangedPayload() {
   val m=manifest()
-  val approved=RulesetApprovalStore.approveExact(root(),m,bytes,confirm(m))
+  val approved=RulesetApprovalStore.approveExact(root(),m,bytes,confirmThroughPrompt(m,bytes))
   val otherId=manifest(id="other.pack")
   val otherVersion=manifest(version="2")
   val changedPayload=bytes+" ".toByteArray()
@@ -156,7 +187,7 @@ class RulesetTrustBoundaryTest {
  @Test fun persistedApprovalTamperingIsRejectedOnReload() {
   val root=root()
   val m=manifest()
-  RulesetApprovalStore.approveExact(root,m,bytes,confirm(m))
+  RulesetApprovalStore.approveExact(root,m,bytes,confirmThroughPrompt(m,bytes))
   val files=File(root,"ruleset-approvals").listFiles()!!.filter { it.name.endsWith(".properties") }
   assertEquals(1,files.size)
   val file=files.single()
@@ -172,14 +203,15 @@ class RulesetTrustBoundaryTest {
   val root=root()
   val malformed="{}".toByteArray()
   val m=manifest(payload=malformed)
-  assertThrows(IllegalArgumentException::class.java) { RulesetApprovalStore.approveExact(root,m,malformed,confirm(m)) }
+  assertThrows(IllegalArgumentException::class.java) { RulesetApprovalStore.beginConfirmation(m,malformed) }
+  assertThrows(IllegalArgumentException::class.java) { RulesetApprovalStore.approveExact(root,m,malformed,null) }
   assertNull(RulesetApprovalStore.loadExact(root,m))
  }
 
  @Test fun approvalPolicyRequiresExactUserPolicyForLifecycleAndPolicy() {
   val root=root()
   val m=manifest()
-  val approval=RulesetApprovalStore.approveExact(root,m,bytes,confirm(m))
+  val approval=RulesetApprovalStore.approveExact(root,m,bytes,confirmThroughPrompt(m,bytes))
   val verified=(RulesetIntegrityVerifier.verify(m,bytes) as RulesetIntegrityResult.Verified).payload
   val registered=(RulesetRegistry.register(verified) as RulesetRegistrationResult.Registered).ruleset
   val checked=RulesetLifecycleRegistry.integrityChecked(registered)

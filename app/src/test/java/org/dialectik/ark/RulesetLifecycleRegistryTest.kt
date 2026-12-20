@@ -18,7 +18,7 @@ class RulesetLifecycleRegistryTest {
  private fun integrityChecked()=RulesetLifecycleRegistry.integrityChecked(integrityRegistered())
  private fun approval(m:PackageManifest=manifest()):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
-  return RulesetApprovalStore.approveExact(root,m,bytes,RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256))
+  return RulesetApprovalStore.approveExact(root,m,bytes,RulesetApprovalStore.beginConfirmation(m,bytes).confirm())
  }
 
  @Test fun sameInstanceCapabilityTraversesIntegrityTrustAndRegistration() {

@@ -1269,28 +1269,23 @@ class MainActivity : AppCompatActivity() {
     val stableId=existing?.id ?: ("local.ruleset."+sha.take(16))
     val nextVersion=existing?.let { (it.version.toIntOrNull()?.plus(1) ?: 2).toString() } ?: "1"
     val manifest=PackageManifest(stableId,nextVersion,name,"User-approved local import","https://local.invalid/ruleset","json",bytes.size.toLong(),sha,"user-supplied",false,listOf("und"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
-    val verified=when(val result=RulesetIntegrityVerifier.verify(manifest,bytes)) {
-     is RulesetIntegrityResult.Rejected -> error(result.reason)
-     is RulesetIntegrityResult.Verified -> result.payload
-    }
-    when(val parsed=RulesetRegistry.register(verified)) {
-     is RulesetRegistrationResult.Rejected -> error(parsed.reason)
-     is RulesetRegistrationResult.Registered -> Unit
-    }
-    Triple(manifest,bytes,name)
+    val prompt=RulesetApprovalStore.beginConfirmation(manifest,bytes)
+    Triple(manifest,bytes,prompt)
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
     staged.onFailure { report("Couldn’t add answer checking. Tap for details.", it.message) }
-    staged.onSuccess { (manifest,bytes,name) ->
+    staged.onSuccess { (manifest,bytes,prompt) ->
      androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Approve this answer-checking file?")
-      .setMessage(name+"\nSHA-256: "+manifest.sha256+"\n\nThese rules tell Ask ARK how to assess sources. Approval applies only to this file. Any changes require new approval.")
-      .setNegativeButton("Cancel",null).setPositiveButton("Approve") { _,_ ->
-       if(busy) return@setPositiveButton
+      .setMessage(prompt.title+"\nSHA-256: "+prompt.payloadSha256+"\n\nThese rules tell Ask ARK how to assess sources. Approval applies only to this file. Any changes require new approval.")
+      .setOnCancelListener { prompt.cancel() }
+      .setNegativeButton("Cancel") { _,_ -> prompt.cancel() }
+      .setPositiveButton("Approve") { _,_ ->
+       if(busy) { prompt.cancel(); return@setPositiveButton }
        busy=true
-       val confirmation=RulesetUserConfirmation.confirmExact(manifest.id,manifest.version,manifest.sha256)
        worker.execute {
         val result=runCatching {
+         val confirmation=prompt.confirm()
          val approval=RulesetApprovalStore.approveExact(filesDir,manifest,bytes,confirmation)
          val installed=RulesetInstaller.install(filesDir,manifest,bytes,approval)
          val record=(installed as? RulesetInstallResult.Installed)?.record ?: error((installed as RulesetInstallResult.Rejected).reason)

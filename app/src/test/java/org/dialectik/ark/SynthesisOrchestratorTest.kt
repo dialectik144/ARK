@@ -51,7 +51,7 @@ class SynthesisOrchestratorTest {
   val sha=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
   val manifest=PackageManifest("rules.pack","1","Rules","Fixture","https://example.org/rules.json","json",bytes.size.toLong(),sha,"test",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
   val root=java.nio.file.Files.createTempDirectory("ark-synth-approval").toFile()
-  val authority=RulesetAuthorityPipeline.authorize(manifest,bytes,RulesetApprovalStore.approveExact(root,manifest,bytes,RulesetUserConfirmation.confirmExact(manifest.id,manifest.version,manifest.sha256)))
+  val authority=RulesetAuthorityPipeline.authorize(manifest,bytes,RulesetApprovalStore.approveExact(root,manifest,bytes,RulesetApprovalStore.beginConfirmation(manifest,bytes).confirm()))
   val item=EvidenceItem("e1","Alice defeated Bob",source,1.0,"exact")
   val selected=ExactEvidenceSelection(EvidenceBundle("exact",emptyList(),listOf(item),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList()),emptyList(),RetrievalCompleteness.COMPLETE)
   val query=DeterministicQueryOrchestrator.evaluate("p1",selected,listOf(authority))

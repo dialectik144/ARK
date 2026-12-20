@@ -15,7 +15,7 @@ class RulesetInstallerTest {
  private fun root():File=java.nio.file.Files.createTempDirectory("ark-ruleset").toFile().apply { deleteOnExit() }
  private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
-  return RulesetApprovalStore.approveExact(root,m,payload,RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256))
+  return RulesetApprovalStore.approveExact(root,m,payload,RulesetApprovalStore.beginConfirmation(m,payload).confirm())
  }
 
 

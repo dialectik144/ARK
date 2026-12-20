@@ -522,5 +522,25 @@ Starting HEAD: `c63d101abc993a3764642957f4e8bdb6c9309ada` (exact-SHA CI #199 PAS
   - `RulesetAuthorityPipeline`, `RulesetLifecycleRegistry`, `RulesetTrustPolicy`, and `RulesetInstaller` enforce `approval.explicitlyConfirmed`; deprecated `RulesetTrustAssessment` remains rejected.
   - Deterministic regressions in `RulesetTrustBoundaryTest` cover Cases A–G (verified-but-unconfirmed, verified-and-confirmed, identity/policy mismatch, post-confirmation digest change, version mismatch, persistence/reload confirmation revalidation, and legacy caller-trust rejection).
 - LOCAL VERIFICATION: `gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --rerun-tasks` passed (294 tests, 0 failures, 0 errors, 1 env-gated optional test skipped; `app-debug.apk` built).
-- CONFIDENCE STATE: IMPLEMENTED and locally TESTED; exact-SHA CI pending push. INDEPENDENTLY AUDITED: **NO** (fresh independent targeted review of Findings 1 and 2 required). PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D is **NOT GREEN** and Phase 2 has not started.
+- EXACT-SHA CI #200 (`50643567547`) on `8843ac9d2c9bab2d7f912b9446cad2e198e74d85`: PASS (`build` + `android-smoke`).
+- INDEPENDENT TARGETED AUDIT ON `8843ac9d2c9bab2d7f912b9446cad2e198e74d85`: Finding 1 (Legacy Reader continuity ownership) **PASS**; Finding 2 (Explicit RULESET confirmation lifecycle) **FAIL** — `RulesetUserConfirmation` was caller-constructible and did not prove origin in a genuine user-confirmation lifecycle.
+
+### Finding 2 Confirmation-Provenance Remediation (2026-12-20)
+
+Starting HEAD: `8843ac9d2c9bab2d7f912b9446cad2e198e74d85` (CI #200 PASS).
+
+- IMPLEMENTED:
+  - Replaced the public `RulesetUserConfirmation` data class in `RulesetApprovalStore.kt` with a non-forgeable, single-use confirmation lifecycle:
+    - `RulesetConfirmationPrompt` (final, private constructor, created only by `RulesetApprovalStore.beginConfirmation(manifest, payloadBytes)` after manifest, exact-byte integrity, and structural validation; starts `PENDING`, never grants approval).
+    - `RulesetConfirmationPrompt.confirm()` atomically transitions `PENDING → CONFIRMED` once and mints a single-use `RulesetUserConfirmation` (final, private constructor, no public constructor or `copy()`).
+    - `RulesetConfirmationPrompt.decline()` and `cancel()` atomically transition `PENDING → DECLINED` / `CANCELLED`, permanently blocking `confirm()`.
+    - `RulesetApprovalStore.approveExact` / `RulesetApproval.fromVerifiedExact` require a non-null `RulesetUserConfirmation`, re-verify manifest + exact bytes + structure + policy + exact identity, and consume the confirmation single-use via `consumeForApproval(...)` so it cannot be replayed.
+    - `MainActivity.stageRulesetImport` stages via `RulesetApprovalStore.beginConfirmation(manifest, bytes)`, displays `prompt.title` and `prompt.payloadSha256`, calls `prompt.cancel()` on Cancel and dialog dismissal (`setOnCancelListener`), and calls `prompt.confirm()` only inside the explicit `"Approve"` button callback.
+  - Preserved persisted approval revalidation (`explicitlyConfirmed=true`, `id`, `version`, `sha256`, `policyId`), downstream `RulesetAuthorityPipeline`/`RulesetLifecycleRegistry`/`RulesetTrustPolicy`/`RulesetInstaller` checks, legacy `RulesetTrustAssessment` rejection, and all Reader continuity behavior unchanged.
+- TESTS:
+  - Updated `RulesetTrustBoundaryTest` to assert `RulesetConfirmationPrompt` and `RulesetUserConfirmation` are final private-constructor capabilities, and to exercise the real `PENDING → CONFIRMED / DECLINED / CANCELLED` prompt lifecycle, double-confirm rejection, single-use replay rejection, identity/version/digest mismatch rejection, persisted reload revalidation, and legacy caller-trust rejection.
+  - Updated surrounding RULESET tests to obtain confirmation through `RulesetApprovalStore.beginConfirmation(manifest, payload).confirm()`.
+- LOCAL VERIFICATION: `gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --rerun-tasks` passed (294 tests, 0 failures, 0 errors, 1 env-gated optional test skipped; `app-debug.apk` built).
+- CONFIDENCE STATE: IMPLEMENTED and locally TESTED; exact-SHA CI pending push. INDEPENDENTLY AUDITED: **NO** for this remediation commit (fresh independent targeted review of Finding 2 required; Finding 1 passed on `8843ac9`). PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D is **NOT GREEN** and Phase 2 has not started.
+
 

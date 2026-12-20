@@ -12,7 +12,7 @@ class PropositionResolverTest {
   val sha=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
   val manifest=PackageManifest("rules.pack","1","Rules","Fixture","https://example.org/rules.json","json",bytes.size.toLong(),sha,"test",false,listOf("en"),emptyList(),emptyList(),payloadType=PackagePayloadType.RULESET)
   val root=java.nio.file.Files.createTempDirectory("ark-proposition-approval").toFile()
-  val approval=RulesetApprovalStore.approveExact(root,manifest,bytes,RulesetUserConfirmation.confirmExact(manifest.id,manifest.version,manifest.sha256))
+  val approval=RulesetApprovalStore.approveExact(root,manifest,bytes,RulesetApprovalStore.beginConfirmation(manifest,bytes).confirm())
   return RulesetAuthorityPipeline.authorize(manifest,bytes,approval)
  }
  private fun selection()=ExactEvidenceSelection(

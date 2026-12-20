@@ -22,7 +22,7 @@ class SemanticAuthorityBridgeTest {
  private fun bundle(sourceRef:SourceRef=source)=EvidenceBundle("test",emptyList(),listOf(EvidenceItem("e1","text",sourceRef,1.0,"fixture")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())
  private fun approval(m:PackageManifest=manifest,payload:ByteArray=bytes):RulesetApproval {
   val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
-  return RulesetApprovalStore.approveExact(root,m,payload,RulesetUserConfirmation.confirmExact(m.id,m.version,m.sha256))
+  return RulesetApprovalStore.approveExact(root,m,payload,RulesetApprovalStore.beginConfirmation(m,payload).confirm())
  }
 
 
