@@ -53,11 +53,11 @@ class LocalAssistantTest {
  }
 
  @Test fun readableTextAcceptsCrlfButRejectsBinaryOrMalformedPayloads() {
-  assertEquals("a\nb",decodeReadableText("a\r\nb".toByteArray()))
-  assertEquals("a\nb",decodeReadableText("a\rb".toByteArray()))
-  assertNull(decodeReadableText(byteArrayOf(0x61,0x00,0x62)))
-  assertNull(decodeReadableText(byteArrayOf(0x61,0x07,0x62)))
-  assertNull(decodeReadableText(byteArrayOf(0xC3.toByte())))
+  assertEquals("a\nb",QuestionRetriever.decodeReadableText("a\r\nb".toByteArray()))
+  assertEquals("a\nb",QuestionRetriever.decodeReadableText("a\rb".toByteArray()))
+  assertNull(QuestionRetriever.decodeReadableText(byteArrayOf(0x61,0x00,0x62)))
+  assertNull(QuestionRetriever.decodeReadableText(byteArrayOf(0x61,0x07,0x62)))
+  assertNull(QuestionRetriever.decodeReadableText(byteArrayOf(0xC3.toByte())))
  }
 
  @Test fun truncationNeverSplitsASurrogatePair() {
