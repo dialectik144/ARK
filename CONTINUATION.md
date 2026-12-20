@@ -346,3 +346,37 @@ VERIFICATION BOUNDARIES:
 CONFIDENCE: IMPLEMENTED in builder context; exact-SHA CI and fresh independent audit required. Phase 1D is NOT GREEN and Phase 2 has not started.
 
 CI run `50466092277` on `bee6efb` passed Kotlin/Java compilation and the APK debug build, and ran 227 JVM tests; 1 failed (`SupplyCatalogTest.legacyStoredItemsRemainReadable...`) because Android's `org.json.JSONObject` is an unmocked JVM test stub. Fixed by extracting pure `SupplyCatalog.fromFields` validation/defaulting for JVM coverage and documenting the failure class in `docs/DEVELOPMENT_CONTROL.md`. Exact-SHA build/unit/smoke verification remains pending on the follow-up commit.
+
+
+## Phase 1D consumer-path repair, lifecycle completion and audit checkpoint (2026-12-20)
+
+Starting HEAD: `5b066d5` (CI #169 failed). Last code SHA in this checkpoint: `cf64592` (CI #182 passed). This handover commit is documentation-only.
+
+- CI RESTORED: #169 failed in android-smoke for two real UI defects. Supply cards render below the fold, so the smoke now scrolls to them; and AppCompat suppresses `AlertDialog.setItems` whenever `setMessage` is set, so the model chooser showed only its explanation and Cancel. The chooser now renders an explicit scrollable list of labelled buttons (`f46486d`).
+- KNOWLEDGE DIRECTORY CRASH: opening Knowledge sources added every card to its parent twice because `ui.card` already attaches it. Fixed, and the helper is named for its side effect (`e37476c`). CI now captures logcat for smoke failures.
+- STABLE SIGNING / VERSION: debug and release builds use a keystore from `ARK_KEYSTORE_FILE` when CI secrets provide one; `versionCode` is 9; signing material and build caches are ignored (`f7a486c`). Required repository secrets: `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS`, `ARK_KEY_PASSWORD`. They are not configured, so CI artifacts are still debug-signed and cannot be assumed to update a previous installation.
+- MODEL LIFECYCLE: legacy `models/active.litertlm` installations migrate into the verified generation layout on first digest-verified read; interrupted migrations are adopted; corrupt generations can be reinstalled; orphan generations and legacy files are reclaimed; replacement prunes superseded generations; installs use unique staging and restore the previous pointer if post-commit verification fails; Offline setup can remove the installed model (`9c76349`, `4bee350`).
+- ASK ARK: semantic coverage is PARTIAL when any selected evidence lacks an authorised assessment; retrieval reports matched-but-unreadable entries instead of claiming no title matched; excerpts are strict UTF-8 text only; the model is opened only after the deterministic gate; the cancellation flag is volatile; truncation is surrogate-safe (`2e4988f`, `4bee350`).
+- DOWNLOADS: catalogue estimates are distinguished from exact sizes; hash-only publisher verification records the measured size as exact; failed downloads can be retried; managed files are tracked by real path and download id, deleted on discard/removal, and unreadable library entries offer a recovery action (`2e4988f`, `ac8f1e7`, `5392c91`, `24302f8`).
+- LIBRARY ACCESS: usability is checked against the actual file/permission rather than stored metadata; answer-checking readiness and preparation plans use the same check; re-imports deduplicate by content digest and retire the replaced grant/download (`ac8f1e7`, `5392c91`).
+- SUPPLIES / UX: the supply form validates before dismissing and supports an explicit category; the duration calculator offers recorded water and shows household size; topics without sources are not offered; the search hint matches exact-title behaviour; the unimplemented Sharing destination was removed (`dc706d1`).
+- ARCHIVE BOUNDARY: the checksum trailer must fit the file and follow the directory tables/MIME list; zero-progress decompression fails explicitly (`cf64592`).
+
+EXACT-SHA CI for this session (all on pushed commits): #170 failed (directory crash) → #171 passed; #172 passed; #173 passed; #174 passed; #175 passed; #176 passed; #177 failed (nullable access-check compile) → #178 passed; #179 failed (decoder test unresolved) → #180 passed; #181 failed (smoke selector after hint change) → #182 passed. Every failure above was a real defect in the change, corrected in a follow-up commit.
+
+INDEPENDENT REVIEWS: a five-track read-only audit of `9586fc1` (knowledge system, model lifecycle, Ask ARK/intelligence, consumer UX, test/release readiness) plus two adversarial read-only reviews of the slices. Confirmed findings were either fixed in the commits above or are recorded below. Sub-agent review is not independent audit of the final result.
+
+OPEN VERIFIED FINDINGS (not fixed here):
+1. TRUST BOUNDARY (HIGH, structural): `RulesetApproval`, `RulesetAuthorityPipelineResult.Authorized` and `SemanticAuthorityRuleset` are open, caller-implementable types, so ordinary app code could in principle mint semantic authority without a persisted user approval. Current production wiring does not do so. This needs a dedicated capability-hardening slice and a fresh independent audit.
+2. The same knowledge edition can receive different package IDs by acquisition path (`kiwix.<filename stem>` for downloads vs `zim.<archiveId>` for imports), which breaks checking-file and readiness matching across paths.
+3. Modern title listing is re-read and re-decompressed per lookup; a large listing can be slow or exceed the 64 MiB decompressed bound.
+4. Zstandard frame window size is not bounded before decoding; only decompressed output is capped.
+5. Model compatibility ranks API/ABI/storage but not RAM; runtime initialization remains the only memory check.
+6. Home/Ask model readiness uses lightweight unverified metadata; a tampered same-length model still displays as installed until use.
+7. No instrumented UI tests. The smoke covers the UI on Android 35 but depends on live Kiwix/Hugging Face catalogues for the live checks, and it cancels real downloads. There is no end-to-end regression for real download → verify → install → offline search/read or model download → offline answer.
+8. No committed Gradle wrapper; CI downloads a pinned Gradle distribution. Artifact delivery is an expiring Actions debug APK, not a signed release asset.
+9. Stable signing secrets are not configured (see above), so in-place update continuity is prepared but not established.
+10. No edition-matched answer-checking RULESET publisher is available; checked answers remain unavailable without a user-approved file.
+11. Physical compressed-ZIM device gate and full physical-device review remain outstanding.
+
+CONFIDENCE: IMPLEMENTED and TESTED by exact-SHA CI for the commits above; SELF-VERIFIED by builder review and adversarial sub-agent review; INDEPENDENTLY AUDITED: NO for these new slices (the `9586fc1` review is a read-only investigation, not a final audit); PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is NOT GREEN and Phase 2 has not started.
