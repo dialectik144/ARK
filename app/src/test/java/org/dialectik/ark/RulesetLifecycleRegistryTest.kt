@@ -16,30 +16,38 @@ class RulesetLifecycleRegistryTest {
   return (RulesetRegistry.register(verified) as RulesetRegistrationResult.Registered).ruleset
  }
  private fun integrityChecked()=RulesetLifecycleRegistry.integrityChecked(integrityRegistered())
+ private fun approval(m:PackageManifest=manifest()):RulesetApproval {
+  val root=java.nio.file.Files.createTempDirectory("ark-approval").toFile()
+  return RulesetApprovalStore.approveExact(root,m,bytes)
+ }
 
  @Test fun sameInstanceCapabilityTraversesIntegrityTrustAndRegistration() {
-  val trusted=RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(true,"test-policy-v1"))
+  val trusted=RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),approval())
   assertTrue(trusted is RulesetTrustResult.Trusted)
   val out=RulesetLifecycleRegistry.register((trusted as RulesetTrustResult.Trusted).ruleset)
   assertTrue(out is RulesetLifecycleResult.Registered)
   val cap=(out as RulesetLifecycleResult.Registered).ruleset
   assertEquals("rules.pack",cap.packageId); assertEquals("1",cap.packageVersion); assertEquals(digest,cap.payloadSha256)
-  assertEquals("test-policy-v1",cap.trustPolicyId); assertEquals("r1",cap.rules.single().ruleId)
+  assertEquals(RulesetApprovalStore.USER_APPROVAL_POLICY,cap.trustPolicyId); assertEquals("r1",cap.rules.single().ruleId)
  }
 
- @Test fun rejectedTrustCannotAdvanceInstance() {
-  assertTrue(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(false,"test-policy-v1")) is RulesetTrustResult.Rejected)
+ @Test fun missingExactApprovalCannotAdvanceInstance() {
+  val wrongManifest=manifest(id="other.pack")
+  assertTrue(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),approval(wrongManifest)) is RulesetTrustResult.Rejected)
+  val wrongVersion=manifest(version="2")
+  assertTrue(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),approval(wrongVersion)) is RulesetTrustResult.Rejected)
  }
 
  @Test fun packageVersionAndDigestSubstitutionFailAtTrustTransition() {
   val checked=integrityChecked()
-  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(id="other.pack"),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
-  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(version="2"),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
-  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(sha="a".repeat(64)),RulesetTrustAssessment(true,"p")) is RulesetTrustResult.Rejected)
+  val originalApproval=approval()
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(id="other.pack"),originalApproval) is RulesetTrustResult.Rejected)
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(version="2"),originalApproval) is RulesetTrustResult.Rejected)
+  assertTrue(RulesetLifecycleRegistry.trust(checked,manifest(sha="a".repeat(64)),originalApproval) is RulesetTrustResult.Rejected)
  }
 
  @Test fun lifecycleCapabilityStillDoesNotGrantSemanticAuthority() {
-  val trusted=(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),RulesetTrustAssessment(true,"p")) as RulesetTrustResult.Trusted).ruleset
+  val trusted=(RulesetLifecycleRegistry.trust(integrityChecked(),manifest(),approval()) as RulesetTrustResult.Trusted).ruleset
   val cap=(RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
   val source=SourceRef("k","d","r",null)
   val bundle=EvidenceBundle("test",emptyList(),listOf(EvidenceItem("e1","text",source,1.0,"fixture")),emptyList(),CoverageState.NOT_APPLICABLE,emptyList(),emptyList())

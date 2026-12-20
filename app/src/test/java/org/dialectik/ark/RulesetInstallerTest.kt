@@ -48,12 +48,13 @@ class RulesetInstallerTest {
   assertFalse(File(root,"rulesets").listFiles()?.any() ?: false)
  }
 
- @Test fun malformedRulesetIsNotInstalledDespiteMatchingManifest() {
+ @Test fun malformedRulesetIsNotApprovedOrInstalledDespiteMatchingManifest() {
   val malformed="{}".toByteArray()
   val digest=MessageDigest.getInstance("SHA-256").digest(malformed).joinToString(""){"%02x".format(it)}
   val bad=manifest().copy(bytes=malformed.size.toLong(),sha256=digest)
   val root=root()
-  val result=RulesetInstaller.install(root,bad,malformed,approval(bad,malformed))
+  assertThrows(IllegalArgumentException::class.java) { approval(bad,malformed) }
+  val result=RulesetInstaller.install(root,bad,malformed,approval())
   assertTrue(result is RulesetInstallResult.Rejected)
   assertFalse(File(root,"rulesets").listFiles()?.any() ?: false)
  }

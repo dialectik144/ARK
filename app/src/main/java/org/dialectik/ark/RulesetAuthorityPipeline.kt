@@ -18,7 +18,7 @@ object RulesetAuthorityPipeline {
    is RulesetRegistrationResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }
   val integrityChecked=RulesetLifecycleRegistry.integrityChecked(integrityRegistered)
-  val trustAssessed=when(val result=RulesetLifecycleRegistry.trust(integrityChecked,manifest,RulesetTrustAssessment(true,approval.policyId))) {
+  val trustAssessed=when(val result=RulesetLifecycleRegistry.trust(integrityChecked,manifest,approval)) {
    is RulesetTrustResult.Trusted -> result.ruleset
    is RulesetTrustResult.Rejected -> return RulesetAuthorityPipelineResult.Rejected(result.reason)
   }

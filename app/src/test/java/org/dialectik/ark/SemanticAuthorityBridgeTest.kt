@@ -14,7 +14,7 @@ class SemanticAuthorityBridgeTest {
   val verified=(RulesetIntegrityVerifier.verify(manifest,bytes) as RulesetIntegrityResult.Verified).payload
   val registered=(RulesetRegistry.register(verified) as RulesetRegistrationResult.Registered).ruleset
   val checked=RulesetLifecycleRegistry.integrityChecked(registered)
-  val trusted=(RulesetLifecycleRegistry.trust(checked,manifest,RulesetTrustAssessment(true,"legacy-lifecycle-input")) as RulesetTrustResult.Trusted).ruleset
+  val trusted=(RulesetLifecycleRegistry.trust(checked,manifest,approval(manifest,bytes)) as RulesetTrustResult.Trusted).ruleset
   val lifecycle=(RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
   val policy=(RulesetTrustPolicy.evaluate(lifecycle,manifest,approval(manifest,bytes)) as RulesetTrustPolicyResult.Authorized).ruleset
   return (SemanticAuthorityPolicy.authorize(policy) as SemanticAuthorityResult.Authorized).ruleset

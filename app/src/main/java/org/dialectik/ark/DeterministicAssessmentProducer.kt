@@ -13,23 +13,40 @@ data class SemanticEvidenceRule(
 data class AvailableRuleset(val manifest:PackageManifest,val state:PackageState,val rules:List<SemanticEvidenceRule>)
 data class AssessmentProduction(val assessments:List<EvidenceAssessment>,val uncertaintyFlags:List<String>)
 
-interface SemanticAuthorityRuleset {
- val packageId:String
- val packageVersion:String
- val payloadSha256:String
- val policyId:String
- fun rulesForAssessment():List<SemanticEvidenceRule>
-}
-
-private class ExactSemanticAuthorityRuleset(
- private val policyAuthorized:PolicyAuthorizedRuleset
-):SemanticAuthorityRuleset {
+/**
+ * Semantic assessment authority bound to one exact approved RULESET identity.
+ * Instances can only be minted by [SemanticAuthorityPolicy.authorize] after
+ * exact approval and policy validation.
+ */
+class SemanticAuthorityRuleset private constructor(
+ policyAuthorized:PolicyAuthorizedRuleset
+) {
  private val rules=policyAuthorized.lifecyclePredecessor().rules.toList()
- override val packageId get()=policyAuthorized.packageId
- override val packageVersion get()=policyAuthorized.packageVersion
- override val payloadSha256 get()=policyAuthorized.payloadSha256
- override val policyId get()=SemanticAuthorityPolicy.policyId
- override fun rulesForAssessment()=rules.toList()
+ val packageId:String=policyAuthorized.packageId
+ val packageVersion:String=policyAuthorized.packageVersion
+ val payloadSha256:String=policyAuthorized.payloadSha256
+ val policyId:String=SemanticAuthorityPolicy.policyId
+ fun rulesForAssessment():List<SemanticEvidenceRule> = rules.toList()
+
+ companion object {
+  private fun create(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityRuleset {
+   require(policyAuthorized.semanticAuthorityEligible &&
+    policyAuthorized.basis==RulesetTrustBasis.EXACT_USER_APPROVAL &&
+    !policyAuthorized.publisherAuthenticityEstablished) {
+    "RULESET is not eligible for semantic authority."
+   }
+   return SemanticAuthorityRuleset(policyAuthorized)
+  }
+  fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult {
+   if(!policyAuthorized.semanticAuthorityEligible)
+    return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")
+   if(policyAuthorized.basis!=RulesetTrustBasis.EXACT_USER_APPROVAL)
+    return SemanticAuthorityResult.Rejected("RULESET trust basis is unsupported for semantic authority.")
+   if(policyAuthorized.publisherAuthenticityEstablished)
+    return SemanticAuthorityResult.Rejected("Unexpected publisher-authenticity claim is not supported by this policy.")
+   return SemanticAuthorityResult.Authorized(create(policyAuthorized))
+  }
+ }
 }
 
 sealed interface SemanticAuthorityResult {
@@ -40,15 +57,8 @@ sealed interface SemanticAuthorityResult {
 object SemanticAuthorityPolicy {
  const val policyId="ark.semantic.exact-user-approved-rules.v1"
 
- fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult {
-  if(!policyAuthorized.semanticAuthorityEligible)
-   return SemanticAuthorityResult.Rejected("RULESET is not eligible for semantic authority.")
-  if(policyAuthorized.basis!=RulesetTrustBasis.EXACT_USER_APPROVAL)
-   return SemanticAuthorityResult.Rejected("RULESET trust basis is unsupported for semantic authority.")
-  if(policyAuthorized.publisherAuthenticityEstablished)
-   return SemanticAuthorityResult.Rejected("Unexpected publisher-authenticity claim is not supported by this policy.")
-  return SemanticAuthorityResult.Authorized(ExactSemanticAuthorityRuleset(policyAuthorized))
- }
+ fun authorize(policyAuthorized:PolicyAuthorizedRuleset):SemanticAuthorityResult =
+  SemanticAuthorityRuleset.authorize(policyAuthorized)
 }
 
 object DeterministicAssessmentProducer {

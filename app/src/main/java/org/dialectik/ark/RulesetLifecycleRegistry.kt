@@ -25,9 +25,9 @@ class IntegrityCheckedRuleset private constructor(
 
  fun trust(
   manifest:PackageManifest,
-  assessment:RulesetTrustAssessment
+  approval:RulesetApproval
  ):RulesetTrustResult =
-  TrustAssessedRuleset.assess(this,manifest,assessment)
+  TrustAssessedRuleset.assess(this,manifest,approval)
 }
 
 class TrustAssessedRuleset private constructor(
@@ -44,7 +44,7 @@ class TrustAssessedRuleset private constructor(
   fun assess(
    integrityChecked:IntegrityCheckedRuleset,
    manifest:PackageManifest,
-   assessment:RulesetTrustAssessment
+   approval:RulesetApproval
   ):RulesetTrustResult {
    if(manifest.problems().isNotEmpty() || manifest.payloadType!=PackagePayloadType.RULESET)
     return RulesetTrustResult.Rejected("RULESET manifest is invalid.")
@@ -52,11 +52,11 @@ class TrustAssessedRuleset private constructor(
       manifest.version!=integrityChecked.packageVersion ||
       manifest.sha256.lowercase()!=integrityChecked.payloadSha256)
     return RulesetTrustResult.Rejected("RULESET trust identity does not match integrity-checked instance.")
-   if(!assessment.accepted)
-    return RulesetTrustResult.Rejected("RULESET trust assessment did not accept the package.")
+   if(approval.policyId!=RulesetApprovalStore.USER_APPROVAL_POLICY || !approval.matches(manifest))
+    return RulesetTrustResult.Rejected("Exact user approval for this RULESET identity is required.")
    if(!PackageLifecycle.allows(PackageState.INTEGRITY_CHECKED,PackageState.TRUST_ASSESSED))
     return RulesetTrustResult.Rejected("RULESET trust transition is unavailable.")
-   return RulesetTrustResult.Trusted(TrustAssessedRuleset(integrityChecked,assessment.policyId))
+   return RulesetTrustResult.Trusted(TrustAssessedRuleset(integrityChecked,approval.policyId))
   }
  }
 
@@ -86,9 +86,8 @@ class LifecycleRegisteredRuleset private constructor(
 }
 
 /**
- * Explicit deterministic trust input, not publisher/signature trust and not
- * semantic authority. It can advance only an existing integrity-checked
- * instance capability; it cannot create lifecycle history by itself.
+ * Legacy inert input retained only so the deprecated boolean-trust overload
+ * can reject explicitly. It no longer advances lifecycle or semantic authority.
  */
 data class RulesetTrustAssessment(val accepted:Boolean,val policyId:String) {
  init { require(policyId.isNotBlank()) }
@@ -111,8 +110,8 @@ object RulesetLifecycleRegistry {
  fun trust(
   integrityChecked:IntegrityCheckedRuleset,
   manifest:PackageManifest,
-  trustAssessment:RulesetTrustAssessment
- ):RulesetTrustResult = integrityChecked.trust(manifest,trustAssessment)
+  approval:RulesetApproval
+ ):RulesetTrustResult = integrityChecked.trust(manifest,approval)
 
  fun register(trustAssessed:TrustAssessedRuleset):RulesetLifecycleResult =
   trustAssessed.register()

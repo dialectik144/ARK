@@ -16,7 +16,7 @@ class RulesetTrustPolicyTest {
   val verified=(RulesetIntegrityVerifier.verify(manifest(),bytes) as RulesetIntegrityResult.Verified).payload
   val integrity=(RulesetRegistry.register(verified) as RulesetRegistrationResult.Registered).ruleset
   val checked=RulesetLifecycleRegistry.integrityChecked(integrity)
-  val trusted=(RulesetLifecycleRegistry.trust(checked,manifest(),RulesetTrustAssessment(true,"legacy-lifecycle-input")) as RulesetTrustResult.Trusted).ruleset
+  val trusted=(RulesetLifecycleRegistry.trust(checked,manifest(),approval()) as RulesetTrustResult.Trusted).ruleset
   return (RulesetLifecycleRegistry.register(trusted) as RulesetLifecycleResult.Registered).ruleset
  }
  private fun approval(m:PackageManifest=manifest(),payload:ByteArray=bytes):RulesetApproval {
