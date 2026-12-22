@@ -109,7 +109,7 @@ jobs:
           retention-days: 14
 
   publish-phase1d-apk:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/phase1d' && needs.build.outputs.stable_signing == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev/phase1d' && needs.build.outputs.stable_signing == 'true'
     needs: [build, android-smoke]
     runs-on: ubuntu-latest
     permissions:

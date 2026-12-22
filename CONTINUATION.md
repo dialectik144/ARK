@@ -1,3 +1,31 @@
+# Phase 1D — Release/signing reconciliation and real-source verification (2026-12-22)
+
+Starting HEAD: `aacb808b120350192fc34f752a4f8f85d16f51d3` (CI #203 `50654324288` PASS: build + Android smoke; publish skipped; no GitHub Releases).
+
+PUBLISHING BLOCKER (established from workflow + logs + artifacts):
+- Workflow wiring is correct: build job declares `outputs.stable_signing` from the signing step, and publish requires it to be `true` on a push to `dev/phase1d`.
+- `gh secret list` is empty, and the #203 artifact is signed with the auto-generated Android Debug certificate (`17478a49…12bdd`), so `ARK_KEYSTORE_BASE64` is unset. That is the sole reason publish was skipped.
+- Every CI artifact carries a different ephemeral debug certificate because each runner generates its own debug keystore: #199 `65f5576e…41966`, #200 `9f0a23b3…0b19a2d088685bca0db`, #202 `dce6c45c…471d4d7442b2`, #203 `17478a49…670cd12bdd`. Any install made from those artifacts can therefore never be updated in place by a later CI build — this is the mechanism behind the forced uninstalls on the Motorola, not an app defect.
+- OWNER ACTION: identify the installed build's public certificate fingerprint (read-only Termux procedure in the handover report; return only the fingerprint + About version/build). If its private key is retained (e.g. a local debug keystore), configure `ARK_KEYSTORE_BASE64`, `ARK_KEYSTORE_PASSWORD`, `ARK_KEY_ALIAS`, `ARK_KEY_PASSWORD` from that keystore in GitHub Actions secrets and dispatch the workflow on `dev/phase1d`; publish now also runs on `workflow_dispatch`. If the key is unavailable, no APK can update that install in place and an owner-approved one-time migration is required (inventory below). Never paste secrets into chat or commit them.
+
+DATA INVENTORY IF THE LEGACY KEY IS UNAVAILABLE (uninstall loses internal storage; `allowBackup=false`, no export UI exists):
+- Lost: supplies/household/region/settings (`readiness`, `resources`, `catalogue`, `assistant_scope` preferences), reader bookmarks/history incl. legacy unbound records (`reader` preferences), archives registry (`library` preferences), in-progress/completed app downloads and managed downloaded ZIM copies (`Android/data/org.dialectik.ark/files/Downloads`), installed model generations (`files/models`), archive verification indexes, installed RULESET payloads and approvals (`files/rulesets`, `files/ruleset-approvals`).
+- Survives physically (user-supplied originals outside app storage): SAF-imported ZIM files, manually supplied `.litertlm` files, RULESET package files. After reinstall these must be re-imported/re-selected by the user; SAF permissions are re-granted via the picker, content bindings are re-established by scan, and RULESET approval must be explicitly re-confirmed for the exact bytes (approval validation is not weakened to ease migration).
+- Re-downloadable: catalogue knowledge packs and catalogue models (publisher-signed metadata re-verified on install).
+
+REAL-SOURCE VERIFICATION PERFORMED ON THE BUILDER HOST (2026-12-22, not device evidence):
+- All three catalogue models are public and not account-gated (HF API `gated=false`): SmolLM2-135M 142,819,328 B SHA-256 `ccdc5c85…969c37`; SmolLM2-1.7B 1,730,949,280 B `3c3e6931…f8f1`; Gemma 4 E2B 2,481,831,936 B `3bbd6af6…7415`. Range requests return `LITERTLM` magic and totals matching the API, exactly as ARK's `verifyDownloadSource` requires.
+- Full 135M publisher download completed here and its SHA-256 matches the publisher LFS oid exactly.
+- LiteRT-LM Android 0.18.1 AAR ships both `arm64-v8a` and `x86_64` natives.
+- Real Kiwix edition `wikipedia_en_nollywood_maxi_2026-10` resolved through the app's OPDS+metalink path: exact size 22,470,069 B, SHA-256 `faa53e0c…f72aa3`. Full download matches the meta4 SHA-256, and ARK's own JVM reader (bound archive + directory + provenance blob reads) opened the expected "Nollywood" article and decoded 12 further compressed articles from the real archive (one-off probe, not committed).
+
+CHANGES IN THIS REMEDIATION:
+- `ca2ba64`: model-load and generation deadlines separated (init 300s, generation 180s); engine loading no longer shares the single-response budget.
+- `d82e94c`: live smoke now imports the fixture pack after installing the 135M model, asks a grounded question, requires the unverified-draft card with retrieved excerpts, and opens the citation in the Reader (generation was previously exercised nowhere).
+- This commit: publish job also runs on `workflow_dispatch`; `versionCode` 11 → 12 so the next stable-signed build supersedes the debug-signed 11.
+
+EVIDENCE LEVELS: unit tests and emulator smoke (CI) cover catalogue resolution, 135M download→verify→runtime-init→restart, fixture-based reading and (from this change) grounded generation; builder-host checks above cover publisher sources and the real small ZIM through ARK's reader. PHYSICALLY DEVICE-VERIFIED: NO. Genuine Ask ARK inference on the Motorola, real Kiwix acquisition on device, legacy in-place update, and checked answers (blocked: no genuine edition-matched RULESET publisher package exists) remain outstanding. Phase 1D is NOT GREEN; Phase 2 has not started.
+
 # Phase 1D — APK updates and direct offline AI acquisition
 
 - Baseline: `5008a89dc7c6489222f6271bfae2f2d9e9c23973` (CI #202). Application ID remains `org.dialectik.ark`; this build is version code 11.
