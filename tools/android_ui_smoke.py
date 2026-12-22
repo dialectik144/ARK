@@ -44,6 +44,28 @@ def nodes(root, label, *, selected=None, clickable=None, package=PACKAGE, prefix
         yield node
 
 
+def find_scrolled_down(label, *, timeout=120):
+    """Find a label far below the fold, scrolling only downwards.
+
+    The shared find(scroll=True) alternates direction to search both ways;
+    a full-length draft answer can push its excerpts section thousands of
+    pixels down, which oscillating swipes never reach.
+    """
+    deadline = time.monotonic() + timeout
+    last_error = None
+    while time.monotonic() < deadline:
+        try:
+            root = hierarchy()
+            match = next(nodes(root, label), None)
+            if match is not None:
+                return match
+            swipe(up=True)
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            last_error = error
+        time.sleep(0.3)
+    raise AssertionError(f"Missing UI element {label!r} after scrolling down") from last_error
+
+
 def swipe(up=True):
     shell("input", "swipe", "360", "950" if up else "350", "360", "350" if up else "950", "400")
 
@@ -448,9 +470,9 @@ def live_model_catalogue():
             pass
         raise
     assert_absent("ARK couldn’t generate a draft")
-    find("Library excerpts retrieved", scroll=True)
+    find_scrolled_down("Library excerpts retrieved")
     screenshot("19-live-model-draft")
-    tap("Read article", scroll=True, clickable=True)
+    tap("Read article", scroll=True, clickable=True, timeout=90)
     find("A+", clickable=True)
     assert_absent("This article was not found")
     screenshot("20-live-citation-reader")
