@@ -54,6 +54,23 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+      # Only with a configured stable key the release variant is signed;
+      # without secrets this step is skipped and nothing publishable exists.
+      - name: Assemble signed release APK
+        if: steps.signing.outputs.stable_signing == 'true'
+        run: ./gradlew :app:assembleRelease --no-daemon
+        env:
+          ARK_KEYSTORE_PASSWORD: ${{ secrets.ARK_KEYSTORE_PASSWORD }}
+          ARK_KEY_ALIAS: ${{ secrets.ARK_KEY_ALIAS }}
+          ARK_KEY_PASSWORD: ${{ secrets.ARK_KEY_PASSWORD }}
+      - name: Upload signed release APK
+        if: steps.signing.outputs.stable_signing == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
   android-smoke:
     if: github.ref == 'refs/heads/dev/phase1c' || github.ref == 'refs/heads/dev/phase1d'
     needs: build
@@ -120,9 +137,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ark-debug-apk
+          name: ark-release-apk
           path: ${{ runner.temp }}/ark-apk
-      - name: Publish the tested, consistently signed APK
+      - name: Publish the tested, consistently signed release APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -132,14 +149,19 @@ jobs:
           sdkmanager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           "$sdkmanager" --sdk_root="$sdk" 'build-tools;35.0.0'
           tools="$sdk/build-tools/35.0.0"
-          apk="$RUNNER_TEMP/ark-apk/app-debug.apk"
+          apk="$RUNNER_TEMP/ark-apk/app-release.apk"
+          # Fail safe: an unsigned release would be named app-release-unsigned.apk.
+          test -f "$apk"
           badging="$("$tools/aapt" dump badging "$apk")"
           code="$(sed -n "s/^package: name='org\.dialectik\.ark' versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")"
           [[ "$code" =~ ^[1-9][0-9]*$ ]]
           verified="$("$tools/apksigner" verify --print-certs "$apk")"
-          signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$verified")"
+          # apksigner formats differ by version ("Signer #1 certificate ..." vs
+          # "V2 Signer: certificate ..."); parse both, require exactly one signer.
+          signer="$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$verified" | head -n 1)"
           [[ "$signer" =~ ^[0-9a-f]{64}$ ]]
-          if grep -q '^Signer #2 certificate SHA-256 digest:' <<< "$verified"; then
+          signers="$(grep -c 'certificate DN:' <<< "$verified" || true)"
+          if [[ "$signers" != "1" ]]; then
             echo 'ARK update APKs require a single stable signer.'
             exit 1
           fi
@@ -153,4 +175,4 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/$asset"
           gh release create "$tag" "$RUNNER_TEMP/$asset" --target "$GITHUB_SHA" \
             --title "ARK Phase 1D · build $code" --prerelease \
-            --notes "APK tested by GitHub Actions for commit $GITHUB_SHA. Physical Motorola acceptance is pending."
+            --notes "Signed release APK tested by GitHub Actions for commit $GITHUB_SHA. Physical Motorola acceptance is pending."
