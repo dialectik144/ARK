@@ -1,5 +1,6 @@
 package org.dialectik.ark
 
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import java.io.File
@@ -20,7 +21,11 @@ class LiteRtLmSynthesisRuntime private constructor(private val engine:Engine):Ma
   activeCalls.incrementAndGet()
   try {
    if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
-   engine.createConversation().use { conversation ->
+   // Bound generation by ARK's own output contract (~4 chars/token). Without
+   // an explicit bound a small model can decode until the context limit and
+   // the caller-visible deadline refuses the whole response.
+   val maxOutputToken=(limits.maxOutputChars/4).coerceIn(128,1024)
+   engine.createConversation(ConversationConfig(maxOutputToken=maxOutputToken)).use { conversation ->
     if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
     val output=conversation.sendMessage(boundedPrompt).toString()
     if(cancelled()) throw IllegalStateException("Synthesis was cancelled.")
