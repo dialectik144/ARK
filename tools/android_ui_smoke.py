@@ -437,7 +437,16 @@ def live_model_catalogue():
     type_text("Ask a question", "Language")
     back()
     tap("Ask offline AI", clickable=True, scroll=True)
-    find("AI draft · unverified", prefix=True, scroll=True, timeout=240)
+    try:
+        find("AI draft · unverified", prefix=True, scroll=True, timeout=240)
+    except AssertionError:
+        try:
+            tap("View details", scroll=True, clickable=True, timeout=15)
+            print("Actual draft failure:", [n.get("text","") for n in hierarchy().iter("node") if n.get("text")], flush=True)
+            screenshot("failed-draft-details")
+        except Exception:
+            pass
+        raise
     assert_absent("ARK couldn’t generate a draft")
     find("Library excerpts retrieved", scroll=True)
     screenshot("19-live-model-draft")
