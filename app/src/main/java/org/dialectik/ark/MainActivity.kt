@@ -1237,7 +1237,7 @@ class MainActivity : AppCompatActivity() {
      ModelStore.install(filesDir,task.filename,input) { candidate ->
       val integrity=candidate.inputStream().use { PackageIntegrity.verify(it,task.bytes,task.sha256) }
       require(integrity==IntegrityResult.MATCH) { "Downloaded model does not match the catalogue size and SHA-256." }
-      LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().timeoutMillis).use { }
+      LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().initTimeoutMillis).use { }
      }
     } ?: error("Cannot open downloaded model.")
    }
@@ -1264,7 +1264,7 @@ class MainActivity : AppCompatActivity() {
     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
      if(it.moveToFirst()) name=it.getString(0) ?: name
     }
-    contentResolver.openInputStream(uri)?.use { ModelStore.install(filesDir,name,it) { candidate -> LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().timeoutMillis).use { } } }
+    contentResolver.openInputStream(uri)?.use { ModelStore.install(filesDir,name,it) { candidate -> LiteRtLmSynthesisRuntime.openWithDeadline(candidate,SynthesisRuntimeLimits().initTimeoutMillis).use { } } }
      ?: error("Cannot open selected model.")
    }
    runOnUiThread { if(!isDestroyed) {
@@ -1420,7 +1420,7 @@ class MainActivity : AppCompatActivity() {
     val verifiedModel = ModelStore.active(filesDir)
      ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
     val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
-    val raw = LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
+    val raw = LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().initTimeoutMillis).use { runtime ->
      ManagedRuntimeAdapter(runtime).generate(prompt)
     }
     UnverifiedDraftPrompt.format(raw,question,retrieval)
@@ -1487,7 +1487,7 @@ class MainActivity : AppCompatActivity() {
     val packet=BoundedSynthesisBoundary.prepare(query)
     if(packet is SynthesisPacketResult.Refused) error(packet.reason)
     val model=ModelStore.active(filesDir) ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
-    LiteRtLmSynthesisRuntime.openWithDeadline(model.file,SynthesisRuntimeLimits().timeoutMillis).use { runtime ->
+    LiteRtLmSynthesisRuntime.openWithDeadline(model.file,SynthesisRuntimeLimits().initTimeoutMillis).use { runtime ->
      SynthesisOrchestrator.run(query,ManagedRuntimeAdapter(runtime))
     }
    }

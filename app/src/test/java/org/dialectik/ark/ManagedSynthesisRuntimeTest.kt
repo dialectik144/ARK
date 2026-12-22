@@ -8,6 +8,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class ManagedSynthesisRuntimeTest {
+ @Test fun loadBudgetIsSeparateFromGenerationBudget() {
+  // Loading a multi-gigabyte bundle on a phone CPU must not be refused by the
+  // single-response generation deadline; both remain positive hard bounds.
+  val limits=SynthesisRuntimeLimits()
+  assertTrue(limits.initTimeoutMillis>limits.timeoutMillis)
+  assertTrue(limits.timeoutMillis>=120_000)
+  assertThrows(IllegalArgumentException::class.java) { SynthesisRuntimeLimits(initTimeoutMillis=0) }
+ }
+
  @Test fun unavailableRuntimeFailsClosed() {
   val runtime=object:ManagedSynthesisRuntime {
    override val state=SynthesisRuntimeState.UNAVAILABLE

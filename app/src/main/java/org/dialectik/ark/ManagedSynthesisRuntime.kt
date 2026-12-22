@@ -6,8 +6,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.ExecutionException
 
-data class SynthesisRuntimeLimits(val maxPromptChars:Int=120_000,val maxOutputChars:Int=16_000,val timeoutMillis:Long=60_000) {
- init { require(maxPromptChars>0 && maxOutputChars>0 && timeoutMillis>0) }
+// timeoutMillis bounds one generation; initTimeoutMillis bounds loading a
+// multi-gigabyte bundle into the runtime, which on phone CPUs can take far
+// longer than a single response. Both remain hard caller-visible deadlines.
+data class SynthesisRuntimeLimits(val maxPromptChars:Int=120_000,val maxOutputChars:Int=16_000,val timeoutMillis:Long=180_000,val initTimeoutMillis:Long=300_000) {
+ init { require(maxPromptChars>0 && maxOutputChars>0 && timeoutMillis>0 && initTimeoutMillis>0) }
 }
 enum class SynthesisRuntimeState { READY, UNAVAILABLE }
 interface ManagedSynthesisRuntime {
