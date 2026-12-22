@@ -421,6 +421,30 @@ def live_model_catalogue():
     tap("Open offline setup", clickable=True, scroll=True)
     find("Installed · ", prefix=True, scroll=True)
 
+    # Genuine grounded generation with the installed 135M model: import the
+    # fixture pack, ask a question it can answer, and open the citation.
+    shell("mkdir", "-p", "/sdcard/Download")
+    adb("push", str(FIXTURE), "/sdcard/Download/"+FIXTURE_NAME)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+          "-d", "file:///sdcard/Download/"+FIXTURE_NAME)
+    tab("Library")
+    tap("Add offline knowledge", clickable=True)
+    tap("Import from device", scroll=True, clickable=True)
+    find("Show roots", package=None)
+    choose_fixture()
+    find(FIXTURE_NAME, scroll=True)
+    tab("Ask ARK")
+    type_text("Ask a question", "Language")
+    tap("Ask offline AI", clickable=True)
+    find("AI draft · unverified", prefix=True, scroll=True, timeout=240)
+    assert_absent("ARK couldn’t generate a draft")
+    find("Library excerpts retrieved", scroll=True)
+    screenshot("19-live-model-draft")
+    tap("Read article", scroll=True, clickable=True)
+    find("A+", clickable=True)
+    assert_absent("This article was not found")
+    screenshot("20-live-citation-reader")
+
 
 def model_lifecycle():
     start()
