@@ -10,14 +10,20 @@ object KnowledgeIdentity {
  const val MANUAL_PREFIX = "zim."
  private val DIGEST = Regex("[a-f0-9]{64}")
  private val EDITION_FILENAME = Regex("^[a-z][a-z0-9-]*_[a-z]{2,3}(?:-[a-z0-9]+)?(?:_[A-Za-z0-9._-]+)*$")
+ // Canonical package IDs are exactly the values the producers below can emit: a Kiwix edition is
+ // lowercased before the prefix is added, while a manual archive identifier keeps its case.
+ // No further structural tightening is applied, so existing producer output stays canonical.
+ private val KIWIX_EDITION_INPUT = Regex("[A-Za-z0-9._-]{1,100}")
+ private val CANONICAL_KIWIX_SUFFIX = Regex("[a-z0-9._-]{1,100}")
+ private val MANUAL_ARCHIVE_ID = Regex("[A-Za-z0-9._-]{1,120}")
 
  fun kiwixPackageIdForEdition(edition: String): String {
-  require(edition.matches(Regex("[A-Za-z0-9._-]{1,100}"))) { "Kiwix edition identity is invalid." }
+  require(edition.matches(KIWIX_EDITION_INPUT)) { "Kiwix edition identity is invalid." }
   return KIWIX_PREFIX + edition.lowercase()
  }
 
  fun manualImportPackageId(archiveId: String): String {
-  require(archiveId.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Archive identifier is invalid." }
+  require(archiveId.matches(MANUAL_ARCHIVE_ID)) { "Archive identifier is invalid." }
   return MANUAL_PREFIX + archiveId
  }
 
@@ -38,14 +44,55 @@ object KnowledgeIdentity {
   kiwixEditionFromArchiveFilename(displayName)?.let(::kiwixPackageIdForEdition)
    ?: manualImportPackageId(archiveId)
 
- /** Rewrites a legacy filename-derived manual import identity to its Kiwix edition ID. */
- fun migrateImportedPackageId(packageId: String, displayName: String?, archiveId: String): String? {
-  if (!packageId.startsWith(MANUAL_PREFIX)) return null
-  val edition = kiwixEditionFromArchiveFilename(displayName) ?: return null
+ /**
+  * Legacy migration policy, preserved: only a manual-import prefix is eligible, a Kiwix edition
+  * must be inferred from the archive filename, and a nonblank archive identifier is required.
+  * The current manual ID is deliberately not required to be canonical here, because this
+  * migration is the repair path for legacy manual IDs; the inferred Kiwix ID must be canonical.
+  */
+ fun normalizeImportedArchiveIdentity(packageId: String, displayName: String?, archiveId: String): ImportedArchiveIdentityNormalization {
+  if (!packageId.startsWith(MANUAL_PREFIX)) return ImportedArchiveIdentityNormalization.NoMigration
+  val edition = kiwixEditionFromArchiveFilename(displayName) ?: return ImportedArchiveIdentityNormalization.NoMigration
+  if (archiveId.isBlank()) return ImportedArchiveIdentityNormalization.NoMigration
   val inferred = kiwixPackageIdForEdition(edition)
-  return inferred.takeIf { it != packageId && archiveId.isNotBlank() }
+  if (inferred == packageId || !isCanonicalPackageId(inferred)) return ImportedArchiveIdentityNormalization.NoMigration
+  return ImportedArchiveIdentityNormalization.Migrated(inferred, packageId)
  }
 
+ /** Rewrites a legacy filename-derived manual import identity to its Kiwix edition ID. */
+ fun migrateImportedPackageId(packageId: String, displayName: String?, archiveId: String): String? =
+  (normalizeImportedArchiveIdentity(packageId, displayName, archiveId) as? ImportedArchiveIdentityNormalization.Migrated)?.packageId
+
+ /**
+  * Supported canonical archive package IDs are only the two producer forms. Other nonblank IDs
+  * remain usable as [SourceRef] package IDs elsewhere, but they are not canonical identities of
+  * a registered archive and are never repaired except by the manual-import migration above.
+  */
+ fun isCanonicalPackageId(value: String): Boolean = when {
+  value.startsWith(KIWIX_PREFIX) -> value.removePrefix(KIWIX_PREFIX).matches(CANONICAL_KIWIX_SUFFIX)
+  value.startsWith(MANUAL_PREFIX) -> value.removePrefix(MANUAL_PREFIX).matches(MANUAL_ARCHIVE_ID)
+  else -> false
+ }
+
+ fun canonicalArchiveIdentity(packageId: String, revision: String): CanonicalArchiveIdentity? =
+  if (isCanonicalPackageId(packageId) && validRevision(revision)) CanonicalArchiveIdentity(packageId, revision) else null
+
+ /**
+  * Normalizes a stored archive package ID plus content revision into the canonical identity
+  * contract. A legacy manual ID migrates to its Kiwix edition ID with the revision unchanged;
+  * an already-canonical ID is returned as-is; anything else is [ArchiveIdentityNormalization.Unsupported].
+  */
+ fun normalizeArchiveIdentity(packageId: String, revision: String, displayName: String?, archiveId: String): ArchiveIdentityNormalization {
+  if (!validRevision(revision)) return ArchiveIdentityNormalization.Unsupported
+  val normalized = normalizeImportedArchiveIdentity(packageId, displayName, archiveId)
+  val effective = (normalized as? ImportedArchiveIdentityNormalization.Migrated)?.packageId ?: packageId
+  val identity = canonicalArchiveIdentity(effective, revision) ?: return ArchiveIdentityNormalization.Unsupported
+  return if (normalized is ImportedArchiveIdentityNormalization.Migrated)
+   ArchiveIdentityNormalization.Migrated(identity, normalized.previousPackageId)
+  else ArchiveIdentityNormalization.Canonical(identity)
+ }
+
+ /** Canonical archive revision: exactly 64 lowercase hex characters (a SHA-256 digest). */
  fun validRevision(value: String): Boolean = value.matches(DIGEST)
 
  fun matchesArchive(packageId: String, contentSha256: String, sourcePackageId: String, sourceRevision: String): Boolean =
@@ -76,4 +123,26 @@ object KnowledgeIdentity {
   val required = kiwixFamily(requiredId) ?: return false
   return installed == required
  }
+}
+
+/**
+ * Canonical identity of a registered archive: a producer-emitted package ID plus the exact
+ * lowercase SHA-256 digest of its bytes. A title or filename is never an archive identity.
+ */
+data class CanonicalArchiveIdentity(val packageId: String, val revision: String) {
+ init {
+  require(KnowledgeIdentity.isCanonicalPackageId(packageId)) { "Archive package identity is not canonical." }
+  require(KnowledgeIdentity.validRevision(revision)) { "Archive revision is not a lowercase SHA-256 digest." }
+ }
+}
+
+sealed interface ImportedArchiveIdentityNormalization {
+ data class Migrated(val packageId: String, val previousPackageId: String) : ImportedArchiveIdentityNormalization
+ data object NoMigration : ImportedArchiveIdentityNormalization
+}
+
+sealed interface ArchiveIdentityNormalization {
+ data class Canonical(val identity: CanonicalArchiveIdentity) : ArchiveIdentityNormalization
+ data class Migrated(val identity: CanonicalArchiveIdentity, val previousPackageId: String) : ArchiveIdentityNormalization
+ data object Unsupported : ArchiveIdentityNormalization
 }

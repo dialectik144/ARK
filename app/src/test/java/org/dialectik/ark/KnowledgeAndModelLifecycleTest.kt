@@ -70,6 +70,45 @@ class KnowledgeAndModelLifecycleTest {
   } finally { root.deleteRecursively() }
  }
 
+ @Test fun legacyManualIdentityMigratesWithoutChangingBoundRevisionOrBlobExactMatch() {
+  val root=Files.createTempDirectory("ark-legacy-migration").toFile()
+  try {
+   val fixture=File(checkNotNull(javaClass.classLoader?.getResource("official-openzim-small.zim")).toURI()).readBytes()
+   val archive=File(root,"ark-legacy-migration.zim").apply { writeBytes(fixture) }
+   val digest=MessageDigest.getInstance("SHA-256").digest(fixture).joinToString(""){"%02x".format(it)}
+   RandomAccessFile(archive,"r").use { file ->
+    val source=RandomAccessSource { position,buffer ->
+     file.seek(position);file.read(buffer)
+    }
+    withVerifiedArchive(root,source,ArchiveFingerprint(archive.length(),digest)) { bound ->
+     // Structural verification is bound to the exact bytes and is independent of package identity.
+     assertEquals(ArchiveFingerprint(archive.length(),digest),bound.fingerprint)
+     val legacyPackageId=KnowledgeIdentity.manualImportPackageId(bound.header.archiveId)
+     val normalization=KnowledgeIdentity.normalizeArchiveIdentity(
+      legacyPackageId,digest,"wikipedia_en_all_nopic_2026-06.zim",bound.header.archiveId
+     )
+     val migrated=(normalization as ArchiveIdentityNormalization.Migrated)
+     assertEquals(legacyPackageId,migrated.previousPackageId)
+     assertEquals(digest,migrated.identity.revision)
+     assertEquals("kiwix.wikipedia_en_all_nopic_2026-06",migrated.identity.packageId)
+     val found=checkNotNull(ZimDirectory.findExact(bound,bound.header,"Language"))
+     val resolved=ZimDirectory.resolveRedirect(bound,bound.header,found)
+     // Search/Reader reads derive the package ID from the migrated archive record.
+     val blob=ZimCluster.readBlobWithProvenance(bound,bound.header,resolved,migrated.identity.packageId,bound.fingerprint.sha256)
+     assertEquals(migrated.identity.packageId,blob.sourceRef.packageId)
+     assertEquals(digest,blob.sourceRef.revision)
+     assertEquals(found.path,blob.sourceRef.documentId)
+     assertTrue(KnowledgeIdentity.matchesArchive(migrated.identity.packageId,digest,blob.sourceRef.packageId,blob.sourceRef.revision))
+     assertFalse(KnowledgeIdentity.matchesArchive(legacyPackageId,digest,blob.sourceRef.packageId,blob.sourceRef.revision))
+     assertEquals(
+      ReaderArchiveIdentity(migrated.identity.packageId,digest),
+      ReaderArchiveIdentity(blob.sourceRef.packageId,blob.sourceRef.revision)
+     )
+    }
+   }
+  } finally { root.deleteRecursively() }
+ }
+
  @Test fun modelLifecycleReportsMetadataThenDetectsTamperingAndRepairsExactModel() {
   val root=Files.createTempDirectory("ark-model-lifecycle").toFile()
   try {

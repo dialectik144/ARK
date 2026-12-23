@@ -210,12 +210,13 @@ class MainActivity : AppCompatActivity() {
  }
  private fun save() { prefs.edit().putString("archives",JSONArray(archives).toString()).apply() }
  private fun saveNow() { prefs.edit().putString("archives",JSONArray(archives).toString()).commit() }
+ // Rewrites only packageId for legacy manual imports; every other archive field is left unchanged.
  private fun migrateArchiveIdentities():Boolean {
   var changed=false
   archives.forEach { archive ->
    val current=archive.optString("packageId")
-   val migrated=KnowledgeIdentity.migrateImportedPackageId(current,archive.optString("name"),archive.optString("archiveId"))
-   if(migrated!=null) { archive.put("packageId",migrated); changed=true }
+   val normalization=KnowledgeIdentity.normalizeImportedArchiveIdentity(current,archive.optString("name"),archive.optString("archiveId"))
+   if(normalization is ImportedArchiveIdentityNormalization.Migrated) { archive.put("packageId",normalization.packageId); changed=true }
   }
   return changed
  }
