@@ -27,6 +27,20 @@ Starting HEAD: `0d0a03bd1b3f94b0074a9245cd9009d824dbf9b8` on `dev/phase1d`; impl
 - IMPLEMENTED / TESTED: documentation exists; no code tests were rerun because no code changed. `git diff --check` remains the required documentation sanity check before commit.
 - INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: not applicable to this documentation change; product/device gates remain open as stated above.
 
+# Situation report vertical slice (2026-12-23)
+
+- BASELINE: `d0d94d7e07551933975c5e071df898d94cc27848` on `dev/phase1d`, pushed and clean before this slice.
+- OBJECTIVE: implement a complete bounded part of the specification's highest-listed incomplete mechanic: user-authored, region-aware, time-stamped current situation state. This does not claim to complete the broader Situation system.
+- IMPLEMENTED: new `SituationRecord` model and pure rules; Preparedness and Emergency show the saved report or honest empty state; a dedicated editor captures situation label, observation, optional uncertainty, explicit configured region (not detected location), and device record time. Save/clear use synchronous local preference commits. Reports survive process restart, can be edited/cleared with confirmation, and are never fed into Ask ARK, readiness ranking, source authority, or package state.
+- HONEST STATE: UI says “recorded by you” and “not independently verified.” A one-hour re-check cue is only a review prompt, not a claim that conditions are current. Future timestamps/unknown timestamps do not receive a recent status. A situation label and observation are required; no observation or region is inferred.
+- REGRESSION: `SituationRecordTest` covers required/empty state, sanitization/bounds, explicit uncertainty display, allowed-region fallback, persistence loading, and freshness boundaries. Deterministic Android smoke journey now saves and checks a situation report after force-stop/restart; it was not executable locally because `adb` is absent.
+- DOCS: updated `docs/READINESS_MAP.md` and the mechanics spec's current-state/gap statements. Did not change the roadmap or Phase 1D acceptance contract.
+- TESTED: focused `SituationRecordTest`, `EmergencyPlanTest`, `FieldDeskTest` passed; full `:app:testDebugUnitTest :app:assembleDebug` passed: 54 classes, 368 tests, 0 failures, 0 errors, 1 skipped. Python smoke helper tests: 6 passed; Python syntax check passed. `git diff --check` passed before final documentation update (rerun before commit).
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,326,593 bytes, SHA-256 `bb66bc69a579eafc71aa1ccbaf42adf58a09bdb97dad28fd3986e7efb8722556`.
+- SELF-VERIFIED: reviewed persistence/update/clear paths and checked the new state has no route into model prompts, answer evidence, deterministic recommendation inputs, or source/verification status. Existing emergency-plan keys and behavior are unchanged.
+- BLOCKER: local emulator smoke unavailable because `adb` is not installed. This is recorded once; no device verification is claimed.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+
 # Phase 1D — Cancellable structural revalidation before Library registration (2026-12-23)
 
 Starting HEAD: `5b090b2892b4338442667d90d80e7563806e0d79` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.

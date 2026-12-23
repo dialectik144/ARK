@@ -9,8 +9,9 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  ACQUIRE("Add offline knowledge", LIBRARY),
  KNOWLEDGE_DIRECTORY("Knowledge sources", MORE),
  SETUP("Offline setup", MORE),
- PREPAREDNESS("Preparedness", MORE),
- EMERGENCY_PLAN("Emergency plan", PREPAREDNESS),
+  PREPAREDNESS("Preparedness", MORE),
+  SITUATION("Current situation", PREPAREDNESS),
+  EMERGENCY_PLAN("Emergency plan", PREPAREDNESS),
  SUPPLIES("My supplies", PREPAREDNESS),
  CALCULATOR("Supply duration", PREPAREDNESS),
  EMERGENCY("Emergency", HOME);

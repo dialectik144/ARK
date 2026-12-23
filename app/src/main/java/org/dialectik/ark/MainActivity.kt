@@ -262,8 +262,9 @@ class MainActivity : AppCompatActivity() {
    ArkPage.ACQUIRE -> renderAcquire()
    ArkPage.KNOWLEDGE_DIRECTORY -> renderKnowledgeDirectory()
    ArkPage.SETUP -> assistantSettings()
-   ArkPage.PREPAREDNESS -> renderPreparedness()
-   ArkPage.EMERGENCY_PLAN -> renderEmergencyPlan()
+    ArkPage.PREPAREDNESS -> renderPreparedness()
+    ArkPage.SITUATION -> renderSituation()
+    ArkPage.EMERGENCY_PLAN -> renderEmergencyPlan()
    ArkPage.SUPPLIES -> resourceInventory()
    ArkPage.CALCULATOR -> resourceCalculator()
     ArkPage.EMERGENCY -> renderEmergency()
@@ -281,6 +282,7 @@ class MainActivity : AppCompatActivity() {
   ArkPage.KNOWLEDGE_DIRECTORY -> "Official collections by topic and region"
   ArkPage.SETUP -> "AI model, answer checking and access"
   ArkPage.PREPAREDNESS -> "Practical household readiness"
+  ArkPage.SITUATION -> "Your report · stored on this device"
   ArkPage.EMERGENCY_PLAN -> "Stored only on this device"
   ArkPage.SUPPLIES -> "Your household inventory"
   ArkPage.CALCULATOR -> "How long supplies last"
@@ -406,6 +408,124 @@ class MainActivity : AppCompatActivity() {
    .commit()
  }
 
+ private fun loadSituationRecord(): SituationRecord = SituationRecordRules.fromPrefs(
+  { readinessPrefs.getString(it, null) },
+  readinessPrefs.getLong(SituationRecordRules.KEY_RECORDED_AT, 0L),
+  KnowledgeCatalog.regions.toSet()
+ )
+
+ private fun saveSituationRecord(record: SituationRecord): Boolean {
+  val clean = SituationRecordRules.sanitized(
+   record,
+   System.currentTimeMillis(),
+   KnowledgeCatalog.regions.toSet()
+  )
+  return readinessPrefs.edit()
+   .putString(SituationRecordRules.KEY_EVENT, clean.event)
+   .putString(SituationRecordRules.KEY_OBSERVATION, clean.observation)
+   .putString(SituationRecordRules.KEY_UNCERTAINTY, clean.uncertainty)
+   .putString(SituationRecordRules.KEY_REGION, clean.region)
+   .putLong(SituationRecordRules.KEY_RECORDED_AT, clean.recordedAt)
+   .commit()
+ }
+
+ private fun clearSituationRecord(): Boolean = readinessPrefs.edit()
+  .remove(SituationRecordRules.KEY_EVENT)
+  .remove(SituationRecordRules.KEY_OBSERVATION)
+  .remove(SituationRecordRules.KEY_UNCERTAINTY)
+  .remove(SituationRecordRules.KEY_REGION)
+  .remove(SituationRecordRules.KEY_RECORDED_AT)
+  .commit()
+
+ private fun renderSituation() {
+  val saved = loadSituationRecord()
+  body.addView(ui.label("Record what you know now, where it applies, and what still needs checking. This stays on this device and is not verified by ARK.", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("This is a time-stamped report from you, not a sensor reading or emergency-service alert. Update it when conditions change.", ArkUi.TextRole.SUPPORTING))
+  val event = ui.field("e.g. Local power outage", saved.event)
+  val observation = ui.multilineField("What have you directly observed or been told?", saved.observation, 4)
+  val uncertainty = ui.multilineField("What is uncertain or still needs checking? (optional)", saved.uncertainty, 3)
+  val regions = KnowledgeCatalog.regions
+  val region = Spinner(this).apply {
+   adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, regions)
+   setSelection(regions.indexOf(saved.region).coerceAtLeast(0))
+   contentDescription = "Configured region for this situation"
+  }
+  val form = ui.card(body, "Situation report", "Required fields are your situation label and what you observed.")
+  form.addView(ui.label("Situation", ArkUi.TextRole.MUTED))
+  form.addView(event)
+  form.addView(ui.label("What you observed", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(observation)
+  form.addView(ui.label("Uncertain / still to check", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(uncertainty)
+  form.addView(ui.label("Configured region (not detected location)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(region)
+  form.addView(ui.button("Save situation report", primary = true) {
+   val record = SituationRecord(
+    event.text.toString(),
+    observation.text.toString(),
+    uncertainty.text.toString(),
+    region.selectedItem?.toString() ?: "Global"
+   )
+   if (!SituationRecordRules.isRecordable(record)) {
+    report("Enter a situation label and an observation before saving.")
+   } else if (saveSituationRecord(record)) {
+    report("Situation report saved on this device.")
+    render()
+   } else report("Situation report could not be saved. Your previous report remains.")
+  })
+  if (!SituationRecordRules.isEmpty(saved)) {
+   val recorded = ui.card(body, "Saved report", "Recorded by you · not independently verified.")
+   SituationRecordRules.display(saved).forEach { (label, value) ->
+    recorded.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+    val shown = if (label == "Recorded on this device" && value.toLongOrNull() != null)
+     android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(value.toLong())) +
+      " · " + android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(value.toLong()))
+    else value
+    recorded.addView(ui.label(shown, ArkUi.TextRole.BODY))
+   }
+   recorded.addView(ui.button("Clear saved situation") {
+    androidx.appcompat.app.AlertDialog.Builder(this)
+     .setTitle("Clear situation report?")
+     .setMessage("This removes the locally saved report from this device. It does not change your emergency plan or supplies.")
+     .setNegativeButton("Keep report", null)
+     .setPositiveButton("Clear report") { _, _ ->
+      if (clearSituationRecord()) {
+       report("Situation report cleared.")
+       render()
+      } else report("Situation report could not be cleared.")
+     }.show()
+   })
+  }
+  }
+
+ private fun addSituationSummary(parent: LinearLayout) {
+  val record = loadSituationRecord()
+  val summary = if (SituationRecordRules.isEmpty(record)) {
+   "No current situation recorded. ARK will not infer conditions."
+  } else {
+   val freshness = when (SituationRecordRules.freshness(record, System.currentTimeMillis())) {
+    SituationFreshness.RECENTLY_RECORDED -> "Reported within the past hour"
+    SituationFreshness.NEEDS_RECHECK -> "Older report · re-check conditions"
+    SituationFreshness.UNKNOWN -> "Report time unknown"
+   }
+   val whenText = if (record.recordedAt > 0L) android.text.format.DateFormat
+    .getMediumDateFormat(this).format(java.util.Date(record.recordedAt)) +
+    " · " + android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(record.recordedAt))
+   else "recording time unavailable"
+   "$freshness · recorded by you on $whenText · ${record.region}. Time does not prove conditions remain true."
+  }
+  val card = ui.card(parent, "Current situation", summary)
+  if (!SituationRecordRules.isEmpty(record)) {
+   SituationRecordRules.display(record).filterNot { it.first == "Recorded on this device" }.forEach { (label, value) ->
+    card.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+    card.addView(ui.label(value, ArkUi.TextRole.BODY))
+   }
+  }
+  card.addView(ui.button(if (SituationRecordRules.isEmpty(record)) "Record current situation" else "Update situation", primary = true) {
+   navigate(ArkPage.SITUATION)
+  })
+ }
+
  private fun renderEmergency() {
   val region = currentRegion()
   val number = emergencyNumberForRegion(region)
@@ -444,6 +564,7 @@ class MainActivity : AppCompatActivity() {
    },
    if (planStatus.ready) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL))
   planCard.addView(ui.button("Open emergency plan", primary = true) { navigate(ArkPage.EMERGENCY_PLAN) })
+  addSituationSummary(body)
   val relevant = KnowledgeCatalog.search("emergency", KnowledgeTopic.PREPAREDNESS, region)
    .filter { KnowledgeCatalog.regionApplies(it.region, region) }
   if (relevant.isNotEmpty()) {
@@ -1017,6 +1138,7 @@ class MainActivity : AppCompatActivity() {
    else -> "No plan yet"
   }, if (planStatus.ready) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL))
   planCard.addView(ui.button("Open emergency plan", primary = true) { navigate(ArkPage.EMERGENCY_PLAN) })
+  addSituationSummary(body)
 
   val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
   suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
