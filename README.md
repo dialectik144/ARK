@@ -22,13 +22,15 @@ For any new agent, contributor or future context window:
 
 1. [AGENTS.md](AGENTS.md) — operating rules and document routing.
 2. [CONTINUATION.md](CONTINUATION.md) — current checkpoint, evidence, blockers and next exact slice.
-3. [docs/ARK_CONTEXT_INDEX.md](docs/ARK_CONTEXT_INDEX.md) — compact repository map.
-4. [docs/ARK_MECHANICS_SPEC.md](docs/ARK_MECHANICS_SPEC.md) — cross-system mechanics, contracts and state transitions.
-5. [docs/ARK_PRODUCT_BIBLE.md](docs/ARK_PRODUCT_BIBLE.md) — user-facing product intent and boundaries.
-6. [docs/ARK_ROADMAP.md](docs/ARK_ROADMAP.md) — implementation sequence and deferred work.
-7. [docs/PHASE_1D_ACCEPTANCE.md](docs/PHASE_1D_ACCEPTANCE.md) — current release gate.
-8. [docs/OPENCODE_AGENT_PLAYBOOK.md](docs/OPENCODE_AGENT_PLAYBOOK.md) — adaptive four-role OpenCode workflow.
-9. Relevant subsystem documents named by the context index — do not ingest the whole history by default.
+3. [docs/ARK_UNIVERSAL_CONTEXT.md](docs/ARK_UNIVERSAL_CONTEXT.md) — stable context shared across branches.
+4. [docs/BRANCH_CONTEXT_POLICY.md](docs/BRANCH_CONTEXT_POLICY.md) — universal versus phase-local evidence.
+5. [docs/ARK_CONTEXT_INDEX.md](docs/ARK_CONTEXT_INDEX.md) — compact repository map.
+6. [docs/ARK_MECHANICS_SPEC.md](docs/ARK_MECHANICS_SPEC.md) — cross-system mechanics, contracts and state transitions.
+7. [docs/ARK_PRODUCT_BIBLE.md](docs/ARK_PRODUCT_BIBLE.md) — user-facing product intent and boundaries.
+8. [docs/ARK_ROADMAP.md](docs/ARK_ROADMAP.md) — implementation sequence and deferred work.
+9. [docs/PHASE_1D_ACCEPTANCE.md](docs/PHASE_1D_ACCEPTANCE.md) — current release gate.
+10. [docs/OPENCODE_AGENT_PLAYBOOK.md](docs/OPENCODE_AGENT_PLAYBOOK.md) — adaptive four-role OpenCode workflow.
+11. Relevant subsystem documents named by the context index — do not ingest the whole history by default.
 
 When documents disagree, use this order:
 
