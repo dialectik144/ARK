@@ -2,6 +2,8 @@
 
 This checkpoint records a documentation-only reconciliation across the repository. No production code,
 tests or APK were changed in this pass.
+Read this top checkpoint as the current context. Entries below the separator are historical handovers and may contain older baselines or superseded blockers; never treat them as current without re-verifying the branch, code, tests or device evidence.
+
 
 ## What was aligned
 
