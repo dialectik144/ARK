@@ -118,9 +118,9 @@ class QuestionBodyIndexTest {
         assertEquals(bound.fingerprint.sha256, result.excerpts.single().source.revision)
     }
 
-    // ---- unavailable: title/path results retained, explicit problem ----
+    // ---- not-built: title/path results retained without a false read failure ----
 
-    @Test fun unavailableIndexRetainsTitleResultsAndPropagatesThroughRetrieve() {
+    @Test fun missingIndexRetainsTitleResultsAndReportsNotBuiltWithoutReadFailure() {
         val bound = boundFor(
             archive(
                 listOf(
@@ -132,10 +132,10 @@ class QuestionBodyIndexTest {
         val root = storage.newFolder("missing-index")
 
         val direct = search(bound, root, "water", listOf("water"), 3)
-        assertEquals(QuestionBodyIndexStatus.UNAVAILABLE, direct.bodyIndexStatus)
+        assertEquals(QuestionBodyIndexStatus.NOT_BUILT, direct.bodyIndexStatus)
         assertEquals(listOf("water-guide"), direct.excerpts.map { it.source.documentId })
         assertEquals(listOf(false), direct.excerpts.map { it.foundViaBodyIndex })
-        assertEquals(listOf("Article text index unavailable (MISSING)."), direct.problems)
+        assertTrue(direct.problems.isEmpty().toString(), direct.problems.isEmpty())
 
         val retrieval = QuestionRetriever.retrieve(
             "water",
@@ -149,11 +149,29 @@ class QuestionBodyIndexTest {
             )
         )
         assertEquals(listOf("water-guide"), retrieval.excerpts.map { it.source.documentId })
-        assertEquals(listOf("Pack: Article text index unavailable (MISSING)."), retrieval.unavailable)
+        assertTrue(retrieval.unavailable.isEmpty().toString(), retrieval.unavailable.isEmpty())
         assertEquals(
-            listOf("Pack" to QuestionBodyIndexStatus.UNAVAILABLE),
+            listOf("Pack" to QuestionBodyIndexStatus.NOT_BUILT),
             retrieval.archiveBodyIndexStatuses
         )
+        val noTitleMatch = QuestionRetriever.retrieve(
+            "zxqvbnkj",
+            listOf(
+                QuestionArchive("Pack") { fullQuery, terms ->
+                    QuestionRetriever.searchArchive(
+                        bound, bound.header, PACKAGE_ID, bound.fingerprint.sha256,
+                        fullQuery, terms, 3, boundArchive = bound, bodyIndexRoot = root
+                    )
+                }
+            )
+        )
+        assertTrue(noTitleMatch.excerpts.isEmpty())
+        assertTrue(noTitleMatch.unavailable.isEmpty())
+        assertEquals(
+            listOf("Pack" to QuestionBodyIndexStatus.NOT_BUILT),
+            noTitleMatch.archiveBodyIndexStatuses
+        )
+        assertEquals(NoEvidenceKind.INDEX_NOT_BUILT, DraftEvidenceGate.noEvidenceState(noTitleMatch)?.kind)
     }
 
     // ---- exact binding: package + SHA-256 + byte length ----

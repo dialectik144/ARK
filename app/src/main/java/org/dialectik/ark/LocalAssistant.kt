@@ -18,10 +18,11 @@ data class RetrievedExcerpt(
 /**
  * Outcome of the derived body-term index tier for one archive. A completed
  * no-match is distinct from truncated results, from an unavailable index
- * (missing/mismatched/corrupt binding) and from the tier never being
- * attempted (for example a caller supplying no bound archive or index root).
+ * (mismatched/corrupt binding), a not-yet-built optional index, and from the
+ * tier never being attempted (for example a caller supplying no bound archive
+ * or index root).
  */
-enum class QuestionBodyIndexStatus { NOT_ATTEMPTED, COMPLETED_NO_MATCH, COMPLETED_WITH_HITS, TRUNCATED, UNAVAILABLE }
+enum class QuestionBodyIndexStatus { NOT_ATTEMPTED, NOT_BUILT, COMPLETED_NO_MATCH, COMPLETED_WITH_HITS, TRUNCATED, UNAVAILABLE }
 
 data class QuestionRetrieval(
  val excerpts:List<RetrievedExcerpt>,
@@ -207,6 +208,7 @@ object QuestionRetriever {
   val paths=LinkedHashSet<String>()
   var truncated=false
   var anyHits=false
+  var notBuilt=false
   var unavailableProblem:String?=null
   for(term in distinctTerms) {
    val result=runCatching {
@@ -227,17 +229,19 @@ object QuestionRetriever {
       if(paths.size>=MAX_BODY_INDEX_CANDIDATE_PATHS) { truncated=true; continue }
       paths.add(path)
      }
-    }
-    ZimBodyIndexBoundedLookup.CompletedNoMatch -> Unit
-    is ZimBodyIndexBoundedLookup.Unavailable -> {
-     if(unavailableProblem==null) unavailableProblem="Article text index unavailable ("+result.reason.name+")."
+     }
+     ZimBodyIndexBoundedLookup.CompletedNoMatch -> Unit
+     is ZimBodyIndexBoundedLookup.Unavailable -> {
+      if(result.reason==ZimBodyIndexUnavailableReason.MISSING) notBuilt=true
+      else if(unavailableProblem==null) unavailableProblem="Article text index unavailable ("+result.reason.name+")."
+     }
     }
    }
-  }
   if(unavailableProblem!=null) {
    problems.add(unavailableProblem)
    return QuestionBodyIndexStatus.UNAVAILABLE to paths.toList()
   }
+  if(notBuilt) return QuestionBodyIndexStatus.NOT_BUILT to paths.toList()
   if(truncated) return QuestionBodyIndexStatus.TRUNCATED to paths.toList()
   if(anyHits) return QuestionBodyIndexStatus.COMPLETED_WITH_HITS to paths.toList()
   return QuestionBodyIndexStatus.COMPLETED_NO_MATCH to paths.toList()
@@ -252,6 +256,108 @@ object QuestionRetriever {
   val normalized=text.replace("\r\n","\n").replace('\r','\n')
   if(normalized.any { it=='\u0000' || (it.code<0x20 && it!='\n' && it!='\t') || it.code==0x7F || it.code in 0x80..0x9F }) return null
   return normalized.trim()
+ }
+}
+
+/**
+ * Why deterministic retrieval produced no excerpts. The index-specific kinds
+ * preserve the distinction between a not-yet-built derived index and an
+ * incomplete index tier; neither alone proves that an installed pack is
+ * unreadable.
+ */
+enum class NoEvidenceKind { CLEAN_NO_MATCH, RETRIEVAL_ISSUES, INDEX_NOT_BUILT, INDEX_INCOMPLETE }
+
+/** Honest no-evidence outcome shown instead of invoking the local model. */
+data class NoEvidenceState(
+ val kind:NoEvidenceKind,
+ val title:String,
+ val message:String,
+ val nextActions:List<String>,
+ val unavailable:List<String>,
+ val archiveBodyIndexStatuses:List<Pair<String,QuestionBodyIndexStatus>>
+)
+
+/** Outcome of the evidence-gated draft flow: a draft, or no-evidence without generation. */
+sealed interface DraftGenerationOutcome {
+ data class Draft(val draft:DraftAnswer):DraftGenerationOutcome
+ data class NoEvidence(val state:NoEvidenceState):DraftGenerationOutcome
+}
+
+/**
+ * Evidence gate for local-model drafts. When deterministic retrieval has no
+ * retrieved excerpts, [generateDraft] returns [DraftGenerationOutcome.NoEvidence]
+ * and never invokes [generateDraft]'s generator, so callers must not open or
+ * run the model runtime on that path. With excerpts, generation proceeds
+ * exactly as before and an empty model reply is still an error.
+ */
+object DraftEvidenceGate {
+ fun noEvidenceState(retrieval:QuestionRetrieval):NoEvidenceState? {
+  if(retrieval.excerpts.isNotEmpty()) return null
+  val hasIndexNotBuilt=retrieval.archiveBodyIndexStatuses.any { (_,status) ->
+   status==QuestionBodyIndexStatus.NOT_BUILT
+  }
+  val hasIncompleteIndex=retrieval.archiveBodyIndexStatuses.any { (_,status) ->
+   status==QuestionBodyIndexStatus.UNAVAILABLE ||
+    status==QuestionBodyIndexStatus.TRUNCATED ||
+    status==QuestionBodyIndexStatus.COMPLETED_WITH_HITS
+  }
+  return when {
+   retrieval.unavailable.isNotEmpty() -> NoEvidenceState(
+    NoEvidenceKind.RETRIEVAL_ISSUES,
+    "No readable excerpts were found",
+    "ARK found no readable excerpts for this question. One or more retrieval paths reported an issue, so the result may be incomplete. The local model was not run and no draft was generated.",
+    listOf(
+     "Try a broader question, or use words from an article title you expect to exist.",
+     "Open your library to inspect the installed packs and check they are ready to read offline.",
+     "Add more offline knowledge if your library does not cover this topic yet."
+    ),
+    retrieval.unavailable,
+    retrieval.archiveBodyIndexStatuses
+   )
+   hasIndexNotBuilt -> NoEvidenceState(
+    NoEvidenceKind.INDEX_NOT_BUILT,
+    "No matching excerpts found; article-text index not built",
+    "Title and path retrieval found no excerpts. Article-text matching has not been built for some packs, so body matches may be missed. The local model was not run and no draft was generated.",
+    listOf(
+     "Try a broader question, or use words from an article title you expect to exist.",
+     "Open Library to build an article-text index for a ready pack.",
+     "Add more offline knowledge if your library does not cover this topic yet."
+    ),
+    retrieval.unavailable,
+    retrieval.archiveBodyIndexStatuses
+   )
+   hasIncompleteIndex -> NoEvidenceState(
+    NoEvidenceKind.INDEX_INCOMPLETE,
+    "No excerpts could be confirmed from all retrieval paths",
+    "Title and path retrieval found no readable excerpts, and article-text index retrieval was unavailable or incomplete for some packs. The local model was not run and no draft was generated.",
+    listOf(
+     "Try a broader question, or use words from an article title you expect to exist.",
+     "Open your library to inspect index status and rebuild an index if needed.",
+     "Add more offline knowledge if your library does not cover this topic yet."
+    ),
+    retrieval.unavailable,
+    retrieval.archiveBodyIndexStatuses
+   )
+   else -> NoEvidenceState(
+    NoEvidenceKind.CLEAN_NO_MATCH,
+    "No matching excerpts in your library",
+    "ARK searched available title/path retrieval and any attempted article-text index, but found no matching excerpts. The local model was not run, so no draft was generated.",
+    listOf(
+     "Try a broader question, or use words from an article title you expect to exist.",
+     "Search your library to check which article titles are available offline.",
+     "Add more offline knowledge if your library does not cover this topic yet."
+    ),
+    retrieval.unavailable,
+    retrieval.archiveBodyIndexStatuses
+   )
+  }
+ }
+
+ fun generateDraft(question:String,retrieval:QuestionRetrieval,generate:()->String):DraftGenerationOutcome {
+  noEvidenceState(retrieval)?.let { return DraftGenerationOutcome.NoEvidence(it) }
+  val draft=UnverifiedDraftPrompt.format(generate(),question,retrieval)
+   ?: error("The local model returned an empty draft.")
+  return DraftGenerationOutcome.Draft(draft)
  }
 }
 

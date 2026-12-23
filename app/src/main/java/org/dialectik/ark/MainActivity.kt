@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
  private var lastAssistantResult: Result<SynthesisRunResult>? = null
  private var draftAnswerView: LinearLayout? = null
  private var lastDraftResult: Result<DraftAnswer>? = null
+ private var lastNoEvidenceState: NoEvidenceState? = null
  private var lastDraftQuestion = ""
  private var pendingDraft = false
  private var lastQuestion = ""
@@ -244,6 +245,7 @@ class MainActivity : AppCompatActivity() {
    pendingQuestion = false
    lastDraftQuestion = ""
    lastDraftResult = null
+   lastNoEvidenceState = null
    pendingDraft = false
   }
   page = destination
@@ -2158,6 +2160,7 @@ class MainActivity : AppCompatActivity() {
    ui.card(answer, "Drafting with the local model…", "Reading retrieved excerpts and running inference on this device.")
    return
   }
+  lastNoEvidenceState?.let { renderNoEvidenceState(answer,it); return }
   lastDraftResult?.fold(
    { draft -> renderDraftAnswer(answer,draft) },
    { error -> showDraftFailure(answer,error.message ?: "The local draft could not be generated.") }
@@ -2168,41 +2171,65 @@ class MainActivity : AppCompatActivity() {
   val card = ui.card(answer,"AI draft · unverified","Generated on this device. It may be incomplete or wrong and is not checked against source claims. The excerpts below were retrieved deterministically from your library.")
   val text = ui.answerBlock(card,draft.answer)
   text.setPadding(0,0,0,0)
-  if (draft.retrieval.excerpts.isEmpty()) {
-    val note = if (draft.retrieval.unavailable.isEmpty()) "No library excerpts matched this question, so this draft uses model knowledge only."
-    else "No matching library excerpts could be read, so this draft uses model knowledge only."
-   card.addView(ui.label(note,ArkUi.TextRole.MUTED))
-  } else {
-   card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
-   draft.retrieval.excerpts.forEach { excerpt ->
-    val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
-    val preview = excerpt.text.takeUnicodeScalars(420)
-     if (excerpt.foundViaBodyIndex) excerptCard.addView(ui.label("Found via article-text index; the excerpt below is read from the article itself.", ArkUi.TextRole.MUTED))
-    excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
-    excerptCard.addView(ui.button("View source") {
-     showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
-    })
-    excerptCard.addView(ui.button("Save source") {
-     saveSource(excerpt.articleTitle.ifBlank { excerpt.source.documentId }, excerpt.source.packageId, excerpt.text)
-    })
-    val pack = archives.firstOrNull { archive ->
-     KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
-      excerpt.source.packageId,excerpt.source.revision)
-    }
-    if (pack != null) excerptCard.addView(ui.button("Read article") {
-     openReader(pack, excerpt.source.documentId, excerpt.articleTitle)
-    })
+  // Drafts exist only when retrieval produced excerpts (DraftEvidenceGate);
+  // the no-evidence path is rendered separately and never reaches here.
+  card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
+  draft.retrieval.excerpts.forEach { excerpt ->
+   val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
+   val preview = excerpt.text.takeUnicodeScalars(420)
+   if (excerpt.foundViaBodyIndex) excerptCard.addView(ui.label("Found via article-text index; the excerpt below is read from the article itself.", ArkUi.TextRole.MUTED))
+   excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
+   excerptCard.addView(ui.button("View source") {
+    showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
+   })
+   excerptCard.addView(ui.button("Save source") {
+    saveSource(excerpt.articleTitle.ifBlank { excerpt.source.documentId }, excerpt.source.packageId, excerpt.text)
+   })
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     excerpt.source.packageId,excerpt.source.revision)
    }
+   if (pack != null) excerptCard.addView(ui.button("Read article") {
+    openReader(pack, excerpt.source.documentId, excerpt.articleTitle)
+   })
   }
   val bodyStatuses = draft.retrieval.archiveBodyIndexStatuses
-    if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
-     card.addView(ui.label("Article-text index unavailable for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
-    }
-    if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
-     card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the shown prefix.", ArkUi.TextRole.MUTED))
-    }
-   if (draft.retrieval.unavailable.isNotEmpty()) {
-   card.addView(ui.button("Show unreadable packs") { showDetails("Unreadable packs",draft.retrieval.unavailable.joinToString("\n")) })
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.NOT_BUILT }) {
+   card.addView(ui.label("Article-text index not built for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
+  }
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
+   card.addView(ui.label("Article-text index unavailable for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
+  }
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
+   card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the shown prefix.", ArkUi.TextRole.MUTED))
+  }
+  if (draft.retrieval.unavailable.isNotEmpty()) {
+   card.addView(ui.button("Show retrieval issues") { showDetails("Retrieval issues",draft.retrieval.unavailable.joinToString("\n")) })
+  }
+ }
+
+ private fun renderNoEvidenceState(answer:LinearLayout,state:NoEvidenceState) {
+  val card = ui.card(answer,state.title,state.message)
+  card.addView(ui.label("What to try next",ArkUi.TextRole.SECTION))
+  state.nextActions.forEach { card.addView(ui.label(it)) }
+  card.addView(ui.button("Try a broader question", primary = true) { navigate(ArkPage.ASK) })
+  card.addView(ui.button("Search your library") { navigate(ArkPage.SEARCH) })
+  card.addView(ui.button("Open library") { navigate(ArkPage.LIBRARY) })
+  card.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.NOT_BUILT }) {
+   card.addView(ui.label("Article-text index not built for some packs; title and path retrieval ran, but body matches may be missed.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
+   card.addView(ui.label("Article-text index unavailable for some packs; title/path search still ran.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.COMPLETED_WITH_HITS }) {
+   card.addView(ui.label("The article-text index suggested candidates, but none produced a readable excerpt for this question.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
+   card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the searched prefix.", ArkUi.TextRole.MUTED))
+  }
+  if (state.unavailable.isNotEmpty()) {
+   card.addView(ui.button("Show retrieval issues") { showDetails("Retrieval issues",state.unavailable.joinToString("\n")) })
   }
  }
 
@@ -2749,6 +2776,7 @@ class MainActivity : AppCompatActivity() {
  private fun askLocalAssistant(question: String) {
   if (busy) return
   lastDraftResult = null
+  lastNoEvidenceState = null
   lastDraftQuestion = question
   if (!assistantScope().includeKnowledgeReferences) {
    showDraftFailureNow("Allow access to the offline library in settings.")
@@ -2785,21 +2813,30 @@ class MainActivity : AppCompatActivity() {
       }
      }
     })
-    val verifiedModel = ModelStore.active(filesDir)
-     ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
-    val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
-    val raw = LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().initTimeoutMillis).use { runtime ->
-     ManagedRuntimeAdapter(runtime).generate(prompt)
+    // Evidence gate: with no retrieved excerpts the generator lambda is
+    // never invoked, so the model is not integrity-checked or opened and
+    // no draft is generated; the honest no-evidence state is shown instead.
+    DraftEvidenceGate.generateDraft(question,retrieval) {
+     val verifiedModel = ModelStore.active(filesDir)
+      ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
+     val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
+     LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().initTimeoutMillis).use { runtime ->
+      ManagedRuntimeAdapter(runtime).generate(prompt)
+     }
     }
-    UnverifiedDraftPrompt.format(raw,question,retrieval)
-     ?: error("The local model returned an empty draft.")
    }
    runOnUiThread { if (!isDestroyed) {
     busy = false
     pendingDraft = false
     status.text = ""
     if (draftAnswerView === requestView) {
-     lastDraftResult = result
+     result.fold(
+      { outcome -> when (outcome) {
+       is DraftGenerationOutcome.Draft -> { lastNoEvidenceState = null; lastDraftResult = Result.success(outcome.draft) }
+       is DraftGenerationOutcome.NoEvidence -> { lastNoEvidenceState = outcome.state; lastDraftResult = null }
+      } },
+      { error -> lastNoEvidenceState = null; lastDraftResult = Result.failure(error) }
+     )
      updateDraftAnswer()
     }
    } }

@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class LocalAssistantTest {
@@ -86,5 +87,77 @@ class LocalAssistantTest {
   assertEquals("How much water?",draft?.question)
   assertEquals(1,draft?.retrieval?.excerpts?.size)
   assertNull(UnverifiedDraftPrompt.format(" \u0000 ", "q", QuestionRetrieval(emptyList(),emptyList())))
+ }
+
+ @Test fun cleanNoMatchIsDistinctFromUnreadableOrUnavailableRetrieval() {
+  val clean = DraftEvidenceGate.noEvidenceState(
+   QuestionRetrieval(emptyList(),emptyList(),listOf("Pack" to QuestionBodyIndexStatus.COMPLETED_NO_MATCH))
+  )
+  assertEquals(NoEvidenceKind.CLEAN_NO_MATCH,clean?.kind)
+  assertTrue(clean!!.message.contains("was not run"))
+  assertTrue(clean.nextActions.any { it.contains("broader question") })
+  assertTrue(clean.nextActions.any { it.contains("offline knowledge") })
+  assertTrue(clean.unavailable.isEmpty())
+  val unreadable = DraftEvidenceGate.noEvidenceState(
+   QuestionRetrieval(emptyList(),listOf("Pack: could not be read."),listOf("Pack" to QuestionBodyIndexStatus.NOT_ATTEMPTED))
+  )
+  assertEquals(NoEvidenceKind.RETRIEVAL_ISSUES,unreadable?.kind)
+  assertEquals(listOf("Pack: could not be read."),unreadable!!.unavailable)
+  val notBuilt=DraftEvidenceGate.noEvidenceState(
+    QuestionRetrieval(emptyList(),emptyList(),listOf("Pack" to QuestionBodyIndexStatus.NOT_BUILT))
+  )
+  assertEquals(NoEvidenceKind.INDEX_NOT_BUILT,notBuilt?.kind)
+  assertFalse(notBuilt!!.message.contains("unreadable",ignoreCase=true))
+  assertFalse(notBuilt.message.contains("could not be read",ignoreCase=true))
+  for (status in listOf(QuestionBodyIndexStatus.UNAVAILABLE,QuestionBodyIndexStatus.TRUNCATED,QuestionBodyIndexStatus.COMPLETED_WITH_HITS)) {
+    val state = DraftEvidenceGate.noEvidenceState(QuestionRetrieval(emptyList(),emptyList(),listOf("Pack" to status)))
+   assertEquals(status.toString(),NoEvidenceKind.INDEX_INCOMPLETE,state?.kind)
+   assertEquals(listOf("Pack" to status),state!!.archiveBodyIndexStatuses)
+  }
+  val excerpt = RetrievedExcerpt("Water",SourceRef("pack","doc","b".repeat(64),null),"Store water.")
+  assertNull(DraftEvidenceGate.noEvidenceState(QuestionRetrieval(listOf(excerpt),listOf("Pack: unreadable."))))
+ }
+
+ @Test fun noEvidenceNeverInvokesGenerationAndEvidencePathGeneratesOnce() {
+  var calls = 0
+  val generator: () -> String = { calls++; "generated draft" }
+  val cleanOutcome = DraftEvidenceGate.generateDraft("unmatched question",QuestionRetrieval(emptyList(),emptyList()),generator)
+  assertTrue(cleanOutcome is DraftGenerationOutcome.NoEvidence)
+  assertEquals(NoEvidenceKind.CLEAN_NO_MATCH,(cleanOutcome as DraftGenerationOutcome.NoEvidence).state.kind)
+  assertEquals(0,calls)
+  val brokenRetrieval = QuestionRetriever.retrieve("water",listOf(QuestionArchive("Broken pack") { _, _ -> error("corrupt archive") }))
+  val unavailableOutcome = DraftEvidenceGate.generateDraft("water",brokenRetrieval,generator)
+  assertTrue(unavailableOutcome is DraftGenerationOutcome.NoEvidence)
+  assertEquals(NoEvidenceKind.RETRIEVAL_ISSUES,(unavailableOutcome as DraftGenerationOutcome.NoEvidence).state.kind)
+  assertEquals(0,calls)
+  val excerpt = RetrievedExcerpt("Water",SourceRef("pack","doc","b".repeat(64),null),"Store one gallon per person per day.")
+  val retrieval = QuestionRetrieval(listOf(excerpt),emptyList())
+  val draftOutcome = DraftEvidenceGate.generateDraft("How much water?",retrieval,generator)
+  assertEquals(1,calls)
+  assertTrue(draftOutcome is DraftGenerationOutcome.Draft)
+  val draft = (draftOutcome as DraftGenerationOutcome.Draft).draft
+  assertEquals("generated draft",draft.answer)
+  assertEquals(retrieval,draft.retrieval)
+  try {
+   DraftEvidenceGate.generateDraft("How much water?",retrieval) { "  " }
+   fail("empty model output with evidence must still fail")
+  } catch (expected: IllegalStateException) {
+   assertEquals("The local model returned an empty draft.",expected.message)
+  }
+ }
+
+ @Test fun realArchiveNoMatchIsCleanNoEvidence() {
+  val header = ZimArchiveProbe.probe(source,bytes.size.toLong()).header
+  val archive = QuestionArchive("Modern fixture") { fullQuery,terms ->
+   QuestionRetriever.searchArchive(source,header,"test.pack","a".repeat(64),fullQuery,terms,3)
+  }
+  val retrieval = QuestionRetriever.retrieve("zxqvbnkj",listOf(archive))
+  assertTrue(retrieval.excerpts.isEmpty())
+  assertTrue(retrieval.unavailable.isEmpty())
+  var calls = 0
+  val outcome = DraftEvidenceGate.generateDraft("zxqvbnkj",retrieval) { calls++; "must not run" }
+  assertTrue(outcome is DraftGenerationOutcome.NoEvidence)
+  assertEquals(NoEvidenceKind.CLEAN_NO_MATCH,(outcome as DraftGenerationOutcome.NoEvidence).state.kind)
+  assertEquals(0,calls)
  }
 }
