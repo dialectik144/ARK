@@ -191,6 +191,33 @@ internal sealed interface ZimBodyIndexLookup {
 }
 
 /**
+ * Result of a bounded posting lookup. Distinct from [ZimBodyIndexLookup] so
+ * a caller choosing the bounded API cannot mistake a truncated prefix for a
+ * complete posting list: [Hits.truncated] is true exactly when the index
+ * holds further postings for the term beyond the returned prefix.
+ */
+internal sealed interface ZimBodyIndexBoundedLookup {
+    /**
+     * Document paths only, in the index's deterministic UTF-8 order.
+     * [documentIds] is the prefix of at most the caller-chosen limit;
+     * [truncated] is true iff more postings exist beyond that prefix.
+     * A hit is not evidence and carries no factual claim.
+     */
+    data class Hits(
+        val documentIds: List<String>,
+        val truncated: Boolean
+    ) : ZimBodyIndexBoundedLookup
+
+    /** The index loaded and completed, but has no posting for the term. */
+    data object CompletedNoMatch : ZimBodyIndexBoundedLookup
+
+    data class Unavailable(
+        val reason: ZimBodyIndexUnavailableReason,
+        val detail: String? = null
+    ) : ZimBodyIndexBoundedLookup
+}
+
+/**
  * An immutable, derived term-to-document-path index for one exact archive
  * binding (package ID + content SHA-256 + archive length).
  *
@@ -219,11 +246,73 @@ internal class ZimBodyTermIndex internal constructor(
      * is a completed no-match; callers needing several terms perform one
      * lookup per term. This never refuses for an unavailable index: an
      * already-loaded index is complete and valid by construction.
+     *
+     * This returns the entire posting list for the term, which a common
+     * term can make arbitrarily large. Consumers gathering candidates
+     * should prefer [findBounded], which caps the returned paths before
+     * materializing them; [find] is retained for existing callers.
      */
     fun find(term: String): ZimBodyIndexLookup {
         val normalized = ZimBodyTokenizer.normalizeTerm(term) ?: return ZimBodyIndexLookup.CompletedNoMatch
         val documents = postingsByTerm[normalized] ?: return ZimBodyIndexLookup.CompletedNoMatch
         return ZimBodyIndexLookup.Hits(documents)
+    }
+
+    /**
+     * Bounded form of [find]: returns at most [maxDocuments] document paths
+     * for one normalized term, selected as the deterministic UTF-8-order
+     * prefix of the stored posting list (no scoring or re-ranking), with
+     * explicit truncation state. At most [maxDocuments] postings are
+     * iterated before the result list is built, so a common term cannot
+     * materialize an unbounded candidate list here. [maxDocuments] must
+     * be in `1..MAX_BOUNDED_LOOKUP_DOCUMENTS`; the ceiling cannot be
+     * bypassed, so no caller can widen this into a full-list copy by
+     * supplying an extreme value. Input that is not exactly one valid
+     * token, or a term with no postings, is a completed no-match, distinct
+     * from truncation and from an unavailable index (see the store-level
+     * bounded lookup for the unavailable case).
+     */
+    fun findBounded(term: String, maxDocuments: Int): ZimBodyIndexBoundedLookup {
+        requireBoundedLookupLimit(maxDocuments)
+        val normalized = ZimBodyTokenizer.normalizeTerm(term)
+            ?: return ZimBodyIndexBoundedLookup.CompletedNoMatch
+        val documents = postingsByTerm[normalized]
+            ?: return ZimBodyIndexBoundedLookup.CompletedNoMatch
+        return boundedPrefix(documents, maxDocuments)
+    }
+
+    internal companion object {
+        /**
+         * Absolute ceiling on document paths one bounded lookup may
+         * return. Callers choose their own smaller per-lookup (and, in a
+         * future integration, per-archive) cap within this ceiling.
+         */
+        const val MAX_BOUNDED_LOOKUP_DOCUMENTS = 4096
+
+        internal fun requireBoundedLookupLimit(maxDocuments: Int) {
+            require(maxDocuments in 1..MAX_BOUNDED_LOOKUP_DOCUMENTS) {
+                "Derived ZIM body index bounded lookup limit must be in 1..$MAX_BOUNDED_LOOKUP_DOCUMENTS."
+            }
+        }
+
+        /**
+         * Testable backing seam for [findBounded]: copies at most
+         * [maxDocuments] entries from [documents] in order and reports
+         * truncation via one `hasNext` probe, never iterating or copying
+         * the remainder of the posting list.
+         */
+        internal fun boundedPrefix(
+            documents: List<String>,
+            maxDocuments: Int
+        ): ZimBodyIndexBoundedLookup.Hits {
+            requireBoundedLookupLimit(maxDocuments)
+            val iterator = documents.iterator()
+            val selected = ArrayList<String>()
+            while (selected.size < maxDocuments && iterator.hasNext()) {
+                selected.add(iterator.next())
+            }
+            return ZimBodyIndexBoundedLookup.Hits(selected, iterator.hasNext())
+        }
     }
 }
 
@@ -557,6 +646,32 @@ internal object ZimBodyTermIndexStore {
     ): ZimBodyIndexLookup = when (val loaded = load(root, packageId, sha256, archiveBytes, limits)) {
         is ZimBodyIndexLoadResult.Available -> loaded.index.find(term)
         is ZimBodyIndexLoadResult.Unavailable -> ZimBodyIndexLookup.Unavailable(loaded.reason, loaded.detail)
+    }
+
+    /**
+     * Bounded form of [lookup] for candidate gathering: loads the cached
+     * index for the exact binding and returns at most [maxDocuments]
+     * paths via [ZimBodyTermIndex.findBounded]. The limit is validated
+     * before any store access, so an invalid limit fails fast and cannot
+     * be used to widen the lookup into a full posting-list copy. Any load
+     * failure is unavailable, never a completed no-match or a truncated
+     * prefix.
+     */
+    fun lookupBounded(
+        root: File,
+        packageId: String,
+        sha256: String,
+        archiveBytes: Long,
+        term: String,
+        maxDocuments: Int,
+        limits: ZimBodyIndexLimits = ZimBodyIndexLimits()
+    ): ZimBodyIndexBoundedLookup {
+        ZimBodyTermIndex.requireBoundedLookupLimit(maxDocuments)
+        return when (val loaded = load(root, packageId, sha256, archiveBytes, limits)) {
+            is ZimBodyIndexLoadResult.Available -> loaded.index.findBounded(term, maxDocuments)
+            is ZimBodyIndexLoadResult.Unavailable ->
+                ZimBodyIndexBoundedLookup.Unavailable(loaded.reason, loaded.detail)
+        }
     }
 
     private class CorruptLoadException(detail: String) : Exception(detail)

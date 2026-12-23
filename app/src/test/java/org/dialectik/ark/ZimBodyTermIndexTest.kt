@@ -96,6 +96,149 @@ class ZimBodyTermIndexTest {
         )
     }
 
+    // ---- bounded lookup ----
+
+    @Test fun boundedFindReturnsDeterministicUtf8PrefixWithTruncationState() {
+        // Insertion order differs from UTF-8 order: U+FFFD encodes EF BF BD
+        // and U+10000 encodes F0 90 80 80, so UTF-8 order places U+FFFD
+        // before U+10000 where UTF-16 code-unit order would not.
+        val fixture = fixture(
+            "\uD800\uDC00-shared" to "shared",
+            "z-shared" to "shared",
+            "a-shared" to "shared",
+            "\uFFFD-shared" to "shared"
+        )
+        val bound = boundFor(fixture.data)
+        val root = storage.newFolder("bounded-find")
+        published(build(root, bound))
+        val loaded = available(ZimBodyTermIndexStore.load(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes))
+        val ordered = listOf("a-shared", "z-shared", "\uFFFD-shared", "\uD800\uDC00-shared")
+
+        // Exact limit and over-limit (including the absolute ceiling) are complete, not truncated.
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(ordered, truncated = false),
+            loaded.findBounded("shared", ordered.size)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(ordered, truncated = false),
+            loaded.findBounded("shared", ordered.size + 5)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(ordered, truncated = false),
+            loaded.findBounded("shared", ZimBodyTermIndex.MAX_BOUNDED_LOOKUP_DOCUMENTS)
+        )
+        // Truncated results are the deterministic stored-order prefix, repeatably.
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(ordered.take(2), truncated = true),
+            loaded.findBounded(" SHARED! ", 2)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(ordered.take(1), truncated = true),
+            loaded.findBounded("shared", 1)
+        )
+        assertEquals(loaded.findBounded("shared", 2), loaded.findBounded("shared", 2))
+        // The pre-existing unbounded lookup is unchanged.
+        assertEquals(ZimBodyIndexLookup.Hits(ordered), loaded.find("shared"))
+    }
+
+    @Test fun boundedLookupKeepsNoMatchTruncatedAndUnavailableDistinct() {
+        val fixture = fixture("hello" to "Hello world hello", "water" to "Water world")
+        val bound = boundFor(fixture.data)
+        val root = storage.newFolder("bounded-states")
+        published(build(root, bound))
+        val loaded = available(ZimBodyTermIndexStore.load(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes))
+
+        assertEquals(ZimBodyIndexBoundedLookup.CompletedNoMatch, loaded.findBounded("missing", 10))
+        assertEquals(ZimBodyIndexBoundedLookup.CompletedNoMatch, loaded.findBounded("two words", 10))
+        assertEquals(
+            ZimBodyIndexBoundedLookup.CompletedNoMatch,
+            loaded.findBounded("x".repeat(ZimBodyTokenizer.MAX_QUERY_UTF16_UNITS + 1), 10)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(listOf("hello", "water"), truncated = false),
+            ZimBodyTermIndexStore.lookupBounded(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "world", 10)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(listOf("hello"), truncated = true),
+            ZimBodyTermIndexStore.lookupBounded(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "world", 1)
+        )
+        assertEquals(
+            ZimBodyIndexBoundedLookup.CompletedNoMatch,
+            ZimBodyTermIndexStore.lookupBounded(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "missing", 10)
+        )
+
+        // Unavailable via the store lookup is distinct from both a completed
+        // no-match on a valid index and a truncated prefix.
+        val missingRoot = storage.newFolder("bounded-missing")
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Unavailable(ZimBodyIndexUnavailableReason.MISSING),
+            ZimBodyTermIndexStore.lookupBounded(missingRoot, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "hello", 10)
+        )
+
+        // A valid but empty completed index is a no-match, not unavailable.
+        val emptyFixture = fixture("symbols" to "!! -- __")
+        val emptyBound = boundFor(emptyFixture.data)
+        val emptyRoot = storage.newFolder("bounded-empty-body")
+        published(build(emptyRoot, emptyBound))
+        assertEquals(
+            ZimBodyIndexBoundedLookup.CompletedNoMatch,
+            ZimBodyTermIndexStore.lookupBounded(emptyRoot, "kiwix.test", emptyBound.fingerprint.sha256, emptyBound.fingerprint.bytes, "hello", 10)
+        )
+    }
+
+    @Test fun boundedLookupRejectsNegativeZeroAndOversizedLimits() {
+        val fixture = fixture("hello" to "hello world")
+        val bound = boundFor(fixture.data)
+        val root = storage.newFolder("bounded-limits")
+        published(build(root, bound))
+        val loaded = available(ZimBodyTermIndexStore.load(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes))
+
+        val invalid = listOf(
+            0, -1, Int.MIN_VALUE,
+            ZimBodyTermIndex.MAX_BOUNDED_LOOKUP_DOCUMENTS + 1, Int.MAX_VALUE
+        )
+        for (bad in invalid) {
+            assertThrows(IllegalArgumentException::class.java) { loaded.findBounded("hello", bad) }
+            assertThrows(IllegalArgumentException::class.java) {
+                ZimBodyTermIndex.boundedPrefix(listOf("a"), bad)
+            }
+        }
+        // The store validates before loading: an invalid cap fails fast even
+        // where the index is missing, instead of reporting unavailable.
+        val missingRoot = storage.newFolder("bounded-limit-missing")
+        for (bad in invalid) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ZimBodyTermIndexStore.lookupBounded(
+                    missingRoot, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "hello", bad
+                )
+            }
+        }
+        // The ceiling itself is accepted.
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(listOf("hello"), truncated = false),
+            loaded.findBounded("hello", ZimBodyTermIndex.MAX_BOUNDED_LOOKUP_DOCUMENTS)
+        )
+    }
+
+    @Test fun boundedPrefixIteratesNoFurtherThanTheLimit() {
+        val documents = (0 until 100).map { "doc-" + it.toString().padStart(3, '0') }
+
+        val truncatedTracking = CountingList(documents)
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(documents.take(3), truncated = true),
+            ZimBodyTermIndex.boundedPrefix(truncatedTracking, 3)
+        )
+        // The seam records iterator steps: exactly the limit, never the full list.
+        assertEquals(3, truncatedTracking.nextCount)
+
+        val exactTracking = CountingList(documents)
+        assertEquals(
+            ZimBodyIndexBoundedLookup.Hits(documents, truncated = false),
+            ZimBodyTermIndex.boundedPrefix(exactTracking, documents.size)
+        )
+        assertEquals(documents.size, exactTracking.nextCount)
+    }
+
     @Test fun serializedBytesAreDeterministicAcrossRoots() {
         val fixture = fixture("b-path" to "shared beta", "a-path" to "shared alpha")
         val bound = boundFor(fixture.data)
@@ -445,6 +588,23 @@ class ZimBodyTermIndexTest {
     }
 
     // ---- helpers ----
+
+    /** Counts iterator steps so bounded-prefix tests can prove no full-list traversal. */
+    private class CountingList(private val delegate: List<String>) : List<String> by delegate {
+        var nextCount = 0
+
+        override fun iterator(): Iterator<String> {
+            val iterator = delegate.iterator()
+            return object : Iterator<String> {
+                override fun hasNext(): Boolean = iterator.hasNext()
+
+                override fun next(): String {
+                    nextCount++
+                    return iterator.next()
+                }
+            }
+        }
+    }
 
     private fun published(result: ZimBodyIndexBuildResult): ZimBodyIndexBuildResult.Published {
         assertTrue("expected Published but was $result", result is ZimBodyIndexBuildResult.Published)
