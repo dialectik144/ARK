@@ -61,7 +61,7 @@ A product requirement remains a requirement even when it is not implemented. A d
 The following is a snapshot, not live proof. Re-verify it before relying on it:
 
 - The active work is Phase 1D on dev/phase1d.
-- The current remote HEAD is 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf, whose latest recorded change adds an explicit Library body-index build action.
+- The last production-code baseline is 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf, whose latest production change adds an explicit Library body-index build action. The current branch HEAD may be newer because of documentation-only reconciliation commits; verify it before implementation.
 - The current mechanics reference was reconciled at this baseline and distinguishes implemented, bounded, partial and proposed mechanics.
 - CONTINUATION.md records the latest host verification as 495 tests, zero failures, zero errors and one pre-existing skip, plus a debug APK. This remains host evidence only.
 - The derived body-term index is a bounded candidate mechanism: it contains no authoritative body text or citations, and Ask ARK must re-read candidate articles from the bound archive.
