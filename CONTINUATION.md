@@ -10,6 +10,7 @@ Starting HEAD: `34ff30129b9b2571b6a39577900605c2b4b8798d` on `dev/phase1d`; fetc
 - TESTED (builder host): focused `AcquisitionPresentationTest` passed; full `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 52 test classes, 344 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` succeeded; `git diff --check` clean.
 - DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,294,064 bytes, SHA-256 `0cc041d8ca92896170b0006ade0e870cc57aecbfc8fd5568864b0902f511eeea`. Built with pinned host Gradle because no wrapper is committed.
 - SELF-VERIFIED: checked new UI copy against the conditional Verify/Add branches and confirmed all verification and registration logic remained untouched. No emulator or physical-device smoke run.
+- EMULATOR BLOCKER: `adb devices -l` could not run because `adb` is not installed in this environment. No emulator smoke evidence is available for the live progress or Search → Reader UI transitions.
 - INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
 - NEXT: targeted emulator smoke for the live DownloadManager progress and Search→Reader title handoff; these UI transitions have host-side pure tests but were not exercised on an emulator in this run. Do not claim Phase 1D green or physical acceptance.
 
