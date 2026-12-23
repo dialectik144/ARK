@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
  private var libraryDomain: KnowledgeDomain? = null
  private var searchQuery = ""
  private var searchResult: Pair<ExactEvidenceSelection, QueryOrchestrationResult>? = null
+ private var searchDisplayTitles = SearchDisplayTitles()
  private var searchResultsView: LinearLayout? = null
  private var searchField: EditText? = null
  private var assistantAnswerView: LinearLayout? = null
@@ -224,6 +225,7 @@ class MainActivity : AppCompatActivity() {
   if (page == ArkPage.SEARCH) {
    searchQuery = ""
    searchResult = null
+   searchDisplayTitles.clear()
   }
   if (page == ArkPage.ASK) {
    lastQuestion = ""
@@ -1130,6 +1132,7 @@ class MainActivity : AppCompatActivity() {
    dismissKeyboard(input)
    searchQuery = query
    searchResult = null
+   searchDisplayTitles.clear()
    if (page == ArkPage.SEARCH) recordRecent(query)
    drawSearchResults(results)
    searchArticles(query, results)
@@ -1167,7 +1170,7 @@ class MainActivity : AppCompatActivity() {
       if (busy) return@row
       searchField?.setText(recent)
       searchField?.setSelection(recent.length)
-      searchQuery = recent; searchResult = null
+      searchQuery = recent; searchResult = null; searchDisplayTitles.clear()
       drawSearchResults(results)
       searchArticles(recent, results)
      }
@@ -1205,7 +1208,8 @@ class MainActivity : AppCompatActivity() {
   val savedMatches = filterSavedSources(loadSavedSources(), searchQuery)
   if (matches.isNotEmpty()) results.addView(ui.label("Installed articles", ArkUi.TextRole.SECTION))
   matches.forEach { match ->
-   val card = ui.card(results, match.evidence.source.documentId, match.archiveName)
+   val displayTitle = searchDisplayTitles.titleFor(match.evidence.source)
+   val card = ui.card(results, displayTitle, match.archiveName)
    card.addView(ui.chip("Installed \u00b7 readable", ArkUi.ChipKind.READY))
    val excerpt = match.evidence.text.take(240).dropLastWhile { it.isHighSurrogate() }
    card.addView(ui.label(if (excerpt.length < match.evidence.text.length) excerpt + "\u2026" else excerpt))
@@ -1215,9 +1219,9 @@ class MainActivity : AppCompatActivity() {
      match.evidence.source.packageId,match.evidence.source.revision)
    }
    if (pack != null) card.addView(ui.button("Read article") {
-    openReader(pack, match.evidence.source.documentId, match.evidence.source.documentId)
+    openReader(pack, match.evidence.source.documentId, displayTitle)
    })
-   card.addView(ui.button("Save source") { saveSource(match.evidence.source.documentId, match.archiveName, match.evidence.text) })
+   card.addView(ui.button("Save source") { saveSource(displayTitle, match.archiveName, match.evidence.text) })
   }
   if (matchingPacks.isNotEmpty()) results.addView(ui.label("Pack names", ArkUi.TextRole.SECTION))
   matchingPacks.forEach { pack ->
@@ -1276,13 +1280,16 @@ class MainActivity : AppCompatActivity() {
  private fun searchArticles(query:String,results:LinearLayout) {
   busy=true; status.text="Searching your offline library…"
   worker.execute {
+   val displayTitles = mutableMapOf<SourceRef, String?>()
    val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
     ExactEvidenceArchive(archive.optString("name","Archive")) {
      withInstalledArchive(archive) { source,header,packageId ->
       val found=ZimDirectory.findExact(source,header,query,::titleListingProgress) ?: return@withInstalledArchive null
       val entry=ZimDirectory.resolveRedirect(source,header,found)
       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
-      ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
+      val read = ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
+      displayTitles[read.sourceRef] = entry.title
+      read
      }
     }
    })
@@ -1291,6 +1298,7 @@ class MainActivity : AppCompatActivity() {
     busy=false
     if (searchResultsView === results) {
      searchResult = selection to semantic
+     searchDisplayTitles.replace(displayTitles)
      drawSearchResults(results)
     }
     status.text = ""

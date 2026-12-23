@@ -1,3 +1,18 @@
+# Phase 1D — Preserve article titles across Search → Reader (2026-12-23)
+
+Starting HEAD: `03176942ce2e8fc9d8eae84a46afe4814b45e20c` on `dev/phase1d`; fetched remote matched and the working tree was clean.
+
+- IMPLEMENTED: exact Search results keep their original ZIM path as `SourceRef.documentId` / `EXTRA_ENTRY_PATH`, while the resolved `ZimEntry.title` is carried separately as presentation-only metadata for the result card, Reader toolbar title and saved-source label. A blank title falls back to the unchanged path.
+- STALE-STATE CONTROL: `SearchDisplayTitles` keys by full `SourceRef` (package/revision/document/span); each new search replaces the complete map, and new/recent searches plus leaving Search clear it. No title can leak across package revisions or a prior result.
+- PRESERVED: no changes to `SourceRef`, `EvidenceItem`, evidence text, provenance identity, archive matching, verification, Reader path canonicalization or offline behavior. The smoke fixture currently has title==path, so no stable distinct-title UI assertion was added there.
+- REGRESSION COVERAGE: `SearchPresentationTest` covers distinct title/path, null/blank fallback, full-source identity isolation and stale-state clear/replace behavior.
+- MODEL PIPELINE: MiniMax M3.1 Flash (`opencode-go/minimax-m3.1-flash`) read-only scout found the path/title defect. Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented the bounded slice. DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`) reviewed the actual diff and ran focused tests; no defect found.
+- TESTED (builder host): focused `SearchPresentationTest` + `KnowledgeAndModelLifecycleTest` passed. Full `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 52 test classes, 343 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` succeeded; `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,293,832 bytes, SHA-256 `22c06d1de7622285bbd5e754a175080dc53d02e2e024fb417cba6c0693cf33ed`. Built using the pinned host Gradle install because no wrapper is committed.
+- SELF-VERIFIED: inspected actual Search result + Reader handoff and confirmed exact `documentId` remains the path; display title map is only used for user-facing headings. No emulator/device smoke run.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: correct the Acquire screen copy that currently implies every downloaded pack must be publisher-verified before addition, although checksum-unavailable downloads remain addable with an honest unverified status; add a small regression check if a pure presentation seam is practical.
+
 # Phase 1D — Live, honest Kiwix download progress (2026-12-23)
 
 Starting HEAD: `9a0644cf7a978fda9a3d045481227c576a2ab3ee` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.
