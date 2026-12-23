@@ -1,7 +1,7 @@
 # ARK context index
 
 Status: durable navigation layer for ARK product and engineering context.
-Last curated: 2026-12-23.
+Last curated: 2026-12-24.
 Repository: dialectik144/ARK.
 Target branch: dev/phase1d.
 
@@ -10,6 +10,10 @@ Target branch: dev/phase1d.
 This file is the first routing point for AI agents and contributors. It connects ARK's product intent, architecture, subsystem contracts, roadmap and current evidence without requiring the entire chat history or every document to be loaded for every task.
 
 It is a navigation layer, not proof of implementation. The production source, executable tests, exact-SHA CI and physical-device evidence outrank this file and all other descriptive documents.
+
+## Canonical mechanics reference
+
+docs/ARK_MECHANICS_SPEC.md is the canonical cross-system translation of ARK's product mechanics. It separates current production behaviour from target contracts and resolves conflicts between the north-star product intent, Phase 1D release gates and future feature proposals. It must not be read as proof that target mechanics are implemented.
 
 ## Required startup sequence
 
@@ -57,11 +61,14 @@ A product requirement remains a requirement even when it is not implemented. A d
 The following is a snapshot, not live proof. Re-verify it before relying on it:
 
 - The active work is Phase 1D on dev/phase1d.
-- The last verified baseline before the functional-alpha slice was HEAD d0dcf0fe0035c4aca7f86436566899eb5b582ceb (see CONTINUATION.md for the latest slice evidence).
-- The latest known workflow at curation was run 51333731981, whose build and android-update-smoke jobs passed but whose Android smoke job failed on a smoke scroll-harness timeout; the harness fix and product slice are recorded in CONTINUATION.md.
-- The latest known published release was ark-apk-12 (build 12); the working tree is build 14 and publication awaits exact-SHA CI.
-- Physical Motorola Edge 60 Fusion acceptance was not complete.
-- Checked answers remain bounded by the genuine edition-matched RULESET requirement.
+- The current remote HEAD is 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf, whose latest recorded change adds an explicit Library body-index build action.
+- The current mechanics reference was reconciled at this baseline and distinguishes implemented, bounded, partial and proposed mechanics.
+- CONTINUATION.md records the latest host verification as 495 tests, zero failures, zero errors and one pre-existing skip, plus a debug APK. This remains host evidence only.
+- The derived body-term index is a bounded candidate mechanism: it contains no authoritative body text or citations, and Ask ARK must re-read candidate articles from the bound archive.
+- Ask ARK local output remains an explicitly unverified draft unless the genuine edition-matched RULESET authority path is satisfied.
+- Phase 1D is not green until its exact-SHA smoke, signed update, offline model, regression and Motorola acceptance gates are satisfied or explicitly handed over.
+- Physical Motorola Edge 60 Fusion acceptance remains incomplete unless current evidence says otherwise.
+- The next product expansion after Phase 1D is the grounded knowledge-to-action loop, followed by regional relevance, acquisition recovery, index/retrieval quality, model lifecycle, preparedness linkage and portability.
 
 ## Context rules
 
