@@ -464,6 +464,80 @@ class MainActivity : AppCompatActivity() {
   return cleared
  }
 
+ private fun loadPreparednessActions(): List<PreparednessAction> =
+  PreparednessActionRules.decode(readinessPrefs.getString(PreparednessActionRules.KEY_ACTIONS, null))
+
+ private fun savePreparednessActions(actions: List<PreparednessAction>): Boolean =
+  readinessPrefs.edit()
+   .putString(PreparednessActionRules.KEY_ACTIONS, PreparednessActionRules.encode(actions))
+   .commit()
+
+ private fun confirmPreparednessAction(
+  initialTitle: String,
+  defaultDomain: PreparednessDomain,
+  source: ActionSourceBinding?
+ ) {
+  var selectedDomain = defaultDomain
+  val cleanSource = PreparednessActionRules.cleanSource(source)
+  bottomSheet(
+   "Confirm preparedness action",
+   "Review and edit before saving. Saved actions are user-confirmed and stored only on this device. AI drafts never save or complete actions automatically."
+  ) { box, sheet ->
+   if (cleanSource != null) {
+    box.addView(ui.label(
+     "Evidence source: " + cleanSource.articleTitle + " · " + cleanSource.packageId + " (" + cleanSource.revision.take(12) + "…)",
+     ArkUi.TextRole.MUTED
+    ))
+   } else {
+    box.addView(ui.label("User-authored action · no linked archive source.", ArkUi.TextRole.MUTED))
+   }
+   box.addView(ui.label("Action", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+   val titleField = ui.field("What do you plan to do?", initialTitle)
+   box.addView(titleField)
+   box.addView(ui.label("Notes (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+   val notesField = ui.multilineField("Optional household notes or reminder", "", 2)
+   box.addView(notesField)
+   val domainLabel = ui.label("Preparedness domain: " + selectedDomain.label, ArkUi.TextRole.SUPPORTING)
+   box.addView(domainLabel)
+   box.addView(ui.button("Change domain") {
+    val domains = PreparednessDomain.entries
+    val labels = domains.map { it.label }.toTypedArray()
+    android.app.AlertDialog.Builder(this)
+     .setTitle("Preparedness domain")
+     .setItems(labels) { _, which ->
+      selectedDomain = domains[which]
+      domainLabel.text = "Preparedness domain: " + selectedDomain.label
+     }
+     .show()
+   })
+   val feedback = ui.label("", ArkUi.TextRole.MUTED)
+   box.addView(feedback)
+   box.addView(ui.button("Confirm and save action", primary = true) {
+    val created = PreparednessActionRules.createConfirmed(
+     id = java.util.UUID.randomUUID().toString(),
+     title = titleField.text.toString(),
+     notes = notesField.text.toString(),
+     domain = selectedDomain,
+     source = cleanSource,
+     confirmedAt = System.currentTimeMillis()
+    )
+    if (created == null) {
+     feedback.text = "Enter an action title before saving."
+     return@button
+    }
+    val updated = PreparednessActionRules.add(loadPreparednessActions(), created)
+    if (!savePreparednessActions(updated)) {
+     feedback.text = "Could not save this action to device storage."
+     return@button
+    }
+    sheet.dismiss()
+    report("Confirmed action saved to Preparedness.")
+    if (page == ArkPage.PREPAREDNESS) render()
+   })
+   box.addView(ui.button("Cancel") { sheet.dismiss() })
+  }
+ }
+
   private fun loadUserProfile(): UserProfile {
    if (profilePersistenceUnconfirmed) return profileBeforeUnconfirmedSave ?: UserProfile()
    return UserProfileRules.fromPrefs(
@@ -1443,12 +1517,71 @@ class MainActivity : AppCompatActivity() {
   suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
   suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
 
+  val confirmedActions = loadPreparednessActions()
+  val actionSummary = PreparednessActionRules.summarize(confirmedActions)
+  val actionsCard = ui.card(body, "Confirmed actions", actionSummary.detail)
+  actionsCard.addView(ui.chip(
+   actionSummary.headline,
+   if (actionSummary.total > 0 && actionSummary.openCount == 0) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL
+  ))
+  val readyArchiveList = readyPacks()
+  confirmedActions.forEach { action ->
+   actionsCard.addView(ui.label(action.title + " · " + action.domain.label, ArkUi.TextRole.SECTION).apply {
+    setPadding(0, ui.dp(10), 0, ui.dp(2))
+   })
+   actionsCard.addView(ui.chip(
+    if (action.status == PreparednessActionStatus.COMPLETED) "Completed · user-confirmed" else "Confirmed · open",
+    if (action.status == PreparednessActionStatus.COMPLETED) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL
+   ))
+   if (action.notes.isNotBlank()) actionsCard.addView(ui.label(action.notes, ArkUi.TextRole.SUPPORTING))
+   action.source?.let { src ->
+    actionsCard.addView(ui.label("Source: " + src.articleTitle + " · " + src.packageId, ArkUi.TextRole.MUTED))
+    val matchedPack = readyArchiveList.firstOrNull { archive ->
+     KnowledgeIdentity.matchesArchive(
+      archive.optString("packageId"),
+      archive.optString("contentSha256"),
+      src.packageId,
+      src.revision
+     )
+    }
+    if (matchedPack != null) {
+     actionsCard.addView(ui.button("Read source") { openReader(matchedPack, src.documentId, src.articleTitle) })
+    } else {
+     actionsCard.addView(ui.label(
+      "Original source edition (" + src.packageId + " · " + src.revision.take(12) + "…) is not currently installed.",
+      ArkUi.TextRole.MUTED
+     ))
+    }
+   }
+   if (action.status == PreparednessActionStatus.CONFIRMED) {
+    actionsCard.addView(ui.button("Mark completed") {
+     val updated = PreparednessActionRules.markCompleted(loadPreparednessActions(), action.id, System.currentTimeMillis())
+     if (savePreparednessActions(updated)) { report("Action marked completed."); render() }
+     else report("Could not update action on device storage.")
+    })
+   } else {
+    actionsCard.addView(ui.button("Reopen action") {
+     val updated = PreparednessActionRules.markConfirmed(loadPreparednessActions(), action.id)
+     if (savePreparednessActions(updated)) { report("Action reopened."); render() }
+     else report("Could not update action on device storage.")
+    })
+   }
+   actionsCard.addView(ui.button("Remove action") {
+    val updated = PreparednessActionRules.remove(loadPreparednessActions(), action.id)
+    if (savePreparednessActions(updated)) { report("Action removed."); render() }
+    else report("Could not remove action from device storage.")
+   })
+  }
+  actionsCard.addView(ui.button("Add confirmed action") {
+   confirmPreparednessAction("", PreparednessDomain.SAFETY, null)
+  })
+
   body.addView(ui.label("What you have, what is missing", ArkUi.TextRole.SECTION))
   body.addView(ui.label("Supplies you recorded and knowledge installed on this device, domain by domain. Coverage lines are planning estimates, not safe rations.", ArkUi.TextRole.MUTED))
   val domainsCard = ui.card(body, "Readiness domains", "Each domain links to its supplies list and offline knowledge sources.")
   val coverageByCategory = coverage.associateBy { it.category }
-  val readyNames = readyPacks().map { it.optString("name") }
-  preparednessStates(supplies, readyNames, plan).forEach { state ->
+  val readyNames = readyArchiveList.map { it.optString("name") }
+  preparednessStates(supplies, readyNames, plan, confirmedActions).forEach { state ->
    val domain = state.domain
    domainsCard.addView(ui.label(domain.label + " \u2014 " + state.label, ArkUi.TextRole.SECTION).apply { setPadding(0, ui.dp(10), 0, ui.dp(0)) })
    domainsCard.addView(ui.label(domain.blurb, ArkUi.TextRole.MUTED))
@@ -2184,6 +2317,12 @@ class MainActivity : AppCompatActivity() {
    })
    excerptCard.addView(ui.button("Save source") {
     saveSource(excerpt.articleTitle.ifBlank { excerpt.source.documentId }, excerpt.source.packageId, excerpt.text)
+   })
+   excerptCard.addView(ui.button("Save action") {
+    val binding = PreparednessActionRules.sourceFromExcerpt(excerpt)
+    val articleLabel = excerpt.articleTitle.ifBlank { excerpt.source.documentId }
+    val defaultDomain = PreparednessActionRules.suggestedDomainFor(articleLabel, excerpt.source.packageId)
+    confirmPreparednessAction("Review: " + articleLabel, defaultDomain, binding)
    })
    val pack = archives.firstOrNull { archive ->
     KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
