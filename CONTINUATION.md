@@ -1,3 +1,21 @@
+# Field Desk confirmed-action composition & supply linkage (implementation checkpoint, 2026-12-23)
+
+- STARTING STATE: `dev/phase1d` at `30ea7d241dc1aa134894818963772ab4caab3243`, clean and equal to `origin/dev/phase1d`.
+- OBJECTIVE: complete the remaining preparedness-linkage and Field Desk composition items (`docs/ARK_ROADMAP.md` §NEXT item 6, `docs/ARK_MECHANICS_SPEC.md` §13 & §17 items 7–8) so open user-confirmed actions surface honestly on the Home Field Desk and link directly to their matching supply category in Preparedness without inferring stocked supplies or completed work.
+- IMPLEMENTED:
+  - Extended `app/src/main/java/org/dialectik/ark/FieldDesk.kt`: added optional `openConfirmedActions: Int = 0` to `FieldDeskInput`, surfaced open confirmed-action counts in `fieldDeskSummary` detail without inflating `needsAttentionCount`, and added pure `fieldDeskPreparednessSubtitle(supplyCount, planStatus, openActions)`.
+  - Updated `app/src/main/java/org/dialectik/ark/MainActivity.kt`:
+    - `fieldDeskInput()` now supplies live open confirmed-action count.
+    - `renderHome()` uses `fieldDeskPreparednessSubtitle` on the Preparedness quick tile and renders a compact `Next confirmed actions` card (only when open user-confirmed actions exist, leaving fresh-install Home layout untouched) listing up to 3 open actions with domain and linked source title plus an `Open preparedness` button.
+    - `renderPreparedness()` adds a direct `Check <domain> supplies` shortcut on each confirmed action whose domain maps to a `SupplyCategory`, navigating straight to the filtered Supplies screen without mutating or inventing inventory.
+- TESTED (host):
+  - Focused: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --tests 'org.dialectik.ark.FieldDeskTest' --tests 'org.dialectik.ark.PreparednessActionTest' --no-daemon` — BUILD SUCCESSFUL (+2 new tests in `FieldDeskTest` verifying open confirmed actions appear in `fieldDeskSummary` without incrementing `needsAttentionCount` and `fieldDeskPreparednessSubtitle` combines supplies, open actions and plan status honestly).
+  - Full: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon` — BUILD SUCCESSFUL: 63 classes, 518 tests, 0 failures, 0 errors, 1 pre-existing skipped (`ModernZimFormatTest`).
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,596,220 bytes, SHA-256 `91aabe8223ebb2e6fbe8f678e53df73b9e81412d2d4ffbd0cf0a0140c807232b`.
+- CONFIDENCE: IMPLEMENTED, locally TESTED, and builder SELF-VERIFIED. INDEPENDENTLY AUDITED: **NO** for this slice. PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D remains **NOT GREEN**.
+- CHANGED FILES: `app/src/main/java/org/dialectik/ark/FieldDesk.kt`, `app/src/main/java/org/dialectik/ark/MainActivity.kt`, `app/src/test/java/org/dialectik/ark/FieldDeskTest.kt`, `CONTINUATION.md`.
+- NEXT: confirm exact-SHA GitHub Actions CI passes end-to-end (`build`, `Deterministic Android smoke`, `android-update-smoke`, `publish-phase1d-apk`) and complete physical Motorola Edge 60 Fusion acceptance.
+
 # Storage-aware Kiwix pack recommendations & low-storage preflight (implementation checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` at `3cb3793d26a2b20c1b57a9a7097da24581aec341`, clean and equal to `origin/dev/phase1d`.

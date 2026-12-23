@@ -352,7 +352,8 @@ class MainActivity : AppCompatActivity() {
    modelDamaged = inspection.state == InstalledModelState.DAMAGED ||
     (inspection.state == InstalledModelState.METADATA_ONLY && inspection.model?.sha256 == modelCheckFailedSha),
    regionConfigured = currentRegion() != "Global",
-   checkingAvailable = checkingStatus() == AnswerCheckingStatus.AVAILABLE
+   checkingAvailable = checkingStatus() == AnswerCheckingStatus.AVAILABLE,
+   openConfirmedActions = loadPreparednessActions().count { it.status == PreparednessActionStatus.CONFIRMED }
   )
  }
 
@@ -1047,7 +1048,7 @@ class MainActivity : AppCompatActivity() {
     navigate(if (inspection.model == null) ArkPage.SETUP else ArkPage.ASK)
    },
    ArkUi.QuickAction(R.drawable.ic_shield, "Preparedness",
-    if (supplyCount > 0) "$supplyCount supplies · " + planStatus.headline else planStatus.headline) {
+    fieldDeskPreparednessSubtitle(supplyCount, planStatus, input.openConfirmedActions)) {
     navigate(ArkPage.PREPAREDNESS)
    },
    ArkUi.QuickAction(R.drawable.ic_add, "Add knowledge",
@@ -1076,6 +1077,20 @@ class MainActivity : AppCompatActivity() {
      openReader(pack, ReaderContinuity.canonicalArticlePath(mark.url), mark.title)
     })
    }
+  }
+
+  val openActions = loadPreparednessActions().filter { it.status == PreparednessActionStatus.CONFIRMED }
+  if (openActions.isNotEmpty()) {
+   ui.sectionHeader(body, "Next confirmed actions")
+   val nextCard = ui.card(body,
+    openActions.size.toString() + " confirmed " + (if (openActions.size == 1) "action open" else "actions open"),
+    "User-confirmed actions stored on this device. Review linked sources or update supplies in Preparedness.")
+   openActions.take(3).forEach { action ->
+    val line = action.title + " · " + action.domain.label +
+     (action.source?.let { " · Source: " + it.articleTitle } ?: "")
+    nextCard.addView(ui.label(line, ArkUi.TextRole.SUPPORTING))
+   }
+   nextCard.addView(ui.button("Open preparedness") { navigate(ArkPage.PREPAREDNESS) })
   }
 
   val totalBytes = archives.sumOf { it.optLong("contentBytes", 0) }
@@ -1727,6 +1742,12 @@ class MainActivity : AppCompatActivity() {
       ArkUi.TextRole.MUTED
      ))
     }
+   }
+   action.domain.supplyCategory?.let { cat ->
+    actionsCard.addView(ui.button("Check " + action.domain.label + " supplies") {
+     supplyQuery = cat.label
+     navigate(ArkPage.SUPPLIES)
+    })
    }
    if (action.status == PreparednessActionStatus.CONFIRMED) {
     actionsCard.addView(ui.button("Mark completed") {

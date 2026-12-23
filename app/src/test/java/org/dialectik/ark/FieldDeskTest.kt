@@ -172,4 +172,29 @@ class FieldDeskTest {
   assertTrue(packMatchesQuery("Anything", ""))
   assertFalse(packMatchesQuery("Wikipedia English", "wiki french"))
  }
+
+ @Test fun fieldDeskSummarySurfacesOpenConfirmedActionsWithoutInflatingAttentionCount() {
+  val base = FieldDeskInput(
+   readyPacks = 1, verifiedPacks = 1, packsNeedingAttention = 0,
+   activeDownloads = 0, blockedDownloads = 0, completedUnverifiedDownloads = 0,
+   modelAbsent = false, modelDamaged = false, regionConfigured = true, checkingAvailable = false,
+   openConfirmedActions = 2
+  )
+  val summary = fieldDeskSummary(base)
+  assertEquals(0, summary.needsAttentionCount)
+  assertTrue(summary.detail.contains("2 confirmed actions open"))
+
+  val single = fieldDeskSummary(base.copy(openConfirmedActions = 1))
+  assertTrue(single.detail.contains("1 confirmed action open"))
+
+  val none = fieldDeskSummary(base.copy(openConfirmedActions = 0))
+  assertFalse(none.detail.contains("confirmed action"))
+ }
+
+ @Test fun fieldDeskPreparednessSubtitleCombinesSuppliesOpenActionsAndPlanHonestly() {
+  val emptyPlan = EmergencyPlanRules.status(EmergencyPlan())
+  assertEquals("No emergency plan yet", fieldDeskPreparednessSubtitle(0, emptyPlan, 0))
+  assertEquals("3 supplies · 2 open actions · No emergency plan yet", fieldDeskPreparednessSubtitle(3, emptyPlan, 2))
+  assertEquals("1 open action · No emergency plan yet", fieldDeskPreparednessSubtitle(0, emptyPlan, 1))
+ }
 }

@@ -75,7 +75,8 @@ data class FieldDeskInput(
  val modelAbsent: Boolean,
  val modelDamaged: Boolean,
  val regionConfigured: Boolean,
- val checkingAvailable: Boolean
+ val checkingAvailable: Boolean,
+ val openConfirmedActions: Int = 0
 )
 
 data class FieldDeskSummary(val headline: String, val detail: String, val needsAttentionCount: Int)
@@ -102,12 +103,26 @@ fun fieldDeskSummary(input: FieldDeskInput): FieldDeskSummary {
   else if (input.verifiedPacks > 0) "${input.readyPacks} packs ready offline · ${input.verifiedPacks} verified"
   else "${input.readyPacks} packs ready offline"
  bits += aiLine
+ if (input.openConfirmedActions > 0) {
+  bits += "${input.openConfirmedActions} confirmed " + if (input.openConfirmedActions == 1) "action open" else "actions open"
+ }
  if (input.blockedDownloads > 0) bits += "${input.blockedDownloads} download blocked — view alternatives"
  if (input.completedUnverifiedDownloads > 0) bits += "${input.completedUnverifiedDownloads} downloaded — verify to add"
  if (input.packsNeedingAttention > 0) bits += "${input.packsNeedingAttention} packs need reconnecting"
  if (!input.regionConfigured) bits += "Set your region to see relevant emergency sources"
  return FieldDeskSummary(headline, bits.joinToString(" · "), attention)
 }
+
+/** Honest subtitle for the Home Preparedness tile combining actual supplies, plan status and open confirmed actions. */
+fun fieldDeskPreparednessSubtitle(
+ supplyCount: Int,
+ planStatus: EmergencyPlanStatus,
+ openActions: Int
+): String = buildList {
+ if (supplyCount > 0) add("$supplyCount supplies")
+ if (openActions > 0) add("$openActions open " + if (openActions == 1) "action" else "actions")
+ add(planStatus.headline)
+}.joinToString(" · ")
 
 /** Emergency number for the configured region; 112 is the GSM default elsewhere. */
 fun emergencyNumberForRegion(region: String): String = when {
