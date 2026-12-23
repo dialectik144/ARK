@@ -1,3 +1,19 @@
+# Phase 1D — Cancellable structural revalidation before Library registration (2026-12-23)
+
+Starting HEAD: `5b090b2892b4338442667d90d80e7563806e0d79` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.
+
+- IMPLEMENTED: after a user chooses Add to Library, `inspect()` now shows real bytes scanned and a known total when available while `BoundZimArchive.open` performs its existing full digest/chunk scan. The user can cancel during that scan. Cancellation returns false through the existing callback and fails closed; the UI reports that the file was not added.
+- PRESERVED: the same publisher fingerprint is passed to `BoundZimArchive.open`; exact byte/hash comparison and structural checks are unchanged. Chunk index storage and archive registration happen only after the scan, structure probe and metadata construction succeed and cancellation has been checked. A canceled scan leaves the downloaded task and prior publisher-verified status retryable; it never creates Library readiness.
+- RACE HARDENING: cancellation is accepted only while the structural scan is active. A cancel request before scan completion is checked before index storage; after completion the UI shows finalization instead. Queued progress updates are ignored after cancellation, so they cannot overwrite the cancel state.
+- DOCUMENTED: `docs/DOWNLOAD_VERIFICATION.md` records real scan progress, cancellation and fail-closed registration.
+- REGRESSION COVERAGE: `BoundZimArchiveTest.cancellingProgressCallbackAbortsScanAndProducesNoArchive` cancels after real 16 MiB progress and asserts the scan throws before returning a bound archive.
+- MODEL PIPELINE: MiniMax M3.1 Flash (`opencode-go/minimax-m3.1-flash`) read-only scout identified the frozen structural scan as the smallest missing post-download link. Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented the bounded UI wiring/test/doc change. DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`) reviewed actual diff and focused test, finding a cancellation/index-store race and late-progress UI race. Luna fixed both and removed message-string-based cancellation detection.
+- TESTED (builder host): focused `BoundZimArchiveTest` passed; full `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 52 test classes, 345 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` succeeded; `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,295,543 bytes, SHA-256 `7e11b11c094e68988e285e6bcf782d05fbb1140a4d421ffdf14d51c81621da58`. Built with pinned host Gradle because no wrapper is committed.
+- SELF-VERIFIED: inspected ordering: scan and fingerprint comparison → cancellation gate → header/metadata → index store → UI registration. Confirmed verification labels, publisher fingerprint and existing registration are unchanged. No emulator/device smoke run.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: emulator smoke of the download → verify → cancellable structural registration → Library → Reader/Search journey; this environment previously lacked `adb`. Do not claim Phase 1D green or physical acceptance.
+
 # Phase 1D — Honest conditional publisher-verification guidance (2026-12-23)
 
 Starting HEAD: `34ff30129b9b2571b6a39577900605c2b4b8798d` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.

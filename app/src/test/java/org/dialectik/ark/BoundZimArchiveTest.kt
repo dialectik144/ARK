@@ -1,6 +1,7 @@
 package org.dialectik.ark
 
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import org.junit.Assert.*
 import org.junit.Rule
@@ -107,6 +108,23 @@ class BoundZimArchiveTest {
    assertThrows(IllegalArgumentException::class.java) { BoundZimArchive.open(source,first.fingerprint,hashes.dropLast(1)) }
    assertThrows(IllegalArgumentException::class.java) { BoundZimArchive.open(source,null,hashes) }
   }
+ }
+
+ @Test fun cancellingProgressCallbackAbortsScanAndProducesNoArchive() {
+  val file=storage.newFile("cancel.zim")
+  file.writeBytes(ByteArray(17*1024*1024+7) { 1 })
+  val fingerprint=readFile(file) { BoundZimArchive.open(it).fingerprint }
+  val seen=mutableListOf<Pair<Long,Long>>()
+  readFile(file) { source ->
+   val failure=assertThrows(IOException::class.java) {
+    BoundZimArchive.open(source,fingerprint,null) { position,total ->
+     seen+=position to total
+     position==0L
+    }
+   }
+   assertEquals("Archive validation cancelled.",failure.message)
+  }
+  assertEquals(listOf(0L to fingerprint.bytes,16*1024*1024L to fingerprint.bytes),seen)
  }
 
  private fun <T> readFile(file:File,read:(RandomAccessSource)->T):T =

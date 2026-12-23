@@ -2678,27 +2678,83 @@ class MainActivity : AppCompatActivity() {
   integrity:String="unverified",publisherFingerprint:ArchiveFingerprint?=null,downloadTitle:String?=null,
   localPath:String?=null,downloadId:Long?=null
  ) {
-  busy=true; status.text="Checking knowledge pack…"
+  busy=true; cancelVerification=false; status.text="Checking knowledge pack…"
+  val scanActive=java.util.concurrent.atomic.AtomicBoolean(true)
+  val dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Checking knowledge pack")
+   .setMessage("Scanning the file. Large packs can take a few minutes.")
+   .setCancelable(false).setNegativeButton("Cancel",null).create()
+  dialog.show()
+  dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener { button ->
+   if(scanActive.get()) {
+    cancelVerification=true
+    status.text="Cancellation requested…"
+    dialog.setMessage("Cancellation requested. The file will not be added.")
+   } else {
+    dialog.setMessage("Archive scan complete. Finishing Library registration…")
+   }
+   button.isEnabled=false
+  }
   worker.execute {
-   val result=runCatching {
-    require(integrity!="publisher-verified" || publisherFingerprint!=null) { BoundZimArchive.REVALIDATION_REQUIRED }
-    val (header,fingerprint)=SafRandomAccessSource(contentResolver,uri).use { source ->
-     val bound=BoundZimArchive.open(source,publisherFingerprint)
-     val header=bound.header
-     ArchiveVerificationIndex.store(filesDir,bound.fingerprint,bound.chunkHashesSnapshot())
-     header to bound.fingerprint
+   val result=try {
+    runCatching {
+     require(integrity!="publisher-verified" || publisherFingerprint!=null) { BoundZimArchive.REVALIDATION_REQUIRED }
+     val knownTotal=publisherFingerprint?.bytes ?: downloadedBytes(uri) ?: runCatching {
+      contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)?.use { if(it.moveToFirst() && !it.isNull(0)) it.getLong(0).takeIf { size -> size>0 } else null }
+     }.getOrNull()
+     var lastProgressAt=0L
+     val (header,fingerprint,chunkHashes)=SafRandomAccessSource(contentResolver,uri).use { source ->
+      val bound=try {
+       BoundZimArchive.open(source,publisherFingerprint,null) { position,total ->
+        if(cancelVerification || Thread.currentThread().isInterrupted) false
+        else {
+         val now=android.os.SystemClock.elapsedRealtime()
+         if(position>0 && now-lastProgressAt<500) true
+         else {
+          lastProgressAt=now
+          val known=total.takeIf { it>0 } ?: knownTotal
+          val text=if(known!=null && known>0) "Checking knowledge pack: "+formatBytes(position)+" of "+formatBytes(known)+" scanned…"
+           else "Checking knowledge pack: "+formatBytes(position)+" scanned…"
+          runOnUiThread {
+           if(!isDestroyed && !cancelVerification && dialog.isShowing) {
+            status.text=text
+            dialog.setMessage(text)
+           }
+          }
+          true
+         }
+        }
+       }
+      } finally {
+       scanActive.set(false)
+      }
+      if(cancelVerification || Thread.currentThread().isInterrupted) throw java.io.IOException("Archive validation cancelled.")
+      runOnUiThread {
+       if(!isDestroyed && dialog.isShowing) {
+        dialog.setMessage("Archive scan complete. Finishing Library registration…")
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).isEnabled=false
+       }
+      }
+      Triple(bound.header,bound.fingerprint,bound.chunkHashesSnapshot())
+     }
+     var displayName=uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: "Knowledge pack"
+     contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) displayName=it.getString(0) ?: displayName }
+     val resolvedPackageId=packageId ?: KnowledgeIdentity.importedArchivePackageId(displayName,header.archiveId)
+     val archive=JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: displayName).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",resolvedPackageId).put("archiveId",header.archiveId).put("integrity",integrity)
+      .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
+      .put("localPath",localPath ?: "").put("downloadId",downloadId ?: -1L)
+     if(cancelVerification || Thread.currentThread().isInterrupted) throw java.io.IOException("Archive validation cancelled.")
+     ArchiveVerificationIndex.store(filesDir,fingerprint,chunkHashes)
+     archive
     }
-    var displayName=uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: "Knowledge pack"
-    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) displayName=it.getString(0) ?: displayName }
-    val resolvedPackageId=packageId ?: KnowledgeIdentity.importedArchivePackageId(displayName,header.archiveId)
-    JSONObject().put("uri",uri.toString()).put("name",downloadTitle ?: displayName).put("format",header.format).put("entries",header.entries).put("managed",managed).put("packageId",resolvedPackageId).put("archiveId",header.archiveId).put("integrity",integrity)
-     .put("contentBytes",fingerprint.bytes).put("contentSha256",fingerprint.sha256)
-     .put("localPath",localPath ?: "").put("downloadId",downloadId ?: -1L)
+   } finally {
+    scanActive.set(false)
    }
    runOnUiThread {
     if(!isDestroyed) {
-     busy=false
-     result.onSuccess { a ->
+     dialog.dismiss(); busy=false
+     if(cancelVerification) {
+      status.text="Checking cancelled. The file was not added to the library."
+     } else result.onSuccess { a ->
       try {
        var retained=false
        if(persistRequested) retained=runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); true }.getOrDefault(false)
