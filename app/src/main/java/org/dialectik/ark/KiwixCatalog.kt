@@ -120,6 +120,16 @@ object KiwixOpdsParser {
         val direct=if(metalink) URI(uri.scheme,uri.authority,uri.path.removeSuffix(".meta4"),null,null) else uri
         val checksum=links.mapNotNull { downloadUri(it.getAttribute("href")) }
             .firstOrNull { it.path==direct.path+".sha256" && it.host==direct.host }?.toString()
+        // OPDS may advertise a direct .zim link instead of its .zim.meta4
+        // descriptor. On Kiwix hosts the descriptor exists beside the file
+        // and carries the exact size + publisher SHA-256; resolve it before
+        // presenting download confirmation so packs verify against the
+        // publisher record instead of downloading unverified.
+        val metalinkUrl=when {
+            metalink -> uri.toString()
+            direct.host?.endsWith(".kiwix.org") == true -> direct.toString()+".meta4"
+            else -> null
+        }
         // Kiwix reuses <name> across flavours and dates (for example
         // wikipedia_en_all nopic/maxi). The exact archive filename uniquely
         // identifies the edition, flavour and snapshot being installed.
@@ -128,7 +138,7 @@ object KiwixOpdsParser {
             ?: text(entry,"name")?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
             ?: return null
         return KiwixCatalogEntry(id,title,summary,link.getAttribute("length").toLongOrNull()?.takeIf { it>0 },
-            direct.toString(),checksum,uri.toString().takeIf { metalink },
+            direct.toString(),checksum,metalinkUrl,
             packageId=KnowledgeIdentity.kiwixPackageIdForEdition(edition))
     }
 
