@@ -87,4 +87,62 @@ class EmergencyPlanTest {
   assertEquals("", clean.medicalNeeds)
   assertEquals(99L, clean.updatedAt)
  }
+
+ @Test fun emptyPlanDisplayHasNoFieldsFromDefaults() {
+  val display = EmergencyPlanRules.display(EmergencyPlan())
+  assertTrue(display.isEmpty)
+  assertEquals(emptyList<EmergencyPlanDisplayField>(), display.fields)
+ }
+
+ @Test fun partialPlanDisplayShowsOnlyPopulatedFieldsWithStableLabels() {
+  val display = EmergencyPlanRules.display(EmergencyPlan(
+   meetingPlace = "Community hall",
+   localContact = "Alex 0400 000 000"
+  ))
+  assertFalse(display.isEmpty)
+  assertEquals(
+   listOf(
+    EmergencyPlanDisplayField("Meeting place", "Community hall"),
+    EmergencyPlanDisplayField("Local emergency contact", "Alex 0400 000 000")
+   ),
+   display.fields
+  )
+ }
+
+ @Test fun fullPlanDisplayShowsAllEnteredFieldsIncludingNotes() {
+  val display = EmergencyPlanRules.display(EmergencyPlan(
+   meetingPlace = "Community hall",
+   outOfAreaContact = "Sam 0400 111 222",
+   localContact = "Alex 0400 000 000",
+   medicalNeeds = "Wheelchair access to side entrance",
+   evacuationNotes = "Northern route\nMeet at hall"
+  ))
+  assertEquals(
+   listOf(
+    EmergencyPlanDisplayField("Meeting place", "Community hall"),
+    EmergencyPlanDisplayField("Out-of-area contact", "Sam 0400 111 222"),
+    EmergencyPlanDisplayField("Local emergency contact", "Alex 0400 000 000"),
+    EmergencyPlanDisplayField("Medical or access needs", "Wheelchair access to side entrance"),
+    EmergencyPlanDisplayField("Evacuation notes", "Northern route\nMeet at hall")
+   ),
+   display.fields
+  )
+ }
+
+ @Test fun whitespaceOnlyFieldsAndUnenteredNotesAreOmittedFromDisplay() {
+  val display = EmergencyPlanRules.display(EmergencyPlan(
+   meetingPlace = "   ",
+   outOfAreaContact = "\n\t ",
+   medicalNeeds = "  Insulin in fridge  ",
+   evacuationNotes = " \n\n "
+  ))
+  assertEquals(
+   listOf(EmergencyPlanDisplayField("Medical or access needs", "Insulin in fridge")),
+   display.fields
+  )
+  // Notes appear only if actually entered.
+  val withoutNotes = EmergencyPlanRules.display(EmergencyPlan(meetingPlace = "Hall"))
+  assertEquals(listOf("Meeting place"), withoutNotes.fields.map { it.label })
+  assertTrue(EmergencyPlanRules.display(EmergencyPlan(evacuationNotes = "  \n ")).isEmpty)
+ }
 }

@@ -424,6 +424,15 @@ class MainActivity : AppCompatActivity() {
   val plan = loadEmergencyPlan()
   val planStatus = EmergencyPlanRules.status(plan)
   val planCard = ui.card(body, "Household emergency plan", EmergencyPlanRules.summary(plan) + " " + planStatus.detail)
+  val display = EmergencyPlanRules.display(plan)
+  if (display.isEmpty) {
+   planCard.addView(ui.label("No saved details yet. Add them in your emergency plan.", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  } else {
+   display.fields.forEach { field ->
+    planCard.addView(ui.label(field.label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+    planCard.addView(ui.label(field.value, ArkUi.TextRole.BODY))
+   }
+  }
   planCard.addView(ui.chip(
    when {
     planStatus.ready -> "Plan ready"

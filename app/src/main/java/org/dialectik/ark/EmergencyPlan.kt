@@ -15,6 +15,17 @@ data class EmergencyPlan(
  val updatedAt: Long = 0L
 )
 
+data class EmergencyPlanDisplayField(
+ val label: String,
+ val value: String
+)
+
+data class EmergencyPlanDisplay(
+ val fields: List<EmergencyPlanDisplayField>
+) {
+ val isEmpty: Boolean get() = fields.isEmpty()
+}
+
 data class EmergencyPlanStatus(
  val recordedFields: Int,
  val totalFields: Int,
@@ -94,6 +105,26 @@ object EmergencyPlanRules {
    status.recordedFields > 0 -> "Plan started · ${status.recordedFields} of ${status.totalFields} fields recorded."
    else -> "No plan yet · add contacts and a meeting place."
   }
+ }
+
+ /**
+  * Read-only projection for the Emergency surface: only fields the user
+  * actually entered (after the same cleaning applied on save), in stable
+  * label order. Blank fields and unentered notes are omitted; nothing is
+  * invented from defaults.
+  */
+ fun display(plan: EmergencyPlan): EmergencyPlanDisplay {
+  val candidates = listOf(
+   "Meeting place" to cleanField(plan.meetingPlace),
+   "Out-of-area contact" to cleanField(plan.outOfAreaContact),
+   "Local emergency contact" to cleanField(plan.localContact),
+   "Medical or access needs" to cleanField(plan.medicalNeeds),
+   "Evacuation notes" to cleanNotes(plan.evacuationNotes)
+  )
+  return EmergencyPlanDisplay(
+   candidates.filter { it.second.isNotBlank() }
+    .map { EmergencyPlanDisplayField(it.first, it.second) }
+  )
  }
 
  fun sanitized(plan: EmergencyPlan, updatedAt: Long): EmergencyPlan = EmergencyPlan(

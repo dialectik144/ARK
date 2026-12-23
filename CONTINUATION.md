@@ -1,3 +1,18 @@
+# Phase 1D — Read saved household details on the Emergency surface (2026-12-23)
+
+Starting HEAD: `fadaa73d22ec41385e102c5f0b79e838d4590033` on `dev/phase1d` (the Preparedness Safety-domain slice was pushed before this work; initial working tree clean).
+
+- IMPLEMENTED: the Emergency page now renders a read-only “Household emergency plan” section from a pure `EmergencyPlanRules.display()` projection. It shows populated user-entered values in stable label order and omits blank fields; an empty plan says “No saved details yet. Add them in your emergency plan.” The existing Open emergency plan action remains the edit route.
+- PRESERVED: no new persistence or sharing/export path; existing synchronous local save, editor, emergency call/service warning, and plan status remain unchanged. Display values use the same cleaning rules as save/load and are not invented.
+- DOCUMENTED: `docs/READINESS_MAP.md` now records the read-only Emergency-page card and edit boundary.
+- REGRESSION COVERAGE: `EmergencyPlanTest` covers empty/default, partial, full-with-notes and whitespace/blank-notes display projections.
+- MODEL PIPELINE: Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented this bounded UI slice based on the MiniMax scout’s recommendation; Luna inspected and verified the actual diff. No additional specialist review was needed for this low-scope display projection.
+- TESTED (builder host): `/tmp/ark-tools/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --no-daemon -Pandroid.aapt2FromMavenOverride=/tmp/ark-tools/android-sdk/build-tools/35.0.0/aapt2` — BUILD SUCCESSFUL; 51 test classes, 336 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` also BUILD SUCCESSFUL; `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,289,713 bytes, SHA-256 `be82a7036dfc54cbf5951468ecd0fa4567d78d2088f599a8026764d3201211f1`. Built with pinned host Gradle because no Gradle wrapper is committed.
+- SELF-VERIFIED: checked that only populated values are projected/rendered, empty state is explicit, and no save/export/share or emergency-call behavior was changed. No emulator or physical-device smoke was run.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: no further independent product slice was selected from the bounded scout findings; plan backup/export remains later roadmap scope and physical target-device acceptance is an owner/device gate. Do not claim Phase 1D green.
+
 # Phase 1D — Preparedness Safety domain reflects the saved household plan (2026-12-23)
 
 Starting HEAD: `d28faa745a723c1a4441bee789b5ff35578f37b5` on `dev/phase1d`; fetched `origin/dev/phase1d` matched at start and the working tree was clean.
