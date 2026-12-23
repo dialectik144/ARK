@@ -1,3 +1,19 @@
+# Phase 1D — Live, honest Kiwix download progress (2026-12-23)
+
+Starting HEAD: `9a0644cf7a978fda9a3d045481227c576a2ab3ee` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.
+
+- IMPLEMENTED: Kiwix DownloadManager progress now has explicit PENDING/RUNNING/PAUSED/SUCCESSFUL/FAILED/UNAVAILABLE states. Only a running task with a positive Android-reported total gets a bounded determinate percent; unknown totals remain indeterminate, pending says queued, paused reasons are shown, and failure messages include storage/HTTP/Android reason where known. Unknown status/vanished records are unavailable, not asserted failed.
+- IMPLEMENTED: Acquire and Library download cards update in place every two seconds while attached and lifecycle STARTED; determinate progress appears only while RUNNING. Completion/failure triggers one render to reveal the existing Verify/Add/Retry action. Manual “Refresh downloads” remains. Returning to Acquire now refreshes and resumes polling.
+- PRESERVED: real DownloadManager remains the source of progress; no expected size or checksum is fabricated. No source selection, queue persistence, publisher verification, byte/hash checking, structural inspection, library registration, provenance, RULESET or offline behavior was changed. Existing action labels/smoke anchors remain.
+- DOCUMENTED: `docs/KIWIX_ACQUISITION.md` records live status semantics and the explicit verification/registration boundary.
+- REGRESSION COVERAGE: `AcquisitionPresentationTest` exercises pending, running/unknown total, percent bounds and overflow, pause reasons, completion, storage/HTTP failures and unavailable records.
+- MODEL PIPELINE: MiniMax M3.1 Flash (`opencode-go/minimax-m3.1-flash`) read-only scout confirmed the progress gap. Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented the bounded change. DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`) reviewed the actual diff and reran focused tests; Luna corrected wrapped HTTP reason mapping (`4404` → HTTP 404), hid the bar for queued/paused states, treated unknown status as unavailable, and removed a safe-call warning.
+- TESTED (builder host): focused `AcquisitionPresentationTest` passed; full `/tmp/ark-tools/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --no-daemon -Pandroid.aapt2FromMavenOverride=/tmp/ark-tools/android-sdk/build-tools/35.0.0/aapt2` — BUILD SUCCESSFUL; 51 test classes, 340 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` succeeded; `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,293,001 bytes, SHA-256 `85059e1308df432a6a9c9817c7d0b2f450b7a9da48061d2d070708385470ad65`. Built with the pinned host Gradle install because this repo has no Gradle wrapper.
+- SELF-VERIFIED: checked that only RUNNING + known total receives a percentage, paused/pending bars are hidden, polling avoids full-page render until a terminal transition, final actions still route through existing paths, and no verification/registration state can be set by progress. No emulator or physical device was exercised.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: inspect only the remaining verification → structural registration → Library → Reader/Search path for the next concrete incomplete journey; do not repeat acquisition-progress work or broaden to unrelated surfaces.
+
 # Phase 1D — Read saved household details on the Emergency surface (2026-12-23)
 
 Starting HEAD: `fadaa73d22ec41385e102c5f0b79e838d4590033` on `dev/phase1d` (the Preparedness Safety-domain slice was pushed before this work; initial working tree clean).

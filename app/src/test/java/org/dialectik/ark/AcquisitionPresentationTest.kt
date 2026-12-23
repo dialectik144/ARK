@@ -122,4 +122,60 @@ class AcquisitionPresentationTest {
    assertEquals(AnswerCheckingStatus.AVAILABLE,answerCheckingStatus(listOf(authority),knowledge))
   } finally { root.deleteRecursively() }
  }
+
+ @Test fun pendingIsQueuedWithoutPercentEvenWhenTotalIsKnown() {
+  // DownloadManager STATUS_PENDING=1
+  val p=kiwixDownloadProgress(1,0,500,1000)
+  assertEquals(KiwixDownloadState.PENDING,p.state)
+  assertEquals("Download queued.",p.label)
+  assertNull(p.percent)
+  assertTrue(p.active); assertFalse(p.complete); assertFalse(p.failed)
+ }
+
+ @Test fun runningPercentOnlyForKnownTotalAndClamped() {
+  // DownloadManager STATUS_RUNNING=2
+  assertEquals(25,kiwixDownloadProgress(2,0,50,200).percent)
+  assertEquals("Downloading 25%.",kiwixDownloadProgress(2,0,50,200).label)
+  assertEquals(0,kiwixDownloadProgress(2,0,0,200).percent)
+  assertEquals(100,kiwixDownloadProgress(2,0,999,200).percent)
+  assertEquals(0,kiwixDownloadProgress(2,0,-5,200).percent)
+  assertEquals(50,kiwixDownloadProgress(2,0,Long.MAX_VALUE/2,Long.MAX_VALUE-1).percent)
+  val unknown=kiwixDownloadProgress(2,0,50,0)
+  assertEquals(KiwixDownloadState.RUNNING,unknown.state)
+  assertNull(unknown.percent)
+  assertEquals("Downloading\u2026",unknown.label)
+  assertNull(kiwixDownloadProgress(2,0,50,-1).percent)
+ }
+
+ @Test fun pausedReasonsStayHonestWithoutPercent() {
+  // STATUS_PAUSED=4; PAUSED_WAITING_TO_RETRY=1, PAUSED_WAITING_FOR_NETWORK=2, PAUSED_QUEUED_FOR_WIFI=3
+  assertEquals("Connection interrupted \u00b7 waiting to retry.",kiwixDownloadProgress(4,1,50,200).label)
+  assertEquals("Waiting for a network connection.",kiwixDownloadProgress(4,2,50,200).label)
+  assertEquals("Waiting for Wi-Fi.",kiwixDownloadProgress(4,3,50,200).label)
+  assertEquals("Download paused by Android.",kiwixDownloadProgress(4,4,50,200).label)
+  val paused=kiwixDownloadProgress(4,3,50,200)
+  assertEquals(KiwixDownloadState.PAUSED,paused.state)
+  assertNull(paused.percent)
+  assertTrue(paused.active)
+ }
+
+ @Test fun successFailureAndUnavailableAreTerminalAndHonest() {
+  // STATUS_SUCCESSFUL=8, STATUS_FAILED=16; ERROR_INSUFFICIENT_SPACE=1006
+  val done=kiwixDownloadProgress(8,0,200,200)
+  assertTrue(done.complete); assertFalse(done.failed); assertFalse(done.active)
+  assertEquals("Downloaded.",done.label); assertNull(done.percent)
+  val space=kiwixDownloadProgress(16,1006,0,0)
+  assertTrue(space.failed)
+  assertEquals("Download failed \u00b7 free up storage and try again.",space.label)
+  assertEquals("Download failed \u00b7 publisher returned HTTP 404.",kiwixDownloadProgress(16,4404,0,0).label)
+  assertEquals("Download failed \u00b7 publisher returned HTTP 404.",kiwixDownloadProgress(16,404,0,0).label)
+  assertEquals("Download failed (Android code 1000).",kiwixDownloadProgress(16,1000,0,0).label)
+  val unavailable=KiwixDownloadProgress.unavailable()
+  assertEquals(KiwixDownloadState.UNAVAILABLE,unavailable.state)
+  assertEquals("Download record is unavailable.",unavailable.label)
+  assertTrue(unavailable.failed); assertFalse(unavailable.complete); assertFalse(unavailable.active)
+  val unknownStatus=kiwixDownloadProgress(0,0,0,0)
+  assertEquals(KiwixDownloadState.UNAVAILABLE,unknownStatus.state)
+  assertEquals("Download record is unavailable.",unknownStatus.label)
+ }
 }

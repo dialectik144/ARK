@@ -395,8 +395,12 @@ internal class ArkUi(private val context: Context) {
   parent.addView(rule, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(12); bottomMargin = dp(8) })
  }
 
- fun progressBar(parent: LinearLayout): ProgressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-  isIndeterminate = true
+ fun progressBar(parent: LinearLayout, percent: Int? = null): ProgressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+  if (percent != null) {
+   isIndeterminate = false
+   max = 100
+   progress = percent.coerceIn(0, 100)
+  } else isIndeterminate = true
   progressTintList = ColorStateList.valueOf(accent)
   progressBackgroundTintList = ColorStateList.valueOf(outline)
   layoutParams = LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10); bottomMargin = dp(4) }

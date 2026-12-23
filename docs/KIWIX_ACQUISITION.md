@@ -4,6 +4,8 @@ ARK uses Kiwix's public OPDS v2 catalogue for discovery rather than hard-coded, 
 
 Downloads go to ARK's app-scoped external downloads directory. This avoids broad storage permissions. Completion does not silently claim knowledge coverage: the user must add the downloaded file to the library, at which point ARK validates its structure.
 
+While ARK is visible on Acquire or Library, active DownloadManager tasks refresh their status in place. A percentage is shown only while Android reports a running transfer with a positive total size; queued, paused, unknown-size, failed and completed states remain distinct. Verification and library registration are still separate explicit actions.
+
 This is intentionally limited:
 - Catalogue access requires Internet permission and a user action.
 - ARK does not auto-start a large download, choose a language or use mobile data without confirmation.

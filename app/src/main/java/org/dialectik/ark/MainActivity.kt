@@ -1449,18 +1449,26 @@ class MainActivity : AppCompatActivity() {
   action("Refresh downloads") { render() }
   tasks.forEach { task ->
    val progress=downloadQueue.progress(task)
+   fun chipText(p:KiwixDownloadProgress):String=when {
+    p.failed -> "Download blocked"
+    p.complete -> if (task.verified) "Verified \u00b7 ready to add" else "Downloaded \u00b7 verify to add"
+    p.state==KiwixDownloadState.PENDING -> "Queued"
+    p.state==KiwixDownloadState.PAUSED -> "Paused"
+    else -> "Downloading"
+   }
    val kind = when {
     progress.failed -> ArkUi.ChipKind.BLOCKED
     progress.complete -> if (task.verified) ArkUi.ChipKind.READY else ArkUi.ChipKind.WORKING
     else -> ArkUi.ChipKind.WORKING
    }
-   val card = ui.card(body, task.title, progress.label)
-   card.addView(ui.chip(when {
-    progress.failed -> "Download blocked"
-    progress.complete -> if (task.verified) "Verified \u00b7 ready to add" else "Downloaded \u00b7 verify to add"
-    else -> "Downloading"
-   }, kind))
-   if (!progress.complete && !progress.failed) ui.progressBar(card)
+   val card = ui.card(body, task.title)
+   val message = ui.label(progress.label, ArkUi.TextRole.SUPPORTING).apply { setPadding(0, 0, 0, ui.dp(4)) }
+   card.addView(message)
+   val chip = ui.chip(chipText(progress), kind)
+   card.addView(chip)
+   val bar = if (progress.active) ui.progressBar(card, progress.percent).apply {
+    visibility = if (progress.state == KiwixDownloadState.RUNNING) View.VISIBLE else View.GONE
+   } else null
    val exactBytes=task.expectedBytes.takeIf { task.bytesExact }
    if(progress.complete) {
     val uri=downloadQueue.completedUri(task)
@@ -1487,6 +1495,28 @@ class MainActivity : AppCompatActivity() {
     card.addView(ui.button("Browse alternatives") { openKnowledgeDirectory() })
    }
    card.addView(ui.button("Discard download") { discardDownload(task) })
+   if (progress.active && bar != null) {
+    fun refresh() {
+     val next=downloadQueue.progress(task)
+     if (next.complete || next.failed) { render(); return }
+     message.text=next.label
+     chip.text=chipText(next)
+     bar.visibility=if(next.state==KiwixDownloadState.RUNNING) View.VISIBLE else View.GONE
+     bar.apply {
+      if (next.percent != null) {
+       isIndeterminate=false
+       max=100
+       this.progress=next.percent
+      } else isIndeterminate=true
+     }
+     card.postDelayed({
+      if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
+     },2_000)
+    }
+    card.postDelayed({
+     if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
+    },2_000)
+   }
   }
  }
 
@@ -2683,7 +2713,7 @@ class MainActivity : AppCompatActivity() {
  }
  override fun onResume() {
   super.onResume()
-  if(!busy && (page==ArkPage.SETUP || page==ArkPage.HOME || page==ArkPage.LIBRARY)) render()
+  if(!busy && (page==ArkPage.SETUP || page==ArkPage.HOME || page==ArkPage.LIBRARY || page==ArkPage.ACQUIRE)) render()
  }
 
  override fun onDestroy() { cancelVerification=true; worker.shutdownNow(); super.onDestroy() }
