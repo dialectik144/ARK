@@ -8,7 +8,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from smoke_scroll import encode_input_text, should_scroll, swipe_gesture
+from smoke_scroll import encode_input_text, scroll_direction, swipe_gesture, visible_content
 
 PACKAGE = "org.dialectik.ark"
 parser = argparse.ArgumentParser(description=__doc__)
@@ -100,18 +100,23 @@ def swipe(up=True):
 def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=45):
     deadline = time.monotonic() + timeout
     last_error = None
-    attempts = 0
+    direction = True
+    before_swipe = None
     while True:
         try:
             root = hierarchy()
             match = next(nodes(root, label, selected=selected, clickable=clickable, package=package, prefix=prefix), None)
             if match is not None:
                 return match
+            current_view = visible_content(root, PACKAGE)
+            if before_swipe is not None:
+                direction = scroll_direction(before_swipe, current_view, direction)
+                before_swipe = None
             if time.monotonic() >= deadline:
                 break
             if scroll:
-                swipe(up=should_scroll(attempts))
-                attempts += 1
+                before_swipe = current_view
+                swipe(up=direction)
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
             if time.monotonic() >= deadline:

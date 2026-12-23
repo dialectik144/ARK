@@ -1,7 +1,8 @@
 """Pure-Python tests for the Android smoke scroll schedule."""
 import unittest
 
-from smoke_scroll import encode_input_text, should_scroll, swipe_gesture
+from smoke_scroll import encode_input_text, scroll_direction, should_scroll, swipe_gesture, visible_content
+import xml.etree.ElementTree as ET
 
 
 class ScrollScheduleTest(unittest.TestCase):
@@ -49,6 +50,20 @@ class ScrollScheduleTest(unittest.TestCase):
         self.assertEqual(encode_input_text("Local outage"), "Local%soutage")
         self.assertEqual(encode_input_text("Mains power is out"), "Mains%spower%sis%sout")
         self.assertEqual(encode_input_text("12"), "12")
+
+    def test_scroll_continues_until_visible_content_stops_changing(self):
+        top = (("Top", "", "[0,100][100,150]"),)
+        middle = (("Middle", "", "[0,100][100,150]"),)
+        self.assertTrue(scroll_direction(top, middle, True))
+        self.assertFalse(scroll_direction(middle, middle, True))
+        self.assertTrue(scroll_direction(top, top, False))
+
+    def test_scroll_snapshot_tracks_labels_and_position_not_unrelated_packages(self):
+        root = ET.fromstring('''<hierarchy><node package="org.dialectik.ark" text="Region"
+            content-desc="" bounds="[0,100][100,150]"/><node package="android"
+            text="clock" bounds="[0,0][100,50]"/></hierarchy>''')
+        self.assertEqual(visible_content(root, "org.dialectik.ark"),
+                         (("Region", "", "[0,100][100,150]"),))
 
 
 if __name__ == "__main__":

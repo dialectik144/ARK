@@ -1,3 +1,12 @@
+# Deterministic smoke navigation stabilization (checkpoint, 2026-12-24)
+
+- BASELINE: `f8e84ee0c9970509d81067ec1f2379eea0a667d2` on `dev/phase1d`, clean before this edit; prior run #297 built APK and passed update/state-restore/model-lifecycle, but consumer-flow timed out finding the offscreen `Profile region` button. Run #298 on baseline was building/emulator-booting while this change was prepared.
+- IMPLEMENTED: deterministic `find(scroll=True)` now keeps scrolling toward lower content until the visible app viewport stops changing, then reverses. This replaces fixed-count direction changes that could reverse before an offscreen control was reached. The last hierarchy remains captured for failed selector diagnosis. No production Android code, verification, Reader, or model behavior changed.
+- TESTED locally: `python3 -m unittest discover -s tools -p 'test_smoke_helpers.py'` (9 passed); Python compile of all three smoke helper files and `git diff --check` passed. Exact-SHA emulator smoke and update smoke are **PENDING** on this checkpoint; this local machine has no emulator evidence for the modified helper.
+- CHANGED: `tools/android_ui_smoke.py`, `tools/smoke_scroll.py`, `tools/test_smoke_helpers.py`, `docs/DEVELOPMENT_CONTROL.md`, `CONTINUATION.md`.
+- CONFIDENCE: IMPLEMENTED and locally TESTED for the pure navigation decision; deterministic Android smoke is not yet verified for this commit. Phase 1D is **NOT GREEN**; physical Motorola checks remain outstanding.
+- NEXT: inspect #298 and run exact-SHA CI for this change, diagnose any remaining scenario-specific failure from its XML/logs, then require all workflow gates to pass on one SHA before publishing an APK claim.
+
 # Deterministic Android smoke harness remediation (checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` at `b938e80bd10fa44fd926aaa4c1f99f4fd3a9f45b`, clean and equal to `origin/dev/phase1d`.
