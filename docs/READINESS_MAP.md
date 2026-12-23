@@ -1,5 +1,24 @@
 # Readiness Map and knowledge bundles
 
+
+## Cross-system ownership and next integration
+
+This document owns the current readiness/situation mapping. The full mechanics of how a retrieved
+source becomes a user-confirmed action are owned by
+[ARK_MECHANICS_SPEC.md](ARK_MECHANICS_SPEC.md); the next implementation order is owned by
+[ARK_ROADMAP.md](ARK_ROADMAP.md).
+
+The intended handoff is explicit:
+
+`user/region context → ranked need → relevant source → verified installed evidence → retrieved guidance → user-confirmed task → saved household action → updated supplies/coverage → next recommendation`
+
+A plan being saved does not mean its supplies are covered. A source being catalogued does not mean it
+is installed. A model draft does not mutate readiness state. The readiness engine may derive coverage
+from stored user inputs and installed source metadata, but any household fact or completed task must
+remain user-authored or user-confirmed. The current Phase 1D baseline contains the plan/situation
+foundations; the grounded evidence-to-action linkage remains the next post-gate vertical slice.
+
+
 ARK's intelligence spine is deterministic and inspectable. A starting situation selects a ranked set of fundamental needs. Those needs map to declared knowledge packages, each with its source, size where known, availability and plain-language reason for recommendation.
 
 The initial catalogue has one actionable source: Kiwix's Wikipedia library. Its reported size is a planning estimate for a large English Wikipedia archive, not a promise that every Kiwix file is that size. ARK must show the chosen file's actual size, source, licence and storage use before any transfer.
