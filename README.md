@@ -37,7 +37,7 @@ The mechanics specification explains what the connected system must do. It does 
 
 ## Current implementation anchor
 
-The latest documented production-code baseline is `3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. The branch may contain later documentation-only reconciliation commits. The current state is therefore:
+The latest documented production-code baseline is `3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. The branch may contain later documentation-only reconciliation commits. The current state is therefore:
 
 - Field Desk/Home, navigation, household emergency-plan persistence and catalogue work are present in the documented baseline.
 - The mechanics contract now defines the intended profile → knowledge → retrieval → bounded draft → action flow.
