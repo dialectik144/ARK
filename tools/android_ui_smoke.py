@@ -299,6 +299,7 @@ def exercise():
     find("Plan started", prefix=True, scroll=True)
     tap("Open emergency plan", clickable=True, scroll=True)
     find("Hall", scroll=True)
+    tap("Open preparedness", clickable=True, scroll=True)
     # Situation snapshot: only explicit user-entered content is saved, with a
     # visible region/time boundary; the record survives force-stop/restart.
     tap("Record current situation", clickable=True, scroll=True)
@@ -637,12 +638,12 @@ def model_lifecycle():
     tab("Ask ARK")
     tap("Set up offline AI", clickable=True, scroll=True)
     find("No model installed")
-    tap("Model actions", clickable=True)
+    tap("Model actions", clickable=True, scroll=True)
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
     back()
-    find("No model installed")
-    tap("Model actions", clickable=True)
+    find("No model installed", scroll=True)
+    tap("Model actions", clickable=True, scroll=True)
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
     choose_file("ark-smoke-unsupported-model.bin")
