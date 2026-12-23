@@ -4,6 +4,11 @@ Offline-first human knowledge preservation, discovery and distribution.
 
 **Status:** v0.1 specification; no working application yet.
 
+Cross-branch product intent and agent guidance live in
+[docs/ARK_UNIVERSAL_CONTEXT.md](docs/ARK_UNIVERSAL_CONTEXT.md),
+[docs/BRANCH_CONTEXT_POLICY.md](docs/BRANCH_CONTEXT_POLICY.md) and
+[docs/OPENCODE_AGENT_PLAYBOOK.md](docs/OPENCODE_AGENT_PLAYBOOK.md). They are durable context, not
+proof that this old branch implements the active Android work.
 ## Mission
 Preserve knowledge, democratise access and propagate understanding. Enable people to access and voluntarily redistribute lawful knowledge without internet, accounts or central servers.
 
