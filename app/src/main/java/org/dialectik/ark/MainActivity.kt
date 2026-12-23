@@ -80,6 +80,15 @@ class MainActivity : AppCompatActivity() {
  private val modelPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) showModelImportPreflight(uri)
  }
+ private var pendingExportScope: PortabilityScope? = null
+ private val exportBackupPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+  val scope = pendingExportScope
+  pendingExportScope = null
+  if (uri != null && scope != null && !busy) writePortabilityExport(uri, scope)
+ }
+ private val importBackupPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+  if (uri != null && !busy) previewPortabilityBackup(uri)
+ }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   ui = ArkUi(this)
@@ -536,6 +545,163 @@ class MainActivity : AppCompatActivity() {
    })
    box.addView(ui.button("Cancel") { sheet.dismiss() })
   }
+ }
+
+ private fun startPortabilityExport(scope: PortabilityScope) {
+  if (scope == PortabilityScope.FULL_MIGRATION_BACKUP) {
+   androidx.appcompat.app.AlertDialog.Builder(this)
+    .setTitle("Export private migration backup?")
+    .setMessage(
+     "This file will include your private household emergency plan, situation report, profile context, supplies, confirmed actions and saved sources. " +
+      "Keep it private and do not share it publicly.\n\n" +
+      ArkPortability.EXCLUDED_NOTE
+    )
+    .setNegativeButton("Cancel", null)
+    .setPositiveButton("Choose file location") { _, _ ->
+     pendingExportScope = scope
+     exportBackupPicker.launch("ark-migration-backup.txt")
+    }
+    .show()
+  } else {
+   pendingExportScope = scope
+   exportBackupPicker.launch("ark-preparedness-template.txt")
+  }
+ }
+
+ private fun writePortabilityExport(uri: Uri, scope: PortabilityScope) {
+  val payload = ArkPortability.export(
+   scope = scope,
+   exportedAt = System.currentTimeMillis(),
+   appVersionName = BuildConfig.VERSION_NAME,
+   profile = loadUserProfile(),
+   readinessProfileId = readinessPrefs.getString("profile", "general") ?: "general",
+   householdSize = householdSize(),
+   emergencyPlan = loadEmergencyPlan(),
+   situationRecord = loadSituationRecord(),
+   supplies = parsedSupplies(loadSupplies()).map { it.second },
+   confirmedActions = loadPreparednessActions(),
+   savedSources = loadSavedSources(),
+   allowedRegions = KnowledgeCatalog.regions.toSet()
+  )
+  busy = true
+  report("Exporting " + scope.label.lowercase(java.util.Locale.ROOT) + "…")
+  worker.execute {
+   val result = runCatching {
+    val out = contentResolver.openOutputStream(uri) ?: error("Could not open target file for writing.")
+    out.use { it.write(payload.toByteArray(Charsets.UTF_8)); it.flush() }
+   }
+   runOnUiThread {
+    if (!isDestroyed) {
+     busy = false
+     result.onSuccess {
+      report(scope.label + " exported.")
+     }.onFailure {
+      report("Could not export backup. Tap for details.", it.message)
+     }
+    }
+   }
+  }
+ }
+
+ private fun previewPortabilityBackup(uri: Uri) {
+  busy = true
+  report("Validating backup file…")
+  worker.execute {
+   val readResult = runCatching {
+    val stream = contentResolver.openInputStream(uri) ?: error("Could not open backup file.")
+    val buffer = java.io.ByteArrayOutputStream()
+    val chunk = ByteArray(8192)
+    var total = 0
+    stream.use { input ->
+     while (true) {
+      val count = input.read(chunk)
+      if (count <= 0) break
+      total += count
+      if (total > ArkPortability.MAX_INPUT_BYTES) {
+       return@runCatching PortabilityPreviewResult.Rejected("Backup file exceeds the ${ArkPortability.MAX_INPUT_BYTES / 1024} KB limit.")
+      }
+      buffer.write(chunk, 0, count)
+     }
+    }
+    ArkPortability.preview(buffer.toString("UTF-8"), KnowledgeCatalog.regions.toSet())
+   }
+   runOnUiThread {
+    if (!isDestroyed) {
+     busy = false
+     readResult.onFailure {
+      report("Could not read backup file. Tap for details.", it.message)
+     }.onSuccess { preview ->
+      when (preview) {
+       is PortabilityPreviewResult.Rejected -> {
+        report("Backup rejected. Tap for details.", preview.reason)
+        showDetails("Backup rejected", preview.reason + "\n\nNothing on this device was changed.")
+       }
+       is PortabilityPreviewResult.Valid -> {
+        bottomSheet(
+         "Preview restore",
+         "Review what this verified backup contains before changing anything on this device."
+        ) { box, sheet ->
+         box.addView(ui.label(preview.summary.displayText(), ArkUi.TextRole.SUPPORTING))
+         box.addView(ui.button("Confirm and restore", primary = true) {
+          val ok = applyPortabilityRestore(preview.bundle)
+          sheet.dismiss()
+          if (ok) {
+           report(preview.bundle.scope.label + " restored on this device.")
+           render()
+          } else {
+           report("Could not write all restored settings to device storage.")
+          }
+         })
+         box.addView(ui.button("Cancel") { sheet.dismiss() })
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+
+ private fun applyPortabilityRestore(bundle: PortabilityBundle): Boolean {
+  val now = System.currentTimeMillis()
+  var ok = true
+  if (bundle.scope == PortabilityScope.SHAREABLE_TEMPLATE) {
+   val currentProfile = loadUserProfile()
+   ok = saveUserProfile(
+    currentProfile.copy(
+     region = bundle.profile.region,
+     domainPriorities = bundle.profile.domainPriorities
+    )
+   ) && ok
+   ok = readinessPrefs.edit()
+    .putString("profile", bundle.readinessProfileId)
+    .putInt("household_size", bundle.householdSize.coerceIn(1, 20))
+    .commit() && ok
+   val mergedActions = ArkPortability.mergeTemplateActions(loadPreparednessActions(), bundle.confirmedActions)
+   ok = savePreparednessActions(mergedActions) && ok
+  } else {
+   ok = saveUserProfile(bundle.profile) && ok
+   ok = readinessPrefs.edit()
+    .putString("profile", bundle.readinessProfileId)
+    .putInt("household_size", bundle.householdSize.coerceIn(1, 20))
+    .commit() && ok
+   bundle.emergencyPlan?.let { saveEmergencyPlan(it) }
+   bundle.situationRecord?.let { rec ->
+    ok = (if (SituationRecordRules.isEmpty(rec)) clearSituationRecord() else saveSituationRecord(rec)) && ok
+   }
+   val supplyArr = JSONArray()
+   bundle.supplies.forEach { supplyArr.put(SupplyCatalog.toJson(it)) }
+   ok = getSharedPreferences("resources", MODE_PRIVATE).edit()
+    .putString("items", supplyArr.toString())
+    .commit() && ok
+   ok = savePreparednessActions(bundle.confirmedActions) && ok
+   val savedArr = JSONArray()
+   bundle.savedSources.forEach { s ->
+    savedArr.put(JSONObject().put("title", s.title).put("source", s.source).put("text", s.text).put("savedAt", s.savedAt.coerceAtLeast(now.coerceAtMost(s.savedAt))))
+   }
+   ok = savedPrefs.edit().putString("items", savedArr.toString()).commit() && ok
+  }
+  return ok
  }
 
   private fun loadUserProfile(): UserProfile {
@@ -1427,6 +1593,11 @@ class MainActivity : AppCompatActivity() {
    val savedCard = ui.card(body, "Saved sources", saved.size.toString() + " source excerpt" + (if (saved.size == 1) "" else "s") + " saved on this device.")
    savedCard.addView(ui.button("Open saved sources") { navigate(ArkPage.SEARCH) })
   }
+  val backup = ui.card(body, "Backup & migration",
+   "Export a shareable template (excludes private household details by default) or a private device-migration backup, or preview and restore a verified backup file.")
+  backup.addView(ui.button("Export shareable template") { if (!busy) startPortabilityExport(PortabilityScope.SHAREABLE_TEMPLATE) })
+  backup.addView(ui.button("Export full migration backup (private)") { if (!busy) startPortabilityExport(PortabilityScope.FULL_MIGRATION_BACKUP) })
+  backup.addView(ui.button("Preview and restore backup") { if (!busy) importBackupPicker.launch(arrayOf("text/plain", "*/*")) })
   ui.sectionHeader(body, "About")
   val about=ui.card(body,"About","ARK "+BuildConfig.VERSION_NAME+" \u00b7 build "+BuildConfig.VERSION_CODE+"\nOffline-first knowledge and preparedness.")
   about.addView(ui.button("Check for updates") { if(!busy) checkAppUpdate() })

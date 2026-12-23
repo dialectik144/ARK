@@ -1,3 +1,23 @@
+# Portability: versioned export, validated preview & restore (implementation checkpoint, 2026-12-23)
+
+- STARTING STATE: `dev/phase1d` at `40c7fdb768fb454dede9459d00db263b85b46fcd`, clean and equal to `origin/dev/phase1d`. (Note: CI #287 on `e7215dd` failed in `build` due to a transient Maven Central HTTP 429 `Too Many Requests` during concurrent workflow runs, not a code defect; CI #288 on `40c7fdb` was still `in_progress`.)
+- OBJECTIVE: implement the North Star Portability slice (`docs/ARK_ROADMAP.md` §NEXT item 7, `docs/ARK_MECHANICS_SPEC.md` §17 item 10) — versioned export, SHA-256-verified preview/restore, backup/device migration, with private household data excluded from shareable packages by default and zero weakening of SAF/model/RULESET security boundaries.
+- IMPLEMENTED:
+  - Added pure Kotlin `app/src/main/java/org/dialectik/ark/ArkPortability.kt` (`PortabilityScope`, `PortabilityBundle`, `PortabilityPreviewSummary`, `PortabilityPreviewResult`, `ArkPortability`):
+    - Two explicit scopes: `SHAREABLE_TEMPLATE` (default; excludes `EmergencyPlan`, `SituationRecord`, `UserProfile` household/environment context, `supplies`, `savedSources`, and strips personal action notes/completion state) and `FULL_MIGRATION_BACKUP` (explicit opt-in for device migration, clearly flagged as containing private household data).
+    - Versioned `ark-portability-v1` envelope with `sha256=<hex>` integrity digest over the canonical UTF-8 payload, bounded read limit (`1 MiB`), strict field/type validation, and privacy enforcement on both export and import (a crafted `SHAREABLE_TEMPLATE` with smuggled private lines still drops private sections).
+    - Never exports or restores `library.xml` SAF grants, installed AI models (`files/models/`), or RULESET approvals (`files/ruleset-approvals/`).
+  - Wired `MainActivity.kt` (`More → Backup & migration` card + `CreateDocument`/`OpenDocument` SAF pickers):
+    - `Export shareable template`, `Export full migration backup (private)` (behind an explicit privacy warning dialog), and `Preview and restore backup` (reads bounded stream, validates SHA-256 and schema via `ArkPortability.preview`, rejects corrupt/tampered files without mutating device state, and displays an explicit `Preview restore` bottom sheet requiring `Confirm and restore`).
+    - Synchronous `.commit()` restore: `SHAREABLE_TEMPLATE` updates only non-private template fields and merges new template actions without deleting existing private `EmergencyPlan`, `SituationRecord`, `Supplies`, `SavedSources`, or personal profile context; `FULL_MIGRATION_BACKUP` restores all included user continuity state synchronously.
+- TESTED (host):
+  - Focused: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --tests 'org.dialectik.ark.ArkPortabilityTest' --tests 'org.dialectik.ark.PreparednessActionTest' --tests 'org.dialectik.ark.EmergencyPlanTest' --tests 'org.dialectik.ark.UserProfileTest' --tests 'org.dialectik.ark.SituationRecordTest' --no-daemon` — BUILD SUCCESSFUL (5 new tests in `ArkPortabilityTest` covering default shareable-template privacy exclusion, lossless full-migration round-trip, SHA-256 tamper/format rejection, smuggled-private-line rejection on template import, and non-destructive template action merging).
+  - Full: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon` — BUILD SUCCESSFUL: 62 classes, 513 tests, 0 failures, 0 errors, 1 pre-existing skipped (`ModernZimFormatTest`).
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,573,989 bytes, SHA-256 `dee357cc277e01914c7f0766a78597a43ac7b9c3cc32050eea4ddc4a29671818`.
+- CONFIDENCE: IMPLEMENTED, locally TESTED, and builder SELF-VERIFIED (verified private-by-default exclusion, SHA-256 verification, bounded reads, synchronous `.commit()` writes, and zero touch to `libraryPrefs`/models/RULESET approvals). INDEPENDENTLY AUDITED: **NO** for this slice. PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D remains **NOT GREEN**.
+- CHANGED FILES: `app/src/main/java/org/dialectik/ark/ArkPortability.kt`, `app/src/main/java/org/dialectik/ark/MainActivity.kt`, `app/src/test/java/org/dialectik/ark/ArkPortabilityTest.kt`, `CONTINUATION.md`.
+- NEXT: confirm exact-SHA GitHub Actions CI passes end-to-end (`build`, `Deterministic Android smoke`, `android-update-smoke`) once Maven Central rate-limiting clears, and complete physical Motorola Edge 60 Fusion acceptance.
+
 # Survival-first knowledge catalogue roles & optional-feed separation (implementation checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` at `e7215dd062d46110e082f25202eb54f36a089f1a`, clean and equal to `origin/dev/phase1d`.
