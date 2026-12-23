@@ -274,6 +274,7 @@ def exercise():
     find("Plan started", prefix=True, scroll=True)
     shell("am", "force-stop", PACKAGE)
     start()
+    tab("More")
     tap("Open preparedness", clickable=True, scroll=True)
     find("Plan started", prefix=True, scroll=True)
     tap("Open emergency plan", clickable=True, scroll=True)
