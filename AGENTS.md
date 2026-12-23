@@ -32,6 +32,7 @@ new task, use the following compact routing:
 - **Release gates:** `docs/PHASE_1D_ACCEPTANCE.md`.
 - **Subsystem truth:** the documents routed by `docs/ARK_CONTEXT_INDEX.md`.
 - **Observed truth:** `CONTINUATION.md`, current code, tests, CI and device evidence.
+- **Cross-branch context:** `docs/ARK_UNIVERSAL_CONTEXT.md` and `docs/BRANCH_CONTEXT_POLICY.md`.
 
 If a product mechanic changes, update its owning subsystem document and the mechanics spec only when
 the cross-system contract changes; always update `CONTINUATION.md` with what was actually verified.
