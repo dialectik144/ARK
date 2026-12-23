@@ -1,3 +1,23 @@
+# Storage-aware Kiwix pack recommendations & low-storage preflight (implementation checkpoint, 2026-12-23)
+
+- STARTING STATE: `dev/phase1d` at `3cb3793d26a2b20c1b57a9a7097da24581aec341`, clean and equal to `origin/dev/phase1d`.
+- OBJECTIVE: implement storage-aware pack recommendations and low-storage recovery preflight (`docs/ARK_ROADMAP.md` §NEXT items 2–3, `docs/ARK_MECHANICS_SPEC.md` §16) so users see honest storage fit before selecting or queuing a Kiwix edition and receive a concrete recovery path when storage is insufficient.
+- IMPLEMENTED:
+  - Added pure Kotlin `app/src/main/java/org/dialectik/ark/KiwixStoragePlanner.kt` (`PackStorageFit`, `KiwixStorageAssessment`, `KiwixStoragePlanner`):
+    - Classifies every edition against available app storage with a 256 MiB safety headroom (`RESERVE_BYTES`): `FITS` (`available >= size + 256 MiB`), `TIGHT` (`size <= available < size + 256 MiB`), `UNKNOWN` (size or free storage unknown — never falsely claims fit), and `INSUFFICIENT` (`available < size`, calculating shortfall including headroom and preserving existing offline library messaging).
+    - Deterministically ranks editions `FITS` (smallest first) → `TIGHT` → `UNKNOWN` → `INSUFFICIENT` with title tie-break, preserving smallest-first ordering when editions fit.
+    - Provides `smallestFittingAlternative(entries, availableBytes, excludeId)` to suggest the smallest fitting edition from the same collection when a chosen pack does not fit.
+  - Wired `MainActivity.kt` (`chooseWikipediaOption`, `resolveKnowledgeDownload`, `confirmWikipediaDownload`):
+    - Picker rows now show `<title> • <size> · <storage fit>` in storage-aware order.
+    - Confirmation dialog shows storage check, headroom/shortfall note, what remains usable, and offers a `Choose smaller edition` recovery action when a smaller fitting edition exists in the collection (preserving existing `Download`, `Cancel`, and `Publisher checksum available.` strings).
+- TESTED (host):
+  - Focused: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --tests 'org.dialectik.ark.KiwixStoragePlannerTest' --tests 'org.dialectik.ark.KiwixCatalogTest' --no-daemon` — BUILD SUCCESSFUL (3 new tests in `KiwixStoragePlannerTest` covering all four `PackStorageFit` states, deterministic ranking order, and smaller-edition recovery / null when none fit).
+  - Full: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon` — BUILD SUCCESSFUL: 63 classes, 516 tests, 0 failures, 0 errors, 1 pre-existing skipped (`ModernZimFormatTest`).
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 58,981,999 bytes, SHA-256 `dbdcf184bfd9c7bee19c5ea3489e9d2ae991c687e9d1be91beddcf85efbd3280`.
+- CONFIDENCE: IMPLEMENTED, locally TESTED, and builder SELF-VERIFIED. INDEPENDENTLY AUDITED: **NO** for this slice. PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D remains **NOT GREEN**.
+- CHANGED FILES: `app/src/main/java/org/dialectik/ark/KiwixStoragePlanner.kt`, `app/src/main/java/org/dialectik/ark/MainActivity.kt`, `app/src/test/java/org/dialectik/ark/KiwixStoragePlannerTest.kt`, `CONTINUATION.md`.
+- NEXT: confirm exact-SHA GitHub Actions CI passes end-to-end (`build`, `Deterministic Android smoke`, `android-update-smoke`) and complete physical Motorola Edge 60 Fusion acceptance.
+
 # Portability: versioned export, validated preview & restore (implementation checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` at `40c7fdb768fb454dede9459d00db263b85b46fcd`, clean and equal to `origin/dev/phase1d`. (Note: CI #287 on `e7215dd` failed in `build` due to a transient Maven Central HTTP 429 `Too Many Requests` during concurrent workflow runs, not a code defect; CI #288 on `40c7fdb` was still `in_progress`.)

@@ -2165,43 +2165,63 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun chooseWikipediaOption(entries:List<KiwixCatalogEntry>,title:String) {
-  val shown=entries.sortedBy { it.bytes ?: Long.MAX_VALUE }
+  val planned=KiwixStoragePlanner.plan(entries,availableDownloadBytes())
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose "+title)
-   .setItems(shown.map { it.title+" • "+formatBytes(it.bytes) }.toTypedArray()) { _,which -> resolveKnowledgeDownload(shown[which]) }
+   .setItems(planned.map { KiwixStoragePlanner.optionLabel(it,::formatBytes) }.toTypedArray()) { _,which ->
+    resolveKnowledgeDownload(planned[which].entry,entries)
+   }
    .setNegativeButton("Cancel",null).show()
  }
 
- private fun resolveKnowledgeDownload(entry:KiwixCatalogEntry) {
+ private fun resolveKnowledgeDownload(entry:KiwixCatalogEntry,siblings:List<KiwixCatalogEntry> = emptyList()) {
   if(busy) return
-  if(entry.metalinkUrl==null) { confirmWikipediaDownload(entry); return }
+  if(entry.metalinkUrl==null) { confirmWikipediaDownload(entry,siblings); return }
   busy=true; report("Checking download details…")
   worker.execute {
    val result=runCatching { KiwixCatalogClient.resolveDownload(entry) }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    result.onSuccess { if(page==ArkPage.ACQUIRE) confirmWikipediaDownload(it) }
+    result.onSuccess { if(page==ArkPage.ACQUIRE) confirmWikipediaDownload(it,siblings) }
      .onFailure { report("Couldn’t read download details. Tap for details.",it.message) }
    } }
   }
  }
 
- private fun confirmWikipediaDownload(entry:KiwixCatalogEntry) {
+ private fun confirmWikipediaDownload(entry:KiwixCatalogEntry,siblings:List<KiwixCatalogEntry> = emptyList()) {
   val available=availableDownloadBytes()
-  val enough=entry.bytes==null || available==null || available>=entry.bytes
+  val assessment=KiwixStoragePlanner.assess(entry,available)
+  val enough=assessment.canQueue
+  val smallerAlternative=if(!enough) KiwixStoragePlanner.smallestFittingAlternative(siblings,available,entry.id) else null
   val verification=if(entry.expectedSha256!=null || entry.checksumUrl!=null) "Publisher checksum available."
    else "Publisher SHA-256 unavailable. ARK will check the file format and record its identity."
+  val storageNote=buildString {
+   append("\nStorage check: ").append(assessment.fit.label)
+   assessment.shortfallBytes?.let { append(" (free at least ").append(formatBytes(it)).append(" including 256 MB headroom)") }
+   append("\n").append(assessment.detail)
+   if(smallerAlternative!=null) {
+    append("\nSmaller fitting edition available: ").append(smallerAlternative.title)
+     .append(" (").append(formatBytes(smallerAlternative.bytes)).append(").")
+   }
+  }
   val message=entry.summary+"\n\nSource: "+entry.downloadUrl+"\nSize: "+formatBytes(entry.bytes)+
    "\nLicence: Unknown — check the provider terms for this collection before relying on it."+
-   "\nAvailable app storage: "+formatBytes(available)+"\n"+verification+
-   "\n\nDownloads require internet. When complete, return to Library to verify and add the pack."+
-   if(enough) "" else "\n\nNot enough app storage is currently available."
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title).setMessage(message)
-   .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
-    if(enough) runCatching { downloadQueue.enqueue(entry) }.onSuccess {
+   "\nAvailable app storage: "+formatBytes(available)+storageNote+"\n"+verification+
+   "\n\nDownloads require internet. When complete, return to Library to verify and add the pack."
+  val dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title).setMessage(message)
+   .setNegativeButton("Cancel",null)
+  if(enough) {
+   dialog.setPositiveButton("Download") { _,_ ->
+    runCatching { downloadQueue.enqueue(entry) }.onSuccess {
      report("Download queued. Open Library and refresh downloads to verify and add the pack.")
      navigate(ArkPage.LIBRARY)
     }.onFailure { report("Could not queue download.",it.message) }
-   }.show()
+   }
+  } else if(smallerAlternative!=null) {
+   dialog.setPositiveButton("Choose smaller edition") { _,_ -> resolveKnowledgeDownload(smallerAlternative,siblings) }
+  } else {
+   dialog.setPositiveButton("Close",null)
+  }
+  dialog.show()
  }
 
  private fun availableDownloadBytes():Long? {
