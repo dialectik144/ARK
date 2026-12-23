@@ -1,5 +1,15 @@
 # Provenance and deterministic intelligence boundary
 
+
+## Mechanics ownership — reconciled 2026-12-24
+
+This document owns ARK's evidence, provenance, RULESET and intelligence-authority boundary.
+[ARK_MECHANICS_SPEC.md](ARK_MECHANICS_SPEC.md) owns the cross-system orchestration and state
+transitions; [CONTINUATION.md](../CONTINUATION.md) owns observed implementation evidence. The
+current Phase 1D code must be described at its real capability level: exact retrieval and candidate
+indexing are not the same as semantic retrieval, and a model draft is not a checked answer.
+
+
 This document reconciles the current ARK implementation with the Charter's existing requirements for provenance, optional AI, disagreement visibility and graceful degradation. It is an architectural invariant, not a claim that later retrieval or model-runtime phases are implemented.
 
 ## Four planes
@@ -48,7 +58,7 @@ Original source material remains accessible without AI processing. Synthesis is 
 
 Deterministic retrieval must preserve relevant disagreement between installed sources. It must not collapse conflicting positions into one answer. CONFLICTED coverage keeps both positions and their provenance inspectable. A model may explain a supplied conflict but cannot create an authoritative resolution.
 
-Conflict detection and cross-package retrieval are not implemented in Phase 1B.
+Conflict detection and cross-package retrieval remain partial/future in the current Phase 1D implementation; the mechanics specification defines the target contract. Do not describe this as a Phase 1B-only status.
 
 ## Parameters
 
