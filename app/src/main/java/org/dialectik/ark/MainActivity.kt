@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
  private var modelOptionsFromCache = false
  private var modelActivity: String? = null
  private var modelCheckFailedSha: String? = null
+ private var modelIntegrityVerifiedSha: String? = null
  private var directoryQuery = ""
  private var directoryCategory: KnowledgeTopic? = null
  private var supplyQuery = ""
@@ -69,7 +70,7 @@ class MainActivity : AppCompatActivity() {
   if(uri!=null && !busy) stageRulesetImport(uri)
  }
  private val modelPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-  if (uri != null && !busy) importLocalModel(uri)
+  if (uri != null && !busy) showModelImportPreflight(uri)
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
@@ -1747,44 +1748,70 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun assistantSettings() {
-  body.addView(ui.label("Manage offline AI and answer checking. You can read and search knowledge without AI."))
+  body.addView(ui.label("Offline Intelligence", ArkUi.TextRole.LEAD).apply { setPadding(0, ui.dp(4), 0, ui.dp(2)) })
+  body.addView(ui.label("Your offline field companion: library, reading and search work without a connection. An on-device model can draft answers from your library, and ARK rechecks it before use.", ArkUi.TextRole.SUPPORTING))
   val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
   val installed = inspection.model
-  val needsRepair = inspection.state==InstalledModelState.DAMAGED ||
-   (inspection.state==InstalledModelState.METADATA_ONLY && inspection.model?.sha256==modelCheckFailedSha)
-  val modelStatus = modelActivity ?: when {
-   needsRepair -> "Needs repair · "+(inspection.reason ?: "Stored model digest mismatch.")+" Check or replace it below."
-   inspection.state==InstalledModelState.ABSENT -> "Not downloaded yet."
-   inspection.state==InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · "+installed.originalName+" · SHA-256 "+installed.sha256.take(12)+"… · metadata present; full SHA-256 is checked before use."
-   else -> "Installed and verified · "+formatBytes(installed!!.bytes)+" · "+installed.originalName+" · SHA-256 "+installed.sha256.take(12)+"…"
-  }
-  val model = ui.card(body, "AI", modelStatus)
-  model.addView(ui.button(when {
-   inspection.state==InstalledModelState.ABSENT -> "Download offline AI"
-   needsRepair -> "Repair or replace offline AI"
-   else -> "Change offline AI model"
-  }, primary = true) {
-   if (!busy) fetchModelOptions()
-  })
-  modelDownloadPanel()
-  if (needsRepair || inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Check model integrity", primary=true) {
-   if (!busy) checkInstalledModel()
-  })
-  model.addView(ui.button("Works on this device") { showModelCompatibility() })
-  model.addView(ui.button("Import model file") { if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
-  if (needsRepair || inspection.state!=InstalledModelState.ABSENT) model.addView(ui.button("Remove offline AI") {
-   if (!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove offline AI?")
-    .setMessage("The downloaded model is deleted from this device. Your knowledge library and supplies are not affected.")
-    .setNegativeButton("Cancel",null).setPositiveButton("Remove") { _,_ -> removeInstalledModel() }.show()
-  })
   val device = DeviceProfileCollector.collect(this)
-  val plan = ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
-  val recommendation = ui.card(body, "Model recommendation", if (modelOptions.isEmpty())
-   "Check available models, then choose what matters most for this device."
-  else plan.explanation + if (modelOptionsFromCache)
-   "\nPublisher metadata from the last successful check; the download source is re-checked before queuing." else "")
-  recommendation.addView(ui.button("Priority: " + modelPreferenceLabel(modelPreference())) { if (!busy) chooseModelPreference() })
-  if (modelOptions.isNotEmpty()) recommendation.addView(ui.button("Review model options") { if (!busy) chooseModelOption(modelOptions) })
+  val presentation = ModelScreenPresenter.present(inspection, modelCheckFailedSha, modelIntegrityVerifiedSha, busy, modelActivity, device.availableStorageBytes)
+  val model = ui.card(body, "Your model")
+  model.addView(ui.label(presentation.modelName, ArkUi.TextRole.BODY).apply {
+   typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+   setPadding(0, ui.dp(2), 0, ui.dp(2))
+  })
+  val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+  chipRow.addView(ui.chip(presentation.chipLabel, when (presentation.chipKind) {
+   ModelPresentationChipKind.READY -> ArkUi.ChipKind.READY
+   ModelPresentationChipKind.WORKING -> ArkUi.ChipKind.WORKING
+   ModelPresentationChipKind.BLOCKED -> ArkUi.ChipKind.BLOCKED
+   ModelPresentationChipKind.NEUTRAL -> ArkUi.ChipKind.NEUTRAL
+  }))
+  model.addView(chipRow)
+  model.addView(ui.label(presentation.integrityLabel, ArkUi.TextRole.SUPPORTING))
+  presentation.fileBytes?.let { model.addView(ui.label("File size: " + formatBytes(it), ArkUi.TextRole.SUPPORTING)) }
+  presentation.sha256Short?.let { model.addView(ui.label("SHA-256 " + it + "…", ArkUi.TextRole.MUTED).apply { setTextIsSelectable(true) }) }
+  if (presentation.expectedSha256Short != null && presentation.expectedSha256Short != presentation.sha256Short) {
+   model.addView(ui.label("Expected SHA-256 " + presentation.expectedSha256Short + "…", ArkUi.TextRole.MUTED).apply { setTextIsSelectable(true) })
+  }
+  model.addView(ui.label("Free app storage: " + (presentation.freeStorageBytes?.let(::formatBytes) ?: "Unknown"), ArkUi.TextRole.SUPPORTING))
+  model.addView(ui.label(presentation.runtimeNote, ArkUi.TextRole.MUTED))
+  if (presentation.hasModel) model.addView(ui.label("Model origin: not recorded in installed metadata.", ArkUi.TextRole.MUTED))
+  presentation.operationStatus?.let { model.addView(ui.label(it, ArkUi.TextRole.SUPPORTING)) }
+  when (presentation.primaryAction) {
+   ModelPrimaryAction.NONE_BUSY -> ui.progressBar(model)
+   ModelPrimaryAction.FIND_MODEL, ModelPrimaryAction.REPAIR_OR_REPLACE -> model.addView(ui.button(presentation.primaryLabel, primary = true) {
+    if (!busy) fetchModelOptions()
+   }.apply { contentDescription = ModelScreenPresenter.primaryContentDescription(presentation) })
+   ModelPrimaryAction.CHECK_INTEGRITY -> model.addView(ui.button(presentation.primaryLabel, primary = true) {
+    if (!busy) checkInstalledModel()
+   }.apply { contentDescription = ModelScreenPresenter.primaryContentDescription(presentation) })
+   ModelPrimaryAction.ASK_ARK -> model.addView(ui.button(presentation.primaryLabel, primary = true) {
+    navigate(ArkPage.ASK)
+   }.apply { contentDescription = ModelScreenPresenter.primaryContentDescription(presentation) })
+  }
+  if (presentation.secondaryActions.isNotEmpty()) model.addView(ui.button("Model actions") {
+   showModelActions(presentation)
+  }.apply { contentDescription = "Model actions for " + presentation.modelName })
+  modelDownloadPanel()
+  val plan = if (modelOptions.isEmpty()) null else ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
+  val recommendationPresentation = ModelScreenPresenter.recommendation(plan, modelOptionsFromCache)
+  val find = ui.card(body, "Find a model", when {
+   modelOptions.isEmpty() -> "No publisher models are loaded yet. Use Find a model or Model actions above to check the current catalogue for this device."
+   recommendationPresentation != null -> recommendationPresentation.rationale + if (modelOptionsFromCache) "\nPublisher metadata is from the last successful check; the download source is re-checked before queuing." else ""
+   else -> (plan?.explanation ?: "No listed model can be recommended yet.") + if (modelOptionsFromCache) "\nPublisher metadata is from the last successful check; the download source is re-checked before queuing." else ""
+  })
+  if (recommendationPresentation != null && plan != null) {
+   find.addView(ui.label(recommendationPresentation.title + " · " + formatBytes(recommendationPresentation.bytes), ArkUi.TextRole.BODY).apply {
+    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+   })
+   if (recommendationPresentation.tradeoffNotes.isNotEmpty()) find.addView(ui.label("Tradeoff: " + recommendationPresentation.tradeoffNotes.joinToString(" "), ArkUi.TextRole.MUTED))
+   find.addView(ui.button("Choose " + recommendationPresentation.title) {
+    if (!busy) confirmModelDownload(plan.options.first { it.recommended })
+   }.apply { contentDescription = "Choose " + recommendationPresentation.title + " for download after confirmation" })
+  }
+  find.addView(ui.button("Priority: " + modelPreferenceLabel(modelPreference())) { if (!busy) chooseModelPreference() }.apply { contentDescription = "Priority: " + modelPreferenceLabel(modelPreference()) + ". Change what matters most when ranking models" })
+  if (modelOptions.isNotEmpty()) find.addView(ui.button("Review all model options") { if (!busy) chooseModelOption(modelOptions) }.apply { contentDescription = "Review all model options" })
+  else if (presentation.primaryAction == ModelPrimaryAction.CHECK_INTEGRITY || presentation.primaryAction == ModelPrimaryAction.ASK_ARK) find.addView(ui.button("Check available models") { if (!busy) fetchModelOptions() }.apply { contentDescription = "Check available models in the publisher catalogue" })
   val rulesetState = RulesetCatalogue.load(filesDir)
   val checking=checkingStatus()
   val rules=ui.card(body,"Answer checking",checking.description)
@@ -1818,6 +1845,98 @@ class MainActivity : AppCompatActivity() {
   })
  }
 
+ private fun bottomSheet(title:String, subtitle:String?, build:(LinearLayout, com.google.android.material.bottomsheet.BottomSheetDialog)->Unit): com.google.android.material.bottomsheet.BottomSheetDialog {
+  val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+  val container = LinearLayout(this).apply {
+   orientation = LinearLayout.VERTICAL
+   setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(24))
+  }
+  container.addView(ui.label(title, ArkUi.TextRole.SECTION).apply {
+   ViewCompat.setAccessibilityHeading(this, true)
+   setPadding(0, 0, 0, ui.dp(4))
+  })
+  subtitle?.let { container.addView(ui.label(it, ArkUi.TextRole.SUPPORTING)) }
+  build(container, dialog)
+  dialog.setContentView(ScrollView(this).apply { addView(container) })
+  dialog.show()
+  return dialog
+ }
+
+ private fun showModelActions(presentation: ModelScreenPresentation) {
+  bottomSheet("Model actions", presentation.modelName + " · " + presentation.stateLabel) { container, dialog ->
+   presentation.secondaryActions.forEach { action ->
+    container.addView(ui.button(ModelScreenPresenter.labelFor(action)) {
+     dialog.dismiss(); performModelSecondaryAction(action)
+    }.apply { contentDescription = ModelScreenPresenter.contentDescriptionFor(action, presentation.modelName) })
+   }
+   container.addView(ui.button("Close") { dialog.dismiss() }.apply { contentDescription = "Close model actions" })
+  }
+ }
+
+ private fun performModelSecondaryAction(action: ModelSecondaryAction) {
+  when (action) {
+   ModelSecondaryAction.CHANGE_MODEL -> if (!busy) fetchModelOptions()
+   ModelSecondaryAction.CHECK_INTEGRITY -> if (!busy) checkInstalledModel()
+   ModelSecondaryAction.TEST_COMPATIBILITY -> showModelCompatibility()
+   ModelSecondaryAction.IMPORT_MODEL -> if (!busy) modelPicker.launch(arrayOf("application/octet-stream", "*/*"))
+   ModelSecondaryAction.REMOVE_MODEL -> confirmRemoveInstalledModel()
+   ModelSecondaryAction.MODEL_DETAILS -> showModelIntegrityDetails()
+  }
+ }
+
+ private fun confirmRemoveInstalledModel() {
+  if (busy) return
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Remove offline AI?")
+   .setMessage("The downloaded model is deleted from this device. Your knowledge library and supplies are not affected.")
+   .setNegativeButton("Cancel",null).setPositiveButton("Remove") { _,_ -> removeInstalledModel() }.show()
+ }
+
+ private fun showModelIntegrityDetails() {
+  val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  val device = DeviceProfileCollector.collect(this)
+  val presentation = ModelScreenPresenter.present(inspection, modelCheckFailedSha, modelIntegrityVerifiedSha, busy, modelActivity, device.availableStorageBytes)
+  bottomSheet("Model integrity", presentation.modelName) { container, dialog ->
+   container.addView(ui.label(presentation.integrityLabel))
+   presentation.fileBytes?.let { container.addView(ui.label("File size: " + formatBytes(it), ArkUi.TextRole.SUPPORTING)) }
+   inspection.model?.let { container.addView(ui.label("SHA-256: " + it.sha256, ArkUi.TextRole.MUTED).apply { setTextIsSelectable(true) }) }
+   if (inspection.expectedSha256 != null && inspection.expectedSha256 != inspection.model?.sha256) {
+    container.addView(ui.label("Expected SHA-256: " + inspection.expectedSha256, ArkUi.TextRole.MUTED).apply { setTextIsSelectable(true) })
+   }
+   inspection.reason?.let { container.addView(ui.label(it, ArkUi.TextRole.SUPPORTING)) }
+   container.addView(ui.label(presentation.runtimeNote, ArkUi.TextRole.MUTED))
+   presentation.operationStatus?.let { container.addView(ui.label(it, ArkUi.TextRole.SUPPORTING)) }
+   if ((presentation.hasModel || presentation.needsRepair) && !busy) container.addView(ui.button("Check model integrity now") {
+    dialog.dismiss(); checkInstalledModel()
+   }.apply { contentDescription = ModelScreenPresenter.contentDescriptionFor(ModelSecondaryAction.CHECK_INTEGRITY, presentation.modelName) })
+   container.addView(ui.button("Close") { dialog.dismiss() }.apply { contentDescription = "Close model integrity details" })
+  }
+ }
+
+ private fun showModelImportPreflight(uri: Uri) {
+  var name: String? = null
+  var size: Long? = null
+  runCatching {
+   contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use {
+    if (it.moveToFirst()) {
+     name = it.getString(0)
+      if (it.columnCount > 1 && !it.isNull(1)) size = it.getLong(1).takeIf { bytes -> bytes > 0 }
+    }
+   }
+  }
+  val preflight = ModelScreenPresenter.importPreflight(name, size, false)
+  bottomSheet("Import model file", preflight.filename) { container, dialog ->
+   container.addView(ui.label("Reported size: " + (preflight.reportedBytes?.let(::formatBytes) ?: "Unknown")))
+   container.addView(ui.label(preflight.formatLabel, ArkUi.TextRole.SUPPORTING))
+   container.addView(ui.label(preflight.publisherShaLabel, ArkUi.TextRole.SUPPORTING))
+   container.addView(ui.label(preflight.explanation, ArkUi.TextRole.SUPPORTING))
+   container.addView(ui.label("Cancelling leaves your current model unchanged.", ArkUi.TextRole.MUTED))
+   if (preflight.canImport) container.addView(ui.button("Import model") {
+    dialog.dismiss(); if (!busy) importLocalModel(uri)
+   }.apply { contentDescription = "Import " + preflight.filename + " as the offline field companion model" })
+   container.addView(ui.button("Cancel") { dialog.dismiss() }.apply { contentDescription = "Cancel import and keep the current model unchanged" })
+  }
+ }
+
  private fun modelPreferenceLabel(preference:ModelPreference?):String=when(preference) {
   null -> "Not chosen"
   ModelPreference.QUALITY -> "Quality"
@@ -1829,21 +1948,27 @@ class MainActivity : AppCompatActivity() {
 
  private fun showModelCompatibility() {
   val device = DeviceProfileCollector.collect(this)
-  val guidance = if (modelOptions.isEmpty())
-   "No model list is loaded yet. Check available models from the AI card to compare real publisher files for this device."
-  else ModelCatalogPlanner.plan(modelOptions, device, modelPreference()).explanation
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Works on this device")
-   .setMessage(guidance + "\n\n" + device.summary() + "\n\nARK verifies a model's SHA-256 and initializes the local runtime before installing it. Memory and runtime compatibility are tested at that point rather than assumed from model size.")
-   .setNeutralButton("Set priority") { _, _ -> chooseModelPreference() }
-   .setPositiveButton("Close", null).show()
+  val plan = if (modelOptions.isEmpty()) null else ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
+  val sections = ModelScreenPresenter.compatibilitySections(device, plan, modelOptions.isNotEmpty()) { formatBytes(it) }
+  bottomSheet("Works on this device", "Measured on this device now · runtime is tested at installation, not inferred from model size.") { container, dialog ->
+   sections.forEach { section ->
+    container.addView(ui.label(section.title, ArkUi.TextRole.SECTION).apply { setPadding(0, ui.dp(10), 0, ui.dp(2)) })
+    container.addView(ui.label(section.body, ArkUi.TextRole.SUPPORTING).apply { setTextIsSelectable(true) })
+   }
+   container.addView(ui.button("Set priority") {
+    dialog.dismiss(); chooseModelPreference()
+   }.apply { contentDescription = "Set priority for ranking compatible models on this device" })
+   container.addView(ui.button("Close") { dialog.dismiss() }.apply { contentDescription = "Close compatibility details" })
+  }
  }
 
  private fun fetchModelOptions() {
-  busy=true; status.text="Checking available offline AI models…"
+  busy=true; modelActivity="Checking available models…"; status.text="Checking available offline AI models…"
+  if (page == ArkPage.SETUP) render()
   worker.execute {
    val result=runCatching { ModelCatalogClient.resolveAvailable() }
    runOnUiThread { if(!isDestroyed) {
-    busy=false
+    busy=false; modelActivity=null
     result.onSuccess { resolution ->
      val entries=resolution.entries
      if(entries.isNotEmpty()) {
@@ -1869,34 +1994,25 @@ class MainActivity : AppCompatActivity() {
   val shown=entries.filter { it.bytes <= 8L*1024*1024*1024 }.take(6)
   if(shown.isEmpty()) { report("No downloadable model fits ARK’s current model limit."); return }
   val plan=ModelCatalogPlanner.plan(shown, DeviceProfileCollector.collect(this), modelPreference())
-  // AppCompat suppresses setItems whenever setMessage is present, so show the
-  // explanation and choices together in an explicit scrollable custom view.
-  val container=LinearLayout(this).apply {
-   orientation=LinearLayout.VERTICAL
-   setPadding(ui.dp(24),ui.dp(8),ui.dp(24),ui.dp(8))
-  }
-  container.addView(ui.label(plan.explanation))
-  lateinit var dialog:androidx.appcompat.app.AlertDialog
   val installedInspection=ModelStore.inspect(filesDir,verifyDigest=false)
   val installedSha=installedInspection.expectedSha256
   val damaged=installedInspection.state==InstalledModelState.DAMAGED ||
    (installedInspection.state==InstalledModelState.METADATA_ONLY && installedInspection.model?.sha256==modelCheckFailedSha)
-  shown.forEach { entry ->
-   val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
-   val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
-    "Installed".takeIf { !damaged && entry.sha256==installedSha },
-    "Repair same model".takeIf { damaged && entry.sha256==installedSha },
-    "Recommended".takeIf { option.recommended },
-    "Not compatible".takeIf { !option.eligible }).joinToString(" · ")
-   container.addView(ui.button(label) {
-    dialog.dismiss()
-    confirmModelDownload(option)
-   })
+  bottomSheet("Choose a field companion model", plan.explanation) { container, dialog ->
+   shown.forEach { entry ->
+    val option=plan.options.firstOrNull { it.entry==entry } ?: return@forEach
+    val label=listOfNotNull(entry.title, formatBytes(entry.bytes),
+     "Installed".takeIf { !damaged && entry.sha256==installedSha },
+     "Repair same model".takeIf { damaged && entry.sha256==installedSha },
+     "Recommended".takeIf { option.recommended },
+     "Not compatible".takeIf { !option.eligible }).joinToString(" · ")
+    container.addView(ui.button(label) {
+     dialog.dismiss()
+     confirmModelDownload(option)
+    }.apply { contentDescription = "Choose " + label })
+   }
+   container.addView(ui.button("Cancel") { dialog.dismiss() }.apply { contentDescription = "Cancel choosing a model" })
   }
-  dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose offline AI")
-   .setView(ScrollView(this).apply { addView(container) })
-   .setNegativeButton("Cancel",null).create()
-  dialog.show()
  }
  private fun confirmModelDownload(option:ModelCatalogOption) {
   val entry=option.entry
@@ -1909,33 +2025,41 @@ class MainActivity : AppCompatActivity() {
   }
   val available=availableDownloadBytes()
   val enough=option.eligible && modelInstallationSpace(entry.bytes)
-  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title)
-   .setMessage(entry.description+"\n\nDownload: "+formatBytes(entry.bytes)+"\nAvailable download storage: "+formatBytes(available)+
-    (if(option.notes.isEmpty()) "" else "\n\n"+option.notes.joinToString("\n"))+
-    (option.reason?.let { "\n\nNot selectable here: "+it+"." } ?: "")+
-    "\n\nARK verifies the publisher SHA-256 and initializes the local runtime before installing. The model stays on this device and runs offline after installation."+
-    if(enough) "" else "\n\nThis model cannot be downloaded or installed on this device right now.")
-   .setNegativeButton("Cancel",null).setPositiveButton(if(enough) "Download" else "Close") { _,_ ->
-    if(enough && !busy) queueModelDownload(entry)
-   }.show()
+  bottomSheet(entry.title, entry.description) { container, dialog ->
+   container.addView(ui.label("Download: " + formatBytes(entry.bytes)))
+   container.addView(ui.label("Available download storage: " + formatBytes(available), ArkUi.TextRole.SUPPORTING))
+   option.notes.forEach { note -> container.addView(ui.label(note, ArkUi.TextRole.MUTED)) }
+   option.reason?.let { container.addView(ui.label("Not selectable here: " + it + ".", ArkUi.TextRole.SUPPORTING)) }
+   container.addView(ui.label("ARK verifies the exact publisher size and SHA-256 and initializes the local runtime before installing. The model stays on this device and runs offline after installation.", ArkUi.TextRole.SUPPORTING))
+   if (!enough) container.addView(ui.label("This model cannot be downloaded or installed on this device right now.", ArkUi.TextRole.SUPPORTING))
+   if (enough) {
+    container.addView(ui.button("Download") {
+     dialog.dismiss(); if (!busy) queueModelDownload(entry)
+    }.apply { contentDescription = "Download " + entry.title + ", " + formatBytes(entry.bytes) })
+    container.addView(ui.button("Cancel") { dialog.dismiss() }.apply { contentDescription = "Cancel downloading " + entry.title })
+   } else {
+    container.addView(ui.button("Close") { dialog.dismiss() }.apply { contentDescription = "Close " + entry.title + " details" })
+   }
+  }
  }
  private fun queueModelDownload(entry:ModelCatalogEntry) {
   if(modelDownloadQueue.tasks().any { it.sha256==entry.sha256 }) {
-   report("This model already has a download. Check AI downloads to continue or discard it.")
+   report("This model already has a download. Check Active downloads to continue or discard it.")
    return
   }
-  busy=true
+  busy=true; modelActivity="Checking the publisher download link…"
+  if (page == ArkPage.SETUP) render()
   report("Checking the publisher’s download link…")
   worker.execute {
    val source=runCatching { ModelCatalogClient.verifyDownloadSource(entry) }
    runOnUiThread { if(!isDestroyed) {
-    busy=false
+    busy=false; modelActivity=null
     source.mapCatching {
      check(modelInstallationSpace(entry.bytes)) { "Free up storage for the download and installed copy." }
      modelDownloadQueue.enqueue(entry)
     }.onSuccess {
      if(page==ArkPage.SETUP) render()
-     report("Offline AI download queued. Open AI downloads to check progress and install.")
+     report("Offline AI download queued. Check Active downloads to check progress and install.")
     }.onFailure { report("Couldn’t start the model download. Tap for details.",it.message) }
    } }
   }
@@ -1956,17 +2080,33 @@ class MainActivity : AppCompatActivity() {
  private fun modelDownloadPanel() {
   val tasks=modelDownloadQueue.tasks()
   if(tasks.isEmpty()) return
-  body.addView(ui.label("AI downloads", ArkUi.TextRole.SECTION))
+  ui.sectionHeader(body, "Active downloads", "Publisher model downloads on this device. A completed download is verified against the exact publisher size and SHA-256 before installation.")
   tasks.forEach { task ->
    val card=ui.card(body,task.title)
-   val message=ui.label("")
+   val chipRow=LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+   card.addView(chipRow)
+   val message=ui.label("", ArkUi.TextRole.SUPPORTING)
    card.addView(message)
-   val install=ui.button("Verify and install",primary=true) { installDownloadedModel(task) }
+   val progressBar=ui.progressBar(card)
+   val install=ui.button("Verify and install",primary=true) { installDownloadedModel(task) }.apply {
+    contentDescription = "Verify and install " + task.title
+   }
    card.addView(install)
    fun refresh() {
     val progress=modelDownloadQueue.progress(task)
     message.text=progress.label
-    install.visibility=if(progress.complete) View.VISIBLE else View.GONE
+    message.contentDescription=progress.label
+    val downloadPresentation=ModelScreenPresenter.download(progress)
+    chipRow.removeAllViews()
+    chipRow.addView(ui.chip(downloadPresentation.chipLabel, when (downloadPresentation.chipKind) {
+     ModelPresentationChipKind.READY -> ArkUi.ChipKind.READY
+     ModelPresentationChipKind.WORKING -> ArkUi.ChipKind.WORKING
+     ModelPresentationChipKind.BLOCKED -> ArkUi.ChipKind.BLOCKED
+     ModelPresentationChipKind.NEUTRAL -> ArkUi.ChipKind.NEUTRAL
+    }).apply { contentDescription=downloadPresentation.chipLabel })
+    progressBar.contentDescription=progress.label
+    progressBar.visibility=if(downloadPresentation.showProgress) View.VISIBLE else View.GONE
+    install.visibility=if(downloadPresentation.showInstall) View.VISIBLE else View.GONE
     if(progress.pending) card.postDelayed({
      if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
     },2_000)
@@ -1975,9 +2115,9 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Discard download") {
     if(!busy) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
      .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> modelDownloadQueue.remove(task.id); render() }.show()
-   })
+   }.apply { contentDescription = "Discard download of " + task.title })
   }
-  action("Refresh AI downloads") { render() }
+  action("Refresh downloads") { render() }
  }
  private fun installDownloadedModel(task:ModelDownloadTask) {
   if(busy) return
@@ -1997,13 +2137,14 @@ class MainActivity : AppCompatActivity() {
    }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    result.fold({
-     modelActivity="Ready · installed, verified and runtime-checked."
+    result.fold({ installedModel ->
+     modelIntegrityVerifiedSha=installedModel.sha256
      modelCheckFailedSha=null
+     modelActivity=null
      report("Offline AI is installed and ready.")
      modelDownloadQueue.remove(task.id)
     }, {
-     modelActivity="Installation failed. "+it.message
+      modelActivity="Installation failed · active model state was preserved."
      report("Couldn’t install the downloaded AI model. Tap for details.",it.message)
     })
     render()
@@ -2011,7 +2152,8 @@ class MainActivity : AppCompatActivity() {
   }
  }
  private fun importLocalModel(uri:Uri) {
-  busy=true; status.text="Adding offline AI model…"
+  busy=true; modelActivity="Importing model file…"; status.text="Adding offline AI model…"
+  if (page == ArkPage.SETUP) render()
   worker.execute {
    val result=runCatching {
     var name="model.litertlm"
@@ -2024,8 +2166,8 @@ class MainActivity : AppCompatActivity() {
    runOnUiThread { if(!isDestroyed) {
     busy=false
     result.fold(
-     { modelCheckFailedSha=null; report("Offline AI model added.") },
-     { report("Couldn’t add the offline AI model. Tap for details.", it.message) }
+     { installedModel -> modelIntegrityVerifiedSha=installedModel.sha256; modelCheckFailedSha=null; modelActivity=null; report("Offline AI model added.") },
+      { modelActivity="Import failed · active model state was preserved."; report("Couldn’t add the offline AI model. Tap for details.", it.message) }
     )
     render()
    } }
@@ -2037,7 +2179,7 @@ class MainActivity : AppCompatActivity() {
   worker.execute {
    val result=runCatching { ModelStore.remove(filesDir) }
    runOnUiThread { if (!isDestroyed) {
-    busy=false; modelActivity=null; modelCheckFailedSha=null
+    busy=false; modelActivity=null; modelCheckFailedSha=null; modelIntegrityVerifiedSha=null
     result.fold(
      { removed -> report(if (removed) "Offline AI removed." else "No offline AI model was installed.") },
      { report("Couldn’t remove the offline AI model. Tap for details.", it.message) }
@@ -2058,15 +2200,21 @@ class MainActivity : AppCompatActivity() {
      InstalledModelState.VERIFIED, InstalledModelState.ABSENT -> null
      else -> modelCheckFailedSha
     }
-    modelActivity=when(inspection.state) {
-     InstalledModelState.VERIFIED -> inspection.model?.let { "Installed and verified · "+formatBytes(it.bytes)+" · "+it.originalName+" · SHA-256 "+it.sha256.take(12)+"…" }
-      ?: "Installed and verified · full SHA-256 matches."
-     InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "integrity check failed")
+    modelIntegrityVerifiedSha=when(inspection.state) {
+     InstalledModelState.VERIFIED -> inspection.model?.sha256 ?: inspection.expectedSha256
+     InstalledModelState.ABSENT -> null
+     else -> modelIntegrityVerifiedSha
+    }
+    if (inspection.state == InstalledModelState.DAMAGED && inspection.expectedSha256 == modelIntegrityVerifiedSha) modelIntegrityVerifiedSha = null
+    modelActivity=null
+    report(when(inspection.state) {
+     InstalledModelState.VERIFIED -> "Integrity verified · full SHA-256 matches the stored digest."
+     InstalledModelState.DAMAGED -> "Integrity check failed · " + (inspection.reason ?: "stored model needs repair")
      InstalledModelState.ABSENT -> "No offline AI model is installed."
      InstalledModelState.METADATA_ONLY -> "Metadata present; full integrity was not established."
-    }
-    report(modelActivity ?: "")
+    })
     render()
+    if (page == ArkPage.SETUP) showModelIntegrityDetails()
    } }
   }
  }

@@ -8,7 +8,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class ModelDownloadTask(val id:Long,val title:String,val filename:String,val bytes:Long,val sha256:String)
-data class ModelDownloadProgress(val label:String,val complete:Boolean,val pending:Boolean=false)
+enum class ModelDownloadState { QUEUED, RUNNING, PAUSED, COMPLETE, FAILED, UNAVAILABLE }
+data class ModelDownloadProgress(
+ val label:String,
+ val state:ModelDownloadState
+) {
+ val complete:Boolean get()=state==ModelDownloadState.COMPLETE
+ val pending:Boolean get()=state in setOf(ModelDownloadState.QUEUED,ModelDownloadState.RUNNING,ModelDownloadState.PAUSED)
+}
 
 class ModelDownloadQueue(private val context:Context) {
  private val prefs=context.getSharedPreferences("model_downloads",Context.MODE_PRIVATE)
@@ -37,21 +44,26 @@ class ModelDownloadQueue(private val context:Context) {
  }
  fun progress(task:ModelDownloadTask):ModelDownloadProgress {
   manager.query(DownloadManager.Query().setFilterById(task.id)).use { c ->
-   if(!c.moveToFirst()) return ModelDownloadProgress("Download record unavailable.",false)
+   if(!c.moveToFirst()) return ModelDownloadProgress("Download record unavailable.",ModelDownloadState.UNAVAILABLE)
    val status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
    val soFar=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
    val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
    val reason=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
    return when(status) {
-    DownloadManager.STATUS_SUCCESSFUL -> ModelDownloadProgress("Downloaded · ready to verify and install",true)
-    DownloadManager.STATUS_FAILED -> ModelDownloadProgress(modelDownloadFailure(reason),false)
+    DownloadManager.STATUS_SUCCESSFUL -> ModelDownloadProgress("Downloaded · ready to verify and install",ModelDownloadState.COMPLETE)
+    DownloadManager.STATUS_FAILED -> ModelDownloadProgress(modelDownloadFailure(reason),ModelDownloadState.FAILED)
     DownloadManager.STATUS_PAUSED -> ModelDownloadProgress(when(reason) {
-     DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Waiting for a network connection."
-     DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi."
-     DownloadManager.PAUSED_WAITING_TO_RETRY -> "Connection interrupted · waiting to retry."
-     else -> "Download paused by Android."
-    },false,pending=true)
-    else -> ModelDownloadProgress(if(total>0) "Downloading "+(soFar*100/total)+"%" else "Download queued.",false,pending=true)
+      DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Waiting for a network connection."
+      DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi."
+      DownloadManager.PAUSED_WAITING_TO_RETRY -> "Connection interrupted · waiting to retry."
+      else -> "Download paused by Android."
+     },ModelDownloadState.PAUSED)
+    DownloadManager.STATUS_PENDING -> ModelDownloadProgress("Download queued.",ModelDownloadState.QUEUED)
+    DownloadManager.STATUS_RUNNING -> ModelDownloadProgress(
+     if(total>0) "Downloading "+(soFar*100/total)+"%" else "Downloading · total size not reported.",
+     ModelDownloadState.RUNNING
+    )
+    else -> ModelDownloadProgress("Download state unavailable (Android status "+status+").",ModelDownloadState.UNAVAILABLE)
    }
   }
  }

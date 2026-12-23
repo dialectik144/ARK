@@ -1,5 +1,6 @@
 """Exercise the installed APK through the Android UI; keep screenshots and XML."""
 import hashlib
+import argparse
 import pathlib
 import re
 import subprocess
@@ -10,7 +11,16 @@ import xml.etree.ElementTree as ET
 from smoke_scroll import should_scroll, swipe_gesture
 
 PACKAGE = "org.dialectik.ark"
-RESULTS = pathlib.Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("results_dir")
+parser.add_argument(
+    "--suite",
+    choices=("deterministic", "live-integration"),
+    default="deterministic",
+    help="Run fixture-backed UI regression or real external catalogue/download checks.",
+)
+ARGS = parser.parse_args()
+RESULTS = pathlib.Path(ARGS.results_dir)
 RESULTS.mkdir(parents=True, exist_ok=True)
 FIXTURE = pathlib.Path("app/src/test/resources/official-openzim-small.zim")
 FIXTURE_NAME = "ark-smoke-fixture.zim"
@@ -232,9 +242,11 @@ def exercise():
 
     tab("Ask ARK")
     tap("Set up offline AI", clickable=True, scroll=True)
-    find("Download offline AI")
+    find("Find a model")
     screenshot("06-offline-ai-settings")
-    tap("Works on this device", scroll=True, clickable=True)
+    tap("Model actions", scroll=True, clickable=True)
+    tap("Test compatibility", scroll=True, clickable=True)
+    find("Works on this device")
     screenshot("07-device-setup")
     back()
     tap("Add answer-checking file", scroll=True, clickable=True)
@@ -256,7 +268,10 @@ def exercise():
     find("Ask ARK", selected=True)
 
     tab("More")
-    find("Check for updates", clickable=True, scroll=True)
+    # This target is near the bottom. A bidirectional sweep can end back near
+    # the top at timeout even though the stable selector exists below the fold.
+    find_scrolled_down("Check for updates", timeout=60)
+    find("Check for updates", clickable=True)
     tap("Open preparedness", clickable=True, scroll=True)
     find("Readiness overview")
     screenshot("09-preparedness")
@@ -493,18 +508,19 @@ def live_model_catalogue():
     start()
     tab("Ask ARK")
     tap("Set up offline AI", clickable=True, scroll=True)
-    tap("Download offline AI", scroll=True, clickable=True)
-    find("Choose offline AI", timeout=90)
+    tap("Find a model", scroll=True, clickable=True)
+    find("Choose a field companion model", timeout=90)
     tap("Balanced offline AI", prefix=True)
     find("Cancel")
     screenshot("17-live-model-download-confirmation")
     tap("Cancel")
-    tap("Review model options", scroll=True, clickable=True)
+    tap("Review all model options", scroll=True, clickable=True)
     tap("Lightweight offline AI", prefix=True)
     tap("Download", clickable=True)
     find("Verify and install", clickable=True, scroll=True, timeout=180)
     tap("Verify and install", clickable=True)
-    find("Ready · installed, verified and runtime-checked.", scroll=True, timeout=115)
+    find("Offline AI is installed and ready.", scroll=True, timeout=115)
+    find("Installed · digest verified", scroll=True, timeout=20)
     screenshot("18-live-model-installed")
     shell("am", "force-stop", PACKAGE)
     start()
@@ -548,23 +564,57 @@ def live_model_catalogue():
 
 
 def model_lifecycle():
+    # Model import cancellation and unsupported-format preflight are local and
+    # deterministic. No catalogue or model download is needed to assert that
+    # neither flow activates a model.
+    shell("mkdir", "-p", "/sdcard/Download")
+    invalid_model = RESULTS / "ark-smoke-unsupported-model.bin"
+    invalid_model.write_bytes(b"not a LiteRT-LM model")
+    adb("push", str(invalid_model), "/sdcard/Download/ark-smoke-unsupported-model.bin")
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+          "-d", "file:///sdcard/Download/ark-smoke-unsupported-model.bin")
     start()
+    tab("Ask ARK")
+    tap("Set up offline AI", clickable=True, scroll=True)
+    find("No model installed")
+    tap("Model actions", clickable=True)
+    tap("Import model file", clickable=True)
+    find("Show roots", package=None)
+    back()
+    find("No model installed")
+    tap("Model actions", clickable=True)
+    tap("Import model file", clickable=True)
+    find("Show roots", package=None)
+    choose_file("ark-smoke-unsupported-model.bin")
+    find("Not supported · a .litertlm model bundle is required")
+    try:
+        find("Import model", clickable=True, timeout=2)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("Unsupported model format exposed an Import model action")
+    tap("Cancel import and keep the current model unchanged", package=None, clickable=True)
+    find("No model installed")
+    screenshot("15-model-import-rejected")
     shell("am", "force-stop", PACKAGE)
     stub_damaged_model()
     start()
     tab("More")
     tap("Open offline setup", clickable=True, scroll=True)
     find("Installed · ", prefix=True, scroll=True)
-    find("Check model integrity", clickable=True, scroll=True)
+    tap("Model actions", clickable=True, scroll=True)
+    find("Check model integrity", clickable=True)
     screenshot("16-model-metadata-only")
-    tap("Check model integrity", clickable=True, scroll=True)
-    find("Needs repair", prefix=True, scroll=True, timeout=30)
+    tap("Check model integrity", clickable=True)
+    find("Integrity check failed", prefix=True, timeout=30)
+    tap("Close model integrity details", clickable=True)
     find("Repair or replace offline AI", clickable=True, scroll=True)
     screenshot("17-model-damaged")
-    tap("Remove offline AI", clickable=True, scroll=True)
+    tap("Model actions", clickable=True, scroll=True)
+    tap("Remove offline AI", clickable=True)
     tap("Remove", clickable=True)
-    find("Not downloaded yet.", prefix=True, scroll=True, timeout=20)
-    find("Download offline AI", clickable=True, scroll=True)
+    find("Not installed", scroll=True, timeout=20)
+    find("Find a model", clickable=True, scroll=True)
     screenshot("18-model-removed")
 
 
@@ -597,11 +647,11 @@ def state_restore():
 
 def run_test(name, test):
     print("Starting "+name, flush=True)
-    shell("am", "force-stop", PACKAGE)
-    shell("pm", "clear", PACKAGE)
-    shell("cmd", "uimode", "night", "no")
-    shell("settings", "put", "system", "font_scale", "1.0")
     try:
+        shell("am", "force-stop", PACKAGE)
+        shell("pm", "clear", PACKAGE)
+        shell("cmd", "uimode", "night", "no")
+        shell("settings", "put", "system", "font_scale", "1.0")
         test()
         print("Passed "+name, flush=True)
         return True
@@ -617,9 +667,18 @@ def run_test(name, test):
             traceback.print_exc()
 
 
-results=[run_test("consumer-flow",exercise),run_test("model-lifecycle",model_lifecycle),run_test("state-restore",state_restore)]
-if "--live-catalogues" in sys.argv:
-    results.append(run_test("knowledge-catalogue",live_knowledge_catalogue))
-    results.append(run_test("model-catalogue",live_model_catalogue))
+if ARGS.suite == "deterministic":
+    suite_tests = [
+        ("consumer-flow", exercise),
+        ("model-lifecycle", model_lifecycle),
+        ("state-restore", state_restore),
+    ]
+else:
+    suite_tests = [
+        ("live-knowledge-catalogue", live_knowledge_catalogue),
+        ("live-model-catalogue", live_model_catalogue),
+    ]
+print("Android smoke suite: " + ARGS.suite, flush=True)
+results = [run_test(name, test) for name, test in suite_tests]
 if not all(results):
-    raise SystemExit("One or more Android smoke checks failed.")
+    raise SystemExit("Android smoke suite failed: " + ARGS.suite)
