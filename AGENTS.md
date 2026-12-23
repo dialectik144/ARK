@@ -39,6 +39,9 @@ Do not turn a documentation task into a production-code change, and do not turn 
 into an implementation claim. Unknown, partial, unavailable and unverified are valid states and must
 remain visible.
 
+For OpenCode execution, read `docs/OPENCODE_AGENT_PLAYBOOK.md`. It defines the default four-role
+sequential pipeline, dynamic model selection, compact handoffs, edit permissions and token-efficient
+prompting. Do not hard-code a model brand when the live `/models` list offers a better fit.
 
 ## Execution contract
 
