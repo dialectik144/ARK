@@ -12,6 +12,11 @@ For development work, read only the smallest relevant set:
 
 `docs/PROVENANCE_AND_INTELLIGENCE.md` is authoritative for the evidence/intelligence boundary. `docs/NATIVE_ACCESS.md` is authoritative for the current ZIM decompression path.
 
+For durable product intent and branch-safe OpenCode work, read `docs/ARK_UNIVERSAL_CONTEXT.md`,
+`docs/BRANCH_CONTEXT_POLICY.md` and `docs/OPENCODE_AGENT_PLAYBOOK.md`. The current
+`CONTINUATION.md`, code, tests and CI remain branch-local evidence. Do not treat this historical
+Phase 1C snapshot as the current Phase 1D implementation without re-verifying it.
+
 ## Execution contract
 
 Compile natural-language intent into a bounded task: objective, affected subsystems, relevant invariants, trusted baseline, scope, risk, acceptance criteria, tests, verification depth, audit requirement, and genuinely human-only actions.
