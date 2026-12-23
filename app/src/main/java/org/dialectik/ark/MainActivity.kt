@@ -53,7 +53,11 @@ class MainActivity : AppCompatActivity() {
  private var lastQuestion = ""
  private var pendingQuestion = false
  private var statusDetails: String? = null
- private var busy = false
+  private var busy = false
+  private var profilePersistenceUnconfirmed = false
+  private var profileBeforeUnconfirmedSave: UserProfile? = null
+  private var situationPersistenceUnconfirmed = false
+  private var situationBeforeUnconfirmedWrite: SituationRecord? = null
  private var modelOptions: List<ModelCatalogEntry> = emptyList()
  private var modelOptionsFromCache = false
  private var modelActivity: String? = null
@@ -263,6 +267,7 @@ class MainActivity : AppCompatActivity() {
    ArkPage.KNOWLEDGE_DIRECTORY -> renderKnowledgeDirectory()
    ArkPage.SETUP -> assistantSettings()
     ArkPage.PREPAREDNESS -> renderPreparedness()
+    ArkPage.PROFILE -> renderUserProfile()
     ArkPage.SITUATION -> renderSituation()
     ArkPage.EMERGENCY_PLAN -> renderEmergencyPlan()
    ArkPage.SUPPLIES -> resourceInventory()
@@ -282,6 +287,7 @@ class MainActivity : AppCompatActivity() {
   ArkPage.KNOWLEDGE_DIRECTORY -> "Official collections by topic and region"
   ArkPage.SETUP -> "AI model, answer checking and access"
   ArkPage.PREPAREDNESS -> "Practical household readiness"
+  ArkPage.PROFILE -> "Your region and context · stored on this device"
   ArkPage.SITUATION -> "Your report · stored on this device"
   ArkPage.EMERGENCY_PLAN -> "Stored only on this device"
   ArkPage.SUPPLIES -> "Your household inventory"
@@ -408,34 +414,76 @@ class MainActivity : AppCompatActivity() {
    .commit()
  }
 
- private fun loadSituationRecord(): SituationRecord = SituationRecordRules.fromPrefs(
-  { readinessPrefs.getString(it, null) },
-  readinessPrefs.getLong(SituationRecordRules.KEY_RECORDED_AT, 0L),
-  KnowledgeCatalog.regions.toSet()
- )
+ private fun loadSituationRecord(): SituationRecord {
+  if (situationPersistenceUnconfirmed) return situationBeforeUnconfirmedWrite ?: SituationRecord()
+  return SituationRecordRules.fromPrefs(
+   { readinessPrefs.getString(it, null) },
+   readinessPrefs.getLong(SituationRecordRules.KEY_RECORDED_AT, 0L),
+   KnowledgeCatalog.regions.toSet()
+  )
+ }
 
  private fun saveSituationRecord(record: SituationRecord): Boolean {
+  val previous = loadSituationRecord()
   val clean = SituationRecordRules.sanitized(
    record,
    System.currentTimeMillis(),
    KnowledgeCatalog.regions.toSet()
   )
-  return readinessPrefs.edit()
+  val saved = readinessPrefs.edit()
    .putString(SituationRecordRules.KEY_EVENT, clean.event)
    .putString(SituationRecordRules.KEY_OBSERVATION, clean.observation)
    .putString(SituationRecordRules.KEY_UNCERTAINTY, clean.uncertainty)
    .putString(SituationRecordRules.KEY_REGION, clean.region)
    .putLong(SituationRecordRules.KEY_RECORDED_AT, clean.recordedAt)
    .commit()
+  situationPersistenceUnconfirmed = !saved
+  situationBeforeUnconfirmedWrite = if (saved) null else previous
+  return saved
  }
 
- private fun clearSituationRecord(): Boolean = readinessPrefs.edit()
-  .remove(SituationRecordRules.KEY_EVENT)
-  .remove(SituationRecordRules.KEY_OBSERVATION)
-  .remove(SituationRecordRules.KEY_UNCERTAINTY)
-  .remove(SituationRecordRules.KEY_REGION)
-  .remove(SituationRecordRules.KEY_RECORDED_AT)
-  .commit()
+ private fun clearSituationRecord(): Boolean {
+  val previous = loadSituationRecord()
+  val cleared = readinessPrefs.edit()
+   .remove(SituationRecordRules.KEY_EVENT)
+   .remove(SituationRecordRules.KEY_OBSERVATION)
+   .remove(SituationRecordRules.KEY_UNCERTAINTY)
+   .remove(SituationRecordRules.KEY_REGION)
+   .remove(SituationRecordRules.KEY_RECORDED_AT)
+   .commit()
+  situationPersistenceUnconfirmed = !cleared
+  situationBeforeUnconfirmedWrite = if (cleared) null else previous
+  return cleared
+ }
+
+  private fun loadUserProfile(): UserProfile {
+   if (profilePersistenceUnconfirmed) return profileBeforeUnconfirmedSave ?: UserProfile()
+   return UserProfileRules.fromPrefs(
+    { cataloguePrefs.getString(it, null) },
+    cataloguePrefs.getLong(UserProfileRules.KEY_UPDATED_AT, 0L),
+    KnowledgeCatalog.regions.toSet()
+   )
+  }
+
+ /**
+  * One synchronous commit in the catalogue preferences: the profile region
+  * is the existing region preference, so the emergency number and regional
+  * source ordering update with the same write. Callers report success only
+  * when this returns true.
+  */
+  private fun saveUserProfile(profile: UserProfile): Boolean {
+   val previous = loadUserProfile()
+   val clean = UserProfileRules.sanitized(profile, System.currentTimeMillis(), KnowledgeCatalog.regions.toSet())
+   val saved = cataloguePrefs.edit()
+    .putString(UserProfileRules.KEY_REGION, clean.region)
+   .putString(UserProfileRules.KEY_HOUSEHOLD_CONTEXT, clean.householdContext)
+   .putString(UserProfileRules.KEY_ENVIRONMENT_CONTEXT, clean.environmentContext)
+    .putLong(UserProfileRules.KEY_UPDATED_AT, clean.updatedAt)
+    .commit()
+   profilePersistenceUnconfirmed = !saved
+   profileBeforeUnconfirmedSave = if (saved) null else previous
+   return saved
+ }
 
  private fun renderSituation() {
   val saved = loadSituationRecord()
@@ -471,10 +519,12 @@ class MainActivity : AppCompatActivity() {
    } else if (saveSituationRecord(record)) {
     report("Situation report saved on this device.")
     render()
-   } else report("Situation report could not be saved. Your previous report remains.")
+    } else report("Situation report save was not confirmed. Do not rely on the new report until you reopen ARK.")
   })
   if (!SituationRecordRules.isEmpty(saved)) {
-   val recorded = ui.card(body, "Saved report", "Recorded by you · not independently verified.")
+    val recorded = ui.card(body, "Saved report",
+     if (situationPersistenceUnconfirmed) "Last change was not confirmed on disk; showing the last previously confirmed report."
+     else "Recorded by you · not independently verified.")
    SituationRecordRules.display(saved).forEach { (label, value) ->
     recorded.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
     val shown = if (label == "Recorded on this device" && value.toLongOrNull() != null)
@@ -492,7 +542,7 @@ class MainActivity : AppCompatActivity() {
       if (clearSituationRecord()) {
        report("Situation report cleared.")
        render()
-      } else report("Situation report could not be cleared.")
+       } else report("Situation report clear was not confirmed. Reopen ARK to check its saved state.")
      }.show()
    })
   }
@@ -514,7 +564,10 @@ class MainActivity : AppCompatActivity() {
    else "recording time unavailable"
    "$freshness · recorded by you on $whenText · ${record.region}. Time does not prove conditions remain true."
   }
-  val card = ui.card(parent, "Current situation", summary)
+  val persistenceNotice = if (situationPersistenceUnconfirmed)
+   " The last change was not confirmed on disk; this view shows the last previously confirmed report."
+  else ""
+  val card = ui.card(parent, "Current situation", summary + persistenceNotice)
   if (!SituationRecordRules.isEmpty(record)) {
    SituationRecordRules.display(record).filterNot { it.first == "Recorded on this device" }.forEach { (label, value) ->
     card.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
@@ -524,6 +577,66 @@ class MainActivity : AppCompatActivity() {
   card.addView(ui.button(if (SituationRecordRules.isEmpty(record)) "Record current situation" else "Update situation", primary = true) {
    navigate(ArkPage.SITUATION)
   })
+ }
+
+ /** Visible profile summary for Preparedness: user-recorded context only. */
+  private fun addUserProfileSummary(parent: LinearLayout) {
+   val profile = loadUserProfile()
+   val card = ui.card(parent, "Your profile",
+    UserProfileRules.summary(profile) +
+     " It does not prove readiness, and ARK does not detect your location." +
+     if (profilePersistenceUnconfirmed) " The last change was not confirmed on disk; this shows the last previously confirmed profile." else "")
+  UserProfileRules.display(profile).forEach { (label, value) ->
+   card.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+   card.addView(ui.label(value, ArkUi.TextRole.BODY))
+  }
+  if (!UserProfileRules.hasContext(profile)) {
+   card.addView(ui.label("Household and environment context not recorded.", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  }
+  card.addView(ui.button("Edit your profile", primary = true) { navigate(ArkPage.PROFILE) })
+ }
+
+ private fun renderUserProfile() {
+  val saved = loadUserProfile()
+  body.addView(ui.label("Your region first, plus household and environment context if you wish to record it.", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("This is context you told ARK, stored only on this device. ARK does not detect where you are (no GPS) and does not verify it. Your region updates the emergency number and puts relevant sources first; global sources stay available. This profile is not evidence and not proof of readiness, and it does not change your emergency plan or situation report.", ArkUi.TextRole.SUPPORTING))
+  val regions = KnowledgeCatalog.regions
+  val region = Spinner(this).apply {
+   adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, regions)
+   setSelection(regions.indexOf(saved.region).coerceAtLeast(0))
+   contentDescription = "Profile region"
+  }
+  val household = ui.field("e.g. Two adults and a child", saved.householdContext)
+  val environment = ui.field("e.g. Coastal town, flood-prone creek nearby", saved.environmentContext)
+  val form = ui.card(body, "Profile details", "Leave household or environment blank if you do not wish to record it. Nothing is inferred from a blank field.")
+  form.addView(ui.label("Region (you choose it; not detected location)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(region)
+  form.addView(ui.label("Household context (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(household)
+  form.addView(ui.label("Environment context (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(environment)
+  form.addView(ui.button("Save profile", primary = true) {
+   val profile = UserProfile(
+    region = region.selectedItem?.toString() ?: "Global",
+    householdContext = household.text.toString(),
+    environmentContext = environment.text.toString()
+   )
+   if (saveUserProfile(profile)) {
+    report("Profile saved on this device.")
+    render()
+   } else report("Profile save was not confirmed. Do not rely on the new values until you reopen ARK.")
+  })
+  form.addView(ui.label("Stored only on this device. Saving a region also updates the emergency number and source ordering.", ArkUi.TextRole.MUTED))
+   val savedCard = ui.card(body, "Saved profile",
+    if (profilePersistenceUnconfirmed) "Last change was not confirmed on disk; showing the last previously confirmed profile."
+    else "Recorded by you · not independently verified.")
+  UserProfileRules.display(saved).forEach { (label, value) ->
+   savedCard.addView(ui.label(label, ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+   savedCard.addView(ui.label(value, ArkUi.TextRole.BODY))
+  }
+  if (!UserProfileRules.hasContext(saved)) {
+   savedCard.addView(ui.label("Household and environment context not recorded.", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  }
  }
 
  private fun renderEmergency() {
@@ -943,7 +1056,7 @@ class MainActivity : AppCompatActivity() {
   }
  }
 
- private fun currentRegion():String=cataloguePrefs.getString("region","Global")?.takeIf { it in KnowledgeCatalog.regions } ?: "Global"
+  private fun currentRegion():String=loadUserProfile().region
  private fun openKnowledgeDirectory() {
   directoryQuery=""
   directoryCategory=null
@@ -984,8 +1097,10 @@ class MainActivity : AppCompatActivity() {
   val current = regions.indexOf(currentRegion()).coerceAtLeast(0)
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Region relevance")
    .setSingleChoiceItems(regions.toTypedArray(), current) { dialog, which ->
-    cataloguePrefs.edit().putString("region", regions[which]).apply()
-    dialog.dismiss(); render()
+     val savedRegion = saveUserProfile(loadUserProfile().copy(region = regions[which]))
+     dialog.dismiss()
+     if (!savedRegion) report("Region save was not confirmed. Reopen ARK to check the saved region.")
+    render()
    }.setNegativeButton("Cancel", null).show()
  }
 
@@ -1126,6 +1241,7 @@ class MainActivity : AppCompatActivity() {
   overview.addView(ui.button("Change situation") { chooseReadinessProfile() })
   overview.addView(ui.button("View recommended plan",primary=true) { showPreparationPlan(profile) })
   overview.addView(ui.button("Household size: "+householdSize()+" "+(if(householdSize()==1) "person" else "people")) { chooseHouseholdSize() })
+  addUserProfileSummary(body)
 
   // Household emergency plan: user-entered continuity state, stored only
   // on this device. ARK never fills in contacts or a meeting place.
