@@ -11,7 +11,8 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  SETUP("Offline setup", MORE),
  PREPAREDNESS("Preparedness", MORE),
  SUPPLIES("My supplies", PREPAREDNESS),
- CALCULATOR("Supply duration", PREPAREDNESS);
+ CALCULATOR("Supply duration", PREPAREDNESS),
+ EMERGENCY("Emergency", HOME);
 
  val tab: ArkPage get() = if (this in tabs) this else requireNotNull(parent).tab
  fun backDestination(setupOrigin: ArkPage = MORE): ArkPage? = if (this == SETUP) setupOrigin else parent

@@ -5,7 +5,7 @@ val arkKeystore=System.getenv("ARK_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 android {
  namespace = "org.dialectik.ark"
  compileSdk = 35
- defaultConfig { applicationId = "org.dialectik.ark"; minSdk = 26; targetSdk = 35; versionCode = 12; versionName = "0.4.1-phase1d" }
+ defaultConfig { applicationId = "org.dialectik.ark"; minSdk = 26; targetSdk = 35; versionCode = 13; versionName = "0.4.2-phase1d" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
  buildFeatures { buildConfig = true }
