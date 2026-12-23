@@ -1,5 +1,31 @@
 # Knowledge source directory
 
+
+## Relevance policy — reconciled 2026-12-24
+
+The catalogue exists to configure an offline continuity library, not to mirror every useful public
+feed. The default survival corpus should prioritise:
+
+- foundational reference: Wikipedia or another broad, lawfully distributable offline corpus;
+- survival fundamentals: water, food production/preservation, shelter, fire, sanitation and tools;
+- first aid and medical reference, with clear jurisdiction and emergency limitations;
+- repair, engineering, energy, navigation, communications and disaster response;
+- plants, animals and environmental hazards;
+- regional hazards, emergency procedures, infrastructure and local conditions where authoritative
+  offline material exists.
+
+Food recalls and similar time-sensitive services may remain optional online resources, but they are
+not core default recommendations for an offline encyclopedic survival collection. New catalogue
+entries must declare one of `CORE`, `REGIONAL`, `SPECIALIST`, `OPTIONAL`, `ONLINE_ONLY` or
+`OFFLINE_CAPABLE` roles, plus topic, region, language, source, licence status, size/checksum
+availability and setup purpose. Unknown metadata stays unknown.
+
+A catalogue card may help the user discover a source. It must not imply that the source is installed,
+verified, searchable or usable by Ask ARK. Only a real acquisition → integrity verification →
+installation → indexing path may promote a source into the offline knowledge plane. Ask ARK must
+retrieve only from that installed set and must show when no relevant installed evidence exists.
+
+
 The static "More knowledge sources" text dialog has been replaced by a searchable directory under More, Acquire and preparedness categories. Sources are filtered by free-text terms and topic, and ordered with the user's locally persisted region first while global and other-region collections remain visible.
 
 Each entry states its topic, region, access path and format note. In-app entries (Kiwix ZIM downloads) lead to the existing acquisition screen. Online entries open the official HTTPS collection in a browser and require network access. Manual entries (Project Gutenberg) state that licensing and availability vary and that import is not automatically performed. Nothing in the directory is bundled knowledge, an installed pack or a reviewed emergency corpus.
