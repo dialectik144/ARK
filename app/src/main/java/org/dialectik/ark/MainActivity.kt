@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity() {
  private var searchQuery = ""
  private var searchResult: Pair<ExactEvidenceSelection, QueryOrchestrationResult>? = null
  private var searchDisplayTitles = SearchDisplayTitles()
+ private var searchRelatedArticles: List<RelatedArticleHit> = emptyList()
+ private var searchRelatedProblems: List<String> = emptyList()
  private var searchResultsView: LinearLayout? = null
  private var searchField: EditText? = null
  private var assistantAnswerView: LinearLayout? = null
@@ -232,6 +234,8 @@ class MainActivity : AppCompatActivity() {
    searchQuery = ""
    searchResult = null
    searchDisplayTitles.clear()
+   searchRelatedArticles = emptyList()
+   searchRelatedProblems = emptyList()
   }
   if (page == ArkPage.ASK) {
    lastQuestion = ""
@@ -1542,6 +1546,8 @@ class MainActivity : AppCompatActivity() {
    searchQuery = query
    searchResult = null
    searchDisplayTitles.clear()
+   searchRelatedArticles = emptyList()
+   searchRelatedProblems = emptyList()
    if (page == ArkPage.SEARCH) recordRecent(query)
    drawSearchResults(results)
    searchArticles(query, results)
@@ -1568,7 +1574,7 @@ class MainActivity : AppCompatActivity() {
  private fun drawSearchResults(results: LinearLayout) {
   results.removeAllViews()
   if (searchQuery.isBlank()) {
-   val card = ui.card(results, "Find an article", "Enter its exact title. ARK also checks knowledge pack names and the online source directory.")
+   val card = ui.card(results, "Find an article", "Enter a title or its beginning. ARK looks for exact installed articles first, then related titles. It also checks knowledge pack names and the online source directory.")
    if (archives.isEmpty()) card.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
    val recents = loadRecents()
    if (recents.isNotEmpty()) {
@@ -1580,6 +1586,7 @@ class MainActivity : AppCompatActivity() {
       searchField?.setText(recent)
       searchField?.setSelection(recent.length)
       searchQuery = recent; searchResult = null; searchDisplayTitles.clear()
+      searchRelatedArticles = emptyList(); searchRelatedProblems = emptyList()
       drawSearchResults(results)
       searchArticles(recent, results)
      }
@@ -1632,6 +1639,20 @@ class MainActivity : AppCompatActivity() {
    })
    card.addView(ui.button("Save source") { saveSource(displayTitle, match.archiveName, match.evidence.text) })
   }
+  if (searchRelatedArticles.isNotEmpty()) results.addView(ui.label("Related articles", ArkUi.TextRole.SECTION))
+  searchRelatedArticles.forEach { hit ->
+   val card = ui.card(results, hit.displayTitle, hit.archiveName)
+   card.addView(ui.chip("Related \u00b7 installed \u00b7 readable", ArkUi.ChipKind.READY))
+   card.addView(ui.label(hit.excerpt))
+   card.addView(ui.button("View source") { showDetails("Source details", sourceDetails(hit.source) + "\n\n" + hit.excerpt) })
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     hit.source.packageId,hit.source.revision)
+   }
+   if (pack != null) card.addView(ui.button("Read article") {
+    openReader(pack, hit.source.documentId, hit.displayTitle)
+   })
+  }
   if (matchingPacks.isNotEmpty()) results.addView(ui.label("Pack names", ArkUi.TextRole.SECTION))
   matchingPacks.forEach { pack ->
    val card = ui.card(results, pack.optString("name"), "Offline knowledge pack")
@@ -1649,18 +1670,18 @@ class MainActivity : AppCompatActivity() {
    results.addView(ui.label("Saved sources", ArkUi.TextRole.SECTION))
    savedMatches.forEach { addSavedSourceCard(results, it) }
   }
-  if (matches.isEmpty() && matchingPacks.isEmpty() && catalog.isEmpty() && savedMatches.isEmpty()) {
+  if (matches.isEmpty() && searchRelatedArticles.isEmpty() && matchingPacks.isEmpty() && catalog.isEmpty() && savedMatches.isEmpty()) {
    when {
     archives.isEmpty() -> ui.card(results, "No offline knowledge yet", "Add a pack to search saved articles.")
      .addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
-    unavailable.isEmpty() -> ui.card(results, "No exact article match", "Try the full article title or a different spelling.")
+    unavailable.isEmpty() && searchRelatedProblems.isEmpty() -> ui.card(results, "No exact article match", "Try the full article title, its beginning, or a different spelling.")
     else -> ui.card(results, "No readable matches", "Some packs could not be searched.")
    }
   }
-  if (unavailable.isNotEmpty()) {
+  if (unavailable.isNotEmpty() || searchRelatedProblems.isNotEmpty()) {
    val card = ui.card(results, "Some packs could not be searched", "Results may be incomplete.")
    card.addView(ui.button("View details") {
-    showDetails("Search details", unavailable.joinToString("\n\n") { it.archiveName + "\n" + it.reason })
+    showDetails("Search details", (unavailable.map { it.archiveName + "\n" + it.reason } + searchRelatedProblems).joinToString("\n\n"))
    })
   }
   if (matches.isNotEmpty()) results.addView(ui.button("Search details") { showDetails("Search details", semanticStatus(result.second)) })
@@ -1690,15 +1711,32 @@ class MainActivity : AppCompatActivity() {
   busy=true; status.text="Searching your offline library…"
   worker.execute {
    val displayTitles = mutableMapOf<SourceRef, String?>()
+   val relatedArticles = mutableListOf<RelatedArticleHit>()
+   val relatedProblems = mutableListOf<String>()
    val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
     ExactEvidenceArchive(archive.optString("name","Archive")) {
      withInstalledArchive(archive) { source,header,packageId ->
-      val found=ZimDirectory.findExact(source,header,query,::titleListingProgress) ?: return@withInstalledArchive null
-      val entry=ZimDirectory.resolveRedirect(source,header,found)
-      require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
-      val read = ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
-      displayTitles[read.sourceRef] = entry.title
-      read
+      var exactRead:ZimBlobRead?=null
+      var exactEntryIndex:Long?=null
+      val found=ZimDirectory.findExact(source,header,query,::titleListingProgress)
+      if(found!=null) {
+       val entry=ZimDirectory.resolveRedirect(source,header,found)
+       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
+       exactRead=ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
+       displayTitles[exactRead.sourceRef] = entry.title
+       exactEntryIndex=entry.index
+      }
+      // Related hits are presentation only and never enter the evidence
+      // selection above; their failures are kept separate from the exact
+      // outcome for this archive. The archive is already bound/open here, so
+      // an access or binding failure still surfaces as Unavailable there.
+      val related=RelatedArticleSearch.searchArchive(
+       archive.optString("name","Archive"),source,header,packageId,source.fingerprint.sha256,
+       query,exactEntryIndex,::titleListingProgress
+      )
+      relatedArticles.addAll(related.hits)
+      relatedProblems.addAll(related.problems)
+      exactRead
      }
     }
    })
@@ -1708,6 +1746,8 @@ class MainActivity : AppCompatActivity() {
     if (searchResultsView === results) {
      searchResult = selection to semantic
      searchDisplayTitles.replace(displayTitles)
+     searchRelatedArticles = relatedArticles.toList()
+     searchRelatedProblems = relatedProblems.distinct()
      drawSearchResults(results)
     }
     status.text = ""

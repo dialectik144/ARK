@@ -52,6 +52,12 @@ object ZimDirectory {
     private val CONTENT_NAMESPACES=charArrayOf('C','A')
     private const val TITLE_LISTING_PATH="listing/titleOrdered/v1"
 
+    /** Fixed small cap for related-title results; callers may request fewer, never more. */
+    const val MAX_RELATED_TITLE_RESULTS=5
+
+    /** Bounds raw title-index entries scanned per query variant when resolving a prefix range. */
+    private const val MAX_RELATED_TITLE_SCAN=64
+
     fun findExact(
         source:RandomAccessSource,
         header:ZimHeader,
@@ -68,10 +74,67 @@ object ZimDirectory {
             for(variant in titleVariants) findByTitle(source,header,variant)?.let { return it }
         } else {
             // Resolve and decompress the title listing once per query instead of once per variant.
-            val listing=loadTitleListing(source,header,progress) ?: return null
-            for(variant in titleVariants) findInListing(listing,header,variant)?.let { return it }
+            val order=modernTitleOrder(source,header,progress) ?: return null
+            for(variant in titleVariants) findInTitleOrder(order,variant)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Related titles are strict title-prefix hits in the archive's own title
+     * order (legacy title pointer table, or `X/listing/titleOrdered/v1` in
+     * current archives). This is a bounded prefix range, not fuzzy or
+     * semantic retrieval: titles that merely contain the query do not qualify,
+     * and an exactly titled entry belongs to the exact result, not here.
+     *
+     * Hits are resolved through redirects to content entries in a content
+     * namespace, de-duplicated by resolved entry, capped at
+     * [MAX_RELATED_TITLE_RESULTS], and ordered by resolved title then path in
+     * UTF-8 byte order. Redirects that cannot resolve and non-content entries
+     * are skipped. A malformed title index throws, so callers can keep an
+     * unavailable related-title lookup distinct from a genuine no-match; an
+     * absent modern title listing throws a related-index error (exact path
+     * lookup is unaffected).
+     */
+    fun findRelatedByTitle(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        query:String,
+        limit:Int=MAX_RELATED_TITLE_RESULTS,
+        progress:((Long,Long)->Unit)?=null
+    ):List<ZimEntry> {
+        val needle=query.trim()
+        if(needle.isEmpty() || limit<=0 || header.entries<=0) return emptyList()
+        val effectiveLimit=min(limit,MAX_RELATED_TITLE_RESULTS)
+        val order=if(header.hasLegacyTitleTable) legacyTitleOrder(source,header)
+            else modernTitleOrder(source,header,progress)
+                ?: throw IllegalStateException("Modern archive is missing the title index required for related-title search.")
+        val variants=listOf(needle,needle.replaceFirstChar { it.titlecase() },needle.lowercase()).distinct()
+        val resolvedByIndex=LinkedHashMap<Long,ZimEntry>()
+        val seenRawIndexes=mutableSetOf<Long>()
+        for(variant in variants) {
+            if(resolvedByIndex.size>=effectiveLimit) break
+            var position=titleLowerBound(order,variant)
+            var scanned=0
+            var contributed=0
+            while(position<order.count && contributed<effectiveLimit && scanned<MAX_RELATED_TITLE_SCAN) {
+                val raw=order.entryAt(position)
+                position++; scanned++
+                if(!hasUtf8Prefix(raw.title,variant)) break
+                if(raw.title==variant) continue
+                if(!seenRawIndexes.add(raw.index)) continue
+                val resolved=try { resolveRedirect(source,header,raw) } catch(_:Exception) { continue }
+                if(resolved.kind!=ZimEntryKind.CONTENT || resolved.namespace !in CONTENT_NAMESPACES) continue
+                if(resolvedByIndex.putIfAbsent(resolved.index,resolved)==null) contributed++
+            }
+        }
+        return resolvedByIndex.values.sortedWith(Comparator<ZimEntry> { a,b ->
+            val byTitle=compareUtf8(a.title,b.title)
+            if(byTitle!=0) byTitle else {
+                val byPath=compareUtf8(a.path,b.path)
+                if(byPath!=0) byPath else a.index.compareTo(b.index)
+            }
+        }).take(effectiveLimit)
     }
 
     fun findByPath(source:RandomAccessSource,header:ZimHeader,path:String):ZimEntry? {
@@ -125,20 +188,14 @@ object ZimDirectory {
         if(header.hasLegacyTitleTable) findByLegacyTitleTable(source,header,title)
         else findByTitleListing(source,header,title,progress)
 
-    private fun findByLegacyTitleTable(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? {
-        var low=0L; var high=header.entries-1
-        while(low<=high) {
-            val mid=low+(high-low)/2
-            val entry=readEntry(source,header,titleIndexEntry(source,header,mid))
-            val comparison=compareUtf8(entry.title,title)
-            when {
-                comparison<0 -> low=mid+1
-                comparison>0 -> high=mid-1
-                else -> return entry
-            }
-        }
-        return null
-    }
+    /** Entries in title order, from whichever title index this archive carries. */
+    private class TitleOrder(val count:Long,val entryAt:(Long)->ZimEntry)
+
+    private fun legacyTitleOrder(source:RandomAccessSource,header:ZimHeader):TitleOrder =
+        TitleOrder(header.entries) { position -> readEntry(source,header,titleIndexEntry(source,header,position)) }
+
+    private fun findByLegacyTitleTable(source:RandomAccessSource,header:ZimHeader,title:String):ZimEntry? =
+        findInTitleOrder(legacyTitleOrder(source,header),title)
 
     private fun titleIndexEntry(source:RandomAccessSource,header:ZimHeader,position:Long):Long {
         val pointer=ByteArray(4)
@@ -156,11 +213,31 @@ object ZimDirectory {
         title:String,
         progress:((Long,Long)->Unit)?=null
     ):ZimEntry? {
-        val listing=loadTitleListing(source,header,progress) ?: return null
-        return findInListing(listing,header,title)
+        val order=modernTitleOrder(source,header,progress) ?: return null
+        return findInTitleOrder(order,title)
     }
 
-    private class TitleListing(val source:RandomAccessSource,val span:Pair<Long,Long>?,val blob:ByteArray?,val count:Long)
+    private fun modernTitleOrder(
+        source:RandomAccessSource,
+        header:ZimHeader,
+        progress:((Long,Long)->Unit)?=null
+    ):TitleOrder? {
+        val listing=loadTitleListing(source,header,progress) ?: return null
+        return TitleOrder(listing.count) { position ->
+            val entryIndex=listing.entryIndexAt(position)
+            require(entryIndex<header.entries) { "Title listing points outside the archive." }
+            readEntry(source,header,entryIndex)
+        }
+    }
+
+    private class TitleListing(val source:RandomAccessSource,val span:Pair<Long,Long>?,val blob:ByteArray?,val count:Long) {
+        fun entryIndexAt(position:Long):Long {
+            val bytes=if(span!=null)
+                ByteArray(4).also { require(source.read(span.first+position*4,it)==4) { "Could not read title listing." } }
+            else blob!!.copyOfRange((position*4).toInt(),(position*4).toInt()+4)
+            return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
+        }
+    }
 
     private fun loadTitleListing(
         source:RandomAccessSource,
@@ -179,20 +256,11 @@ object ZimDirectory {
         return TitleListing(source,span,blob,count)
     }
 
-    private fun findInListing(listing:TitleListing,header:ZimHeader,title:String):ZimEntry? {
-        fun entryAt(position:Long):Long {
-            val span=listing.span
-            val bytes=if(span!=null)
-                ByteArray(4).also { require(listing.source.read(span.first+position*4,it)==4) { "Could not read title listing." } }
-            else listing.blob!!.copyOfRange((position*4).toInt(),(position*4).toInt()+4)
-            val value=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
-            require(value<header.entries) { "Title listing points outside the archive." }
-            return value
-        }
-        var low=0L; var high=listing.count-1
+    private fun findInTitleOrder(order:TitleOrder,title:String):ZimEntry? {
+        var low=0L; var high=order.count-1
         while(low<=high) {
             val mid=low+(high-low)/2
-            val entry=readEntry(listing.source,header,entryAt(mid))
+            val entry=order.entryAt(mid)
             val comparison=compareUtf8(entry.title,title)
             when {
                 comparison<0 -> low=mid+1
@@ -201,6 +269,23 @@ object ZimDirectory {
             }
         }
         return null
+    }
+
+    /** First title-order position whose title is not before [title] in UTF-8 byte order. */
+    private fun titleLowerBound(order:TitleOrder,title:String):Long {
+        var low=0L; var high=order.count
+        while(low<high) {
+            val mid=low+(high-low)/2
+            if(compareUtf8(order.entryAt(mid).title,title)<0) low=mid+1 else high=mid
+        }
+        return low
+    }
+
+    private fun hasUtf8Prefix(value:String,prefix:String):Boolean {
+        val valueBytes=value.toByteArray(Charsets.UTF_8); val prefixBytes=prefix.toByteArray(Charsets.UTF_8)
+        if(prefixBytes.size>valueBytes.size) return false
+        for(i in prefixBytes.indices) if(valueBytes[i]!=prefixBytes[i]) return false
+        return true
     }
 
     /** The ZIM directory orders text by UTF-8 bytes (code-point order), not by UTF-16 units. */
