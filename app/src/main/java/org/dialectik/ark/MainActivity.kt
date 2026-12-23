@@ -682,7 +682,11 @@ class MainActivity : AppCompatActivity() {
    .filter { KnowledgeCatalog.regionApplies(it.region, region) }
   if (relevant.isNotEmpty()) {
    body.addView(ui.label("Official sources for " + region, ArkUi.TextRole.SECTION))
-   relevant.take(4).forEach { addDirectorySourceCard(body, it) }
+   val readyKiwixCount = readyKiwixPacks().size
+   val pending = kiwixPendingState()
+   relevant.take(4).forEach {
+    addDirectorySourceCard(body, it, KnowledgeSetupRules.presentation(it, region, readyKiwixCount, pending))
+   }
   }
   val regionCard = ui.card(body, "Your region", if (region == "Global") "Set your region to see the right emergency number and local sources first." else "Region: $region · Emergency number: $number")
   regionCard.addView(ui.button("Change region") { chooseDirectoryRegion() })
@@ -1017,19 +1021,117 @@ class MainActivity : AppCompatActivity() {
   dialog.show()
  }
 
+ /** Ready packs registered from a Kiwix download/import edition; the only packs that can make the in-app source installed. */
+ private fun readyKiwixPacks(): List<JSONObject> =
+  readyPacks().filter { it.optString("packageId").startsWith(KnowledgeIdentity.KIWIX_PREFIX) }
+
+ /** Transfer state of Kiwix downloads not yet registered in the library; completion alone is never installed. */
+ private fun kiwixPendingState(): KnowledgePendingState {
+  val states = downloadQueue.tasks()
+   .filter { task ->
+    if (!task.packageId.startsWith(KnowledgeIdentity.KIWIX_PREFIX)) false else {
+     val uri = downloadQueue.completedUri(task)
+     archives.none { it.optString("localPath").isNotBlank() && it.optString("localPath") == task.localPath } &&
+      (uri == null || archives.none { it.optString("uri") == uri.toString() })
+    }
+   }
+   .map { task ->
+    val progress = downloadQueue.progress(task)
+    when {
+     progress.complete -> KnowledgePendingState.COMPLETE_NOT_ADDED
+     progress.failed -> KnowledgePendingState.FAILED
+     else -> KnowledgePendingState.ACTIVE
+    }
+   }
+  return KnowledgeSetupRules.pendingState(states)
+ }
+
+ private fun chipKindForSetup(state: KnowledgeSetupStateKind): ArkUi.ChipKind = when (state) {
+  KnowledgeSetupStateKind.INSTALLED_READY -> ArkUi.ChipKind.READY
+  KnowledgeSetupStateKind.READY_TO_ADD, KnowledgeSetupStateKind.DOWNLOADING -> ArkUi.ChipKind.WORKING
+  KnowledgeSetupStateKind.UNAVAILABLE -> ArkUi.ChipKind.BLOCKED
+  KnowledgeSetupStateKind.RECOMMENDED, KnowledgeSetupStateKind.OPTIONAL -> ArkUi.ChipKind.NEUTRAL
+ }
+
  private fun renderAcquire() {
   body.addView(ui.label("Build your offline library", ArkUi.TextRole.LEAD))
   body.addView(ui.label(AcquisitionPresentation.acquireGuidance))
-  val downloads = ui.card(body, "Knowledge downloads", "Choose an offline collection from Kiwix.")
+  val region = currentRegion()
+  val ready = readyPacks()
+  val kiwixReady = readyKiwixPacks()
+  val pending = kiwixPendingState()
+  fun presentationFor(source: KnowledgeSource): KnowledgeSetupPresentation =
+   KnowledgeSetupRules.presentation(source, region, kiwixReady.size, pending)
+  val groups = KnowledgeSetupRules.group(KnowledgeCatalog.search("", null, region), region)
+
+  // Step 1: the foundational offline path. These existing handlers are
+  // the only routes that can make knowledge installed/ready in ARK.
+  ui.sectionHeader(body, KnowledgeSetupRole.FOUNDATIONAL.stepHeading)
+  val downloads = ui.card(body, "Knowledge downloads", "Choose an offline collection from Kiwix. Add one general collection first; you can add more later.")
   downloads.addView(ui.button("Choose a Wikipedia download", primary = true) { if (!busy) fetchWikipediaOptions() })
   downloads.addView(ui.button("Choose another collection") { if (!busy) chooseKnowledgeCollection() })
   downloads.addView(ui.label(AcquisitionPresentation.collectionsGuidance, ArkUi.TextRole.MUTED))
   downloads.addView(ui.label("Edition language: " + kiwixLanguageName(), ArkUi.TextRole.MUTED))
   downloads.addView(ui.button("Change download language") { if (!busy) chooseKiwixLanguage() })
   availableDownloadBytes()?.let { downloads.addView(ui.label(formatBytes(it) + " available for downloads", ArkUi.TextRole.MUTED)) }
+  KnowledgeCatalog.sources.firstOrNull { it.access == KnowledgeAccess.IN_APP }?.let { kiwixSource ->
+   val presentation = presentationFor(kiwixSource)
+   downloads.addView(ui.chip(presentation.state.chipLabel, chipKindForSetup(presentation.state)))
+   val readyNames = ready.map { it.optString("name").ifBlank { "Knowledge pack" } }
+   val kiwixNames = kiwixReady.map { it.optString("name").ifBlank { "Knowledge pack" } }
+   downloads.addView(ui.label(when {
+    presentation.isInstalledReady ->
+     "Installed · ready offline: " + kiwixNames.joinToString(", ") + ". Open Library to read or search these packs."
+    presentation.state == KnowledgeSetupStateKind.READY_TO_ADD ->
+     presentation.reason + " The download card below shows the next action."
+    presentation.state == KnowledgeSetupStateKind.DOWNLOADING ||
+     presentation.state == KnowledgeSetupStateKind.UNAVAILABLE -> presentation.reason
+    ready.isNotEmpty() ->
+     "Ready offline now: " + readyNames.joinToString(", ") + ". No Kiwix collection is registered as ready yet, " +
+      "so adding a general Kiwix collection is still the recommended foundational step."
+    else -> presentation.reason
+   }, ArkUi.TextRole.MUTED))
+  }
   val local = ui.card(body, "Already have a knowledge file?", "Select a ZIM file saved on this device.")
   local.addView(ui.button("Import from device") { if (!busy) picker.launch(arrayOf("*/*")) })
+  local.addView(ui.label("A ZIM file becomes installed knowledge only after ARK checks it and adds it to your library.", ArkUi.TextRole.MUTED))
   downloadPanel()
+
+  // Step 2: region-relevant official sources for the configured profile
+  // region. These open online; listing or opening one never installs it.
+  val regional = groups.getValue(KnowledgeSetupRole.REGIONAL)
+  ui.sectionHeader(body,
+   if (region == "Global") KnowledgeSetupRole.REGIONAL.stepHeading
+   else KnowledgeSetupRole.REGIONAL.stepHeading + " · " + region,
+   if (region == "Global")
+    "No region is set in your profile yet. Choose one to see relevant official sources first; global sources stay visible below."
+   else "From your profile. These official sources open online — opening one does not add it to ARK or make it available offline.")
+  if (regional.isEmpty()) {
+   val card = ui.card(body, "Choose your region", "Once you choose a region, region-relevant sources are listed here first. Nothing is hidden meanwhile: global and other-region sources remain in Step 3 and in the full directory below.")
+   card.addView(ui.button("Choose your region") { chooseDirectoryRegion() })
+   card.addView(ui.button("Open your profile") { navigate(ArkPage.PROFILE) })
+  } else {
+   val regionCard = ui.card(body, "Your region: " + region, "Region-relevant sources for your profile, in catalogue order. Global sources remain visible in Step 3 and the full directory.")
+   regionCard.addView(ui.button("Change region") { chooseDirectoryRegion() })
+   regionCard.addView(ui.button("Open your profile") { navigate(ArkPage.PROFILE) })
+   regional.forEach { addDirectorySourceCard(body, it, presentationFor(it)) }
+  }
+
+  // Step 3: optional specialist and other-region breadth. Every source
+  // is listed; tapping one opens its full directory card.
+  val specialist = groups.getValue(KnowledgeSetupRole.SPECIALIST)
+  ui.sectionHeader(body, KnowledgeSetupRole.SPECIALIST.stepHeading,
+   specialist.size.toString() + " optional sources. Global knowledge stays visible here and in the full directory; listing a source here does not install it in ARK.")
+  val specialistCard = ui.card(body, "Specialist and other-region sources", "Optional breadth after the foundational and region-relevant steps. Tap a source to open its full directory card with its reason, format, licence and size notes and provider link.")
+  specialistCard.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
+  specialist.forEach { source ->
+   ui.row(specialistCard, source.name,
+    source.topic.label + " · " + source.region + " · " + source.access.label + " · " + source.formatNote) {
+    directoryQuery = source.name
+    directoryCategory = null
+    navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+   }
+  }
   body.addView(ui.label("Browse by domain", ArkUi.TextRole.SECTION))
   val browser = ui.card(body, "Knowledge domains", "Official collections by topic \u2014 global knowledge stays visible for every region.")
   KnowledgeDomain.entries.forEach { domain ->
@@ -1113,34 +1215,46 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Clear filters") { directoryQuery = ""; directoryCategory = null; render() })
    return
   }
+  val readyKiwixCount = readyKiwixPacks().size
+  val pending = kiwixPendingState()
+  fun presentationFor(source: KnowledgeSource): KnowledgeSetupPresentation =
+   KnowledgeSetupRules.presentation(source, region, readyKiwixCount, pending)
   val relevant = matches.filter { KnowledgeCatalog.regionApplies(it.region, region) }
   if (relevant.isNotEmpty()) {
    results.addView(ui.label(if (region == "Global") "Global sources" else "Relevant to $region", ArkUi.TextRole.SECTION))
-   relevant.forEach { addDirectorySourceCard(results, it) }
+   relevant.forEach { addDirectorySourceCard(results, it, presentationFor(it)) }
   }
   val rest = matches.filterNot { KnowledgeCatalog.regionApplies(it.region, region) }
   if (rest.isNotEmpty()) {
    results.addView(ui.label("Global and other regions", ArkUi.TextRole.SECTION))
-   rest.forEach { addDirectorySourceCard(results, it) }
+   rest.forEach { addDirectorySourceCard(results, it, presentationFor(it)) }
   }
  }
 
  /** Adds one source card to the parent and returns it. Callers must not add it again. */
- private fun addDirectorySourceCard(parent:LinearLayout, source:KnowledgeSource):LinearLayout {
+ private fun addDirectorySourceCard(parent:LinearLayout, source:KnowledgeSource, presentation:KnowledgeSetupPresentation):LinearLayout {
   val card = ui.card(parent, source.name, source.description)
-  card.addView(ui.chip(if (source.access == KnowledgeAccess.IN_APP) "Offline download in ARK" else SourceStateKind.AVAILABLE_ONLINE.chipLabel,
-   if (source.access == KnowledgeAccess.IN_APP) ArkUi.ChipKind.WORKING else ArkUi.ChipKind.NEUTRAL))
-  card.addView(ui.label(source.topic.label + " · " + source.region + " · " + source.access.label + " · " + source.formatNote, ArkUi.TextRole.MUTED))
-  card.addView(ui.button(when (source.access) {
-   KnowledgeAccess.IN_APP -> "Get offline copy in ARK"
-   KnowledgeAccess.MANUAL -> "Open source collection"
-   KnowledgeAccess.ONLINE -> "Open official source"
-  }) {
-   when (source.access) {
-    KnowledgeAccess.IN_APP -> navigate(ArkPage.ACQUIRE)
-    else -> openSource(source.url)
-   }
-  })
+  card.addView(ui.chip(presentation.state.chipLabel, chipKindForSetup(presentation.state)))
+  card.addView(ui.label(presentation.role.label + " · " + presentation.reason))
+  card.addView(ui.label(source.topic.label + " · " + source.region + " · " + presentation.accessLabel +
+   " · Format: " + presentation.formatLabel + " · Size: " + presentation.sizeLabel +
+   " · Licence: " + presentation.licenceLabel, ArkUi.TextRole.MUTED))
+  card.addView(ui.label("Provider: " + presentation.providerLabel, ArkUi.TextRole.MUTED))
+  when {
+   source.access == KnowledgeAccess.IN_APP && presentation.isInstalledReady ->
+    card.addView(ui.button("Open library") { navigate(ArkPage.LIBRARY) })
+   source.access == KnowledgeAccess.IN_APP &&
+    presentation.state != KnowledgeSetupStateKind.RECOMMENDED ->
+    card.addView(ui.button("Review download status") { navigate(ArkPage.ACQUIRE) })
+   source.access == KnowledgeAccess.IN_APP ->
+    card.addView(ui.button("Get offline copy in ARK") { navigate(ArkPage.ACQUIRE) })
+   presentation.providerLabel == KnowledgeSetupRules.UNKNOWN ->
+    card.addView(ui.button("Provider link unknown") { })
+   source.access == KnowledgeAccess.MANUAL ->
+    card.addView(ui.button("Open source collection") { openSource(source.url) })
+   else ->
+    card.addView(ui.button("Open official source") { openSource(source.url) })
+  }
   return card
  }
  private fun renderMore() {
@@ -1663,6 +1777,7 @@ class MainActivity : AppCompatActivity() {
   val verification=if(entry.expectedSha256!=null || entry.checksumUrl!=null) "Publisher checksum available."
    else "Publisher SHA-256 unavailable. ARK will check the file format and record its identity."
   val message=entry.summary+"\n\nSource: "+entry.downloadUrl+"\nSize: "+formatBytes(entry.bytes)+
+   "\nLicence: Unknown — check the provider terms for this collection before relying on it."+
    "\nAvailable app storage: "+formatBytes(available)+"\n"+verification+
    "\n\nDownloads require internet. When complete, return to Library to verify and add the pack."+
    if(enough) "" else "\n\nNot enough app storage is currently available."
@@ -1680,7 +1795,7 @@ class MainActivity : AppCompatActivity() {
   return runCatching { android.os.StatFs(path).availableBytes }.getOrNull()
  }
  private fun formatBytes(bytes:Long?):String {
-  if(bytes==null) return "Not provided"
+  if(bytes==null) return KnowledgeSetupRules.UNKNOWN
   val gb=bytes/1_000_000_000.0
   return if(gb>=1) java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=1 }.format(gb)+" GB"
    else java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=0 }.format(bytes/1_000_000.0)+" MB"

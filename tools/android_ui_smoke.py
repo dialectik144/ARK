@@ -218,8 +218,9 @@ def exercise():
     find("Your library is empty")
     screenshot("02-library-empty")
     tap("Add offline knowledge")
+    find("Step 1 · Start here: foundational offline knowledge", prefix=True, scroll=True)
     find("Choose a Wikipedia download")
-    tap("Choose another collection")
+    tap("Choose another collection", scroll=True, clickable=True)
     find("Wiktionary")
     tap("Cancel")
     screenshot("03-acquisition")
@@ -228,6 +229,10 @@ def exercise():
     find("Show roots", package=None)
     back()
     find("Choose a Wikipedia download", scroll=True)
+    # Guided setup below the foundational step: with no region configured
+    # yet Step 2 prompts for one, and Step 3 lists optional sources.
+    find("Step 2 · Relevant to your region", prefix=True, scroll=True)
+    find("Step 3 · Specialist and other-region sources (optional)", prefix=True, scroll=True)
     back()
     find("Your library is empty")
     
@@ -435,6 +440,19 @@ def exercise():
     back()
     tab("Library")
     find(FIXTURE_NAME)
+    # Guided setup with Australia configured in the profile above: Step 2
+    # lists region-relevant online sources, labelled not installed. The
+    # imported fixture is a manual pack, so no Kiwix/Wikipedia pack may be
+    # claimed installed from it.
+    tap("Add offline knowledge", clickable=True)
+    find("Step 1 · Start here: foundational offline knowledge", prefix=True, scroll=True)
+    find("Step 2 · Relevant to your region · Australia", prefix=True, scroll=True)
+    find("Australian Red Cross", prefix=True, scroll=True)
+    # The foundational Kiwix row must explicitly say that a previously
+    # imported manual fixture did not make a Kiwix/Wikipedia pack ready.
+    find("Ready offline now:", prefix=True, scroll=True)
+    find("Step 3 · Specialist and other-region sources (optional)", prefix=True, scroll=True)
+    back()
     tab("More")
     tap("Open knowledge sources", clickable=True, scroll=True)
     find("Knowledge sources")
@@ -478,7 +496,7 @@ def live_knowledge_catalogue():
     start()
     tab("Library")
     tap("Add offline knowledge", clickable=True)
-    tap("Choose a Wikipedia download", clickable=True)
+    tap("Choose a Wikipedia download", clickable=True, scroll=True)
     find("Choose Wikipedia", timeout=90)
     options=[n.get("text") for n in hierarchy().iter("node")
              if n.get("package")==PACKAGE and " • " in n.get("text","")]

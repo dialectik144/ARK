@@ -4,6 +4,8 @@ ARK uses Kiwix's public OPDS v2 catalogue for discovery rather than hard-coded, 
 
 Downloads go to ARK's app-scoped external downloads directory. This avoids broad storage permissions. Completion does not silently claim knowledge coverage: the user must add the downloaded file to the library, at which point ARK validates its structure. Publisher checksum verification is available only when publisher checksum metadata exists; a download without one can still be added, but it remains publisher-unverified. Only an exact publisher size-and-hash match is labelled publisher-verified.
 
+On the Acquire screen this download/import path is Step 1 (foundational offline knowledge), before the optional region-relevant and specialist online sources. The download confirmation shows the provider source URL and the catalogue-reported size when known (otherwise Unknown) and labels the collection licence Unknown, since licences vary by collection and are not carried in catalogue metadata. A completed transfer is presented as downloaded-not-yet-added until the user verifies (where publisher metadata exists) and adds it; only a pack registered in the library and ready to read is called installed.
+
 While ARK is visible on Acquire or Library, active DownloadManager tasks refresh their status in place. A percentage is shown only while Android reports a running transfer with a positive total size; queued, paused, unknown-size, failed and completed states remain distinct. Verification and library registration are still separate explicit actions.
 
 This is intentionally limited:
