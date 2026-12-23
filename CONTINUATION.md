@@ -1,3 +1,22 @@
+# Canonical mechanics reconciliation (documentation-only, 2026-12-24)
+
+- BASELINE: remote branch dev/phase1d at 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf.
+- PURPOSE: reconcile the product north star, current implementation evidence and future mechanics into one canonical cross-system reference.
+- UPDATED: docs/ARK_MECHANICS_SPEC.md now defines the evidence/provenance graph, domain contracts, knowledge/model/index/action state machines, retrieval and bounded local-AI pipeline, profile/region relevance, failure recovery, UI mechanics and acceptance criteria.
+- CONFLICTS RESOLVED:
+  - Phase 1D release gates remain NOW; the mechanics contract does not authorise skipping exact-SHA smoke, signed update, offline-model, regression or Motorola acceptance.
+  - Wikipedia is the broad foundation, not the only source and not automatically installed or authoritative for every domain.
+  - Derived body-term indexes are bounded candidate generators; they are not source evidence, semantic retrieval or citations.
+  - Local model output remains an unverified draft unless the genuine edition-matched RULESET authority path passes.
+  - Snake-bite, outage, water, plant and similar scenarios are generic validation domains, not hardcoded product features.
+  - Export/restore remains important but is no longer treated as the only next product slice; the first post-Phase-1D slice is the reusable grounded knowledge-to-action loop.
+- UPDATED: docs/ARK_CONTEXT_INDEX.md now routes agents to the reconciled mechanics contract and records the current branch baseline.
+- UPDATED: docs/ARK_ROADMAP.md now separates release-critical Phase 1D work from the post-Phase-1D grounded knowledge-to-action sequence.
+- VERIFICATION: documentation-only change. No production code, tests or APK were modified by this update. Existing host-test and APK evidence remains as previously recorded and is not promoted to device acceptance.
+- NEXT: finish Phase 1D acceptance gates first; then implement one complete verified-source → retrieval → bounded draft → citation/Reader → user-confirmed action vertical slice.
+
+---
+
 # Explicit per-pack body-term index build trigger (uncommitted working-tree slice, 2026-12-23)
 
 - BASELINE: `27552e2975266842002c0a980e9e53bd42b677d6` on `dev/phase1d`, clean/pushed before this slice. Builder-implemented for parent review; not committed/pushed by this step. No other writer.
