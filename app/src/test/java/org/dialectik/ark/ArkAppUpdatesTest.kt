@@ -26,4 +26,13 @@ class ArkAppUpdatesTest {
    asset(11).copy(tag="unrelated"),asset(11).copy(size=0),asset(11).copy(url="https://example.org/ARK.apk")
   ),10,signer))
  }
+
+ @Test fun offersTheNextStableSignedBuildAndKeepsCurrentInstallWhenNoCompatibleUpgradeExists() {
+  val expected=asset(13)
+  assertEquals(ArkUpdateStatus.Available(ArkUpdate(13,expected.url)),
+   selectArkUpdate(listOf(asset(12),expected),12,signer))
+  assertEquals(ArkUpdateStatus.Current,selectArkUpdate(listOf(asset(12),asset(12,otherSigner)),12,signer))
+  assertEquals(ArkUpdateStatus.DifferentSigner,
+   selectArkUpdate(listOf(asset(12),asset(13,otherSigner)),12,signer))
+ }
 }
