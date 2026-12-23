@@ -547,6 +547,33 @@ def model_lifecycle():
     screenshot("18-model-removed")
 
 
+def state_restore():
+    # Migration proof: preferences extracted from a previous install
+    # (written here directly, byte-for-byte as adb run-as extraction would
+    # produce) are read back by the app after a signer-change reinstall.
+    start()
+    shell("am", "force-stop", PACKAGE)
+    items = '[{"name":"Water","quantity":12.0,"unit":"L","category":"water","expiry":"","location":""}]'
+    write_private("shared_prefs/resources.xml",
+                  f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"items\">{items}</string></map>\n".encode())
+    write_private("shared_prefs/readiness.xml",
+                  b"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><int name=\"household_size\" value=\"7\" /></map>\n")
+    write_private("shared_prefs/catalogue.xml",
+                  b"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"region\">Australia</string></map>\n")
+    start()
+    tab("More")
+    tap("Open preparedness", clickable=True, scroll=True)
+    find("Readiness overview")
+    tap("Open my supplies", scroll=True, clickable=True)
+    find("Water", scroll=True)
+    find("12 L", prefix=True, scroll=True)
+    screenshot("21-state-restored-supplies")
+    tab("More")
+    tap("Open knowledge sources", clickable=True)
+    find("Region: Australia", clickable=True)
+    screenshot("22-state-restored-region")
+
+
 def run_test(name, test):
     print("Starting "+name, flush=True)
     shell("am", "force-stop", PACKAGE)
@@ -569,7 +596,7 @@ def run_test(name, test):
             traceback.print_exc()
 
 
-results=[run_test("consumer-flow",exercise),run_test("model-lifecycle",model_lifecycle)]
+results=[run_test("consumer-flow",exercise),run_test("model-lifecycle",model_lifecycle),run_test("state-restore",state_restore)]
 if "--live-catalogues" in sys.argv:
     results.append(run_test("knowledge-catalogue",live_knowledge_catalogue))
     results.append(run_test("model-catalogue",live_model_catalogue))
