@@ -416,8 +416,53 @@ def live_knowledge_catalogue():
     root=hierarchy()
     messages=[n.get("text","") for n in root.iter("node")]
     assert any("Source: https://" in value and ".zim" in value and ".zim.meta4" not in value for value in messages), messages
+    assert any("Publisher checksum available." in value for value in messages), messages
     screenshot("16-live-knowledge-download-confirmation")
-    tap("Cancel")
+
+    # Real acquisition journey for the smallest catalogue pack: download it,
+    # force-stop ARK mid-transfer (DownloadManager carries on), reopen, then
+    # publisher-verify, add to Library, search and read. Manual import is
+    # not substituted for this path.
+    title=options[0].split(" • ")[0].strip()
+    tap("Download", clickable=True)
+    shell("am", "force-stop", PACKAGE)
+    start()
+    tab("Library")
+    deadline=time.monotonic()+420
+    action_label=None
+    while time.monotonic()<deadline:
+        for candidate in (f"Verify {title}", f"Add verified {title} to library"):
+            try:
+                find(candidate, clickable=True, timeout=8)
+                action_label=candidate
+                break
+            except AssertionError:
+                pass
+        if action_label:
+            break
+        try:
+            tap("Refresh downloads", clickable=True, timeout=5)
+        except AssertionError:
+            tab("Library")
+        time.sleep(2)
+    assert action_label, f"Downloaded pack {title!r} never became actionable in Library"
+    if action_label.startswith("Verify "):
+        tap(action_label, clickable=True)
+        find(f"Add verified {title} to library", clickable=True, scroll=True, timeout=300)
+    screenshot("16b-live-pack-verified")
+    tap(f"Add verified {title} to library", clickable=True, scroll=True)
+    find(title, scroll=True, timeout=180)
+    screenshot("16c-live-pack-in-library")
+    tab("Search")
+    type_text("Article title or pack name", title)
+    back()
+    tap("Search", selected=False, clickable=True)
+    tap("Read article", scroll=True, clickable=True, timeout=120)
+    find("A+", clickable=True, timeout=120)
+    for unexpected in ("This article was not found", "Webpage not available", "net::ERR"):
+        assert_absent(unexpected)
+    screenshot("16d-live-pack-reader")
+    back()
 
 
 def live_model_catalogue():
