@@ -24,7 +24,7 @@ class ModelDownloadQueue(private val context:Context) {
    .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,java.util.UUID.randomUUID().toString()+"-"+entry.filename)
   val task=ModelDownloadTask(manager.enqueue(request),entry.title,entry.filename,entry.bytes,entry.sha256)
   val list=JSONArray(prefs.getString("tasks","[]") ?: "[]");list.put(task.toJson())
-  prefs.edit().putString("tasks",list.toString()).apply();return task
+  prefs.edit().putString("tasks",list.toString()).commit();return task
  }
  fun tasks():List<ModelDownloadTask> {
   val list=runCatching { JSONArray(prefs.getString("tasks","[]") ?: "[]") }.getOrElse { JSONArray() }
@@ -33,7 +33,7 @@ class ModelDownloadQueue(private val context:Context) {
  fun remove(id:Long) {
   manager.remove(id)
   val list=JSONArray();tasks().filterNot { it.id==id }.forEach { list.put(it.toJson()) }
-  prefs.edit().putString("tasks",list.toString()).apply()
+  prefs.edit().putString("tasks",list.toString()).commit()
  }
  fun progress(task:ModelDownloadTask):ModelDownloadProgress {
   manager.query(DownloadManager.Query().setFilterById(task.id)).use { c ->

@@ -50,7 +50,7 @@ class KiwixDownloadQueue(private val context:Context) {
         val task=KiwixDownloadTask(id,entry.packageId,entry.title,entry.bytes,entry.checksumUrl,null,entry.expectedSha256,entry.bytesExact,entry.downloadUrl,localPath)
         val list=JSONArray(prefs.getString("tasks","[]") ?: "[]")
         list.put(task.toJson())
-        prefs.edit().putString("tasks",list.toString()).apply()
+        prefs.edit().putString("tasks",list.toString()).commit()
         return task
     }
 
@@ -66,7 +66,7 @@ class KiwixDownloadQueue(private val context:Context) {
             val next=if(task.id==id) task.recordVerifiedHash(sha256,verifiedBytes) else task
             updated.put(next.toJson())
         }
-        prefs.edit().putString("tasks",updated.toString()).apply()
+        prefs.edit().putString("tasks",updated.toString()).commit()
     }
 
     /** Rebuilds the original request so a failed task can be restarted without a new catalogue visit. */
@@ -84,7 +84,7 @@ class KiwixDownloadQueue(private val context:Context) {
         task?.localPath?.let { File(it).delete() }
         val updated=JSONArray()
         tasks().filterNot { it.id==id }.forEach { updated.put(it.toJson()) }
-        prefs.edit().putString("tasks",updated.toString()).apply()
+        prefs.edit().putString("tasks",updated.toString()).commit()
     }
 
     fun progress(task:KiwixDownloadTask):KiwixDownloadProgress {
