@@ -100,7 +100,9 @@ def swipe(up=True):
 def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=45):
     deadline = time.monotonic() + timeout
     last_error = None
-    direction = True
+    # A caller returning from a picker may know the target is near the top of
+    # the restored page. All other scroll searches start toward lower content.
+    direction = scroll != "top"
     before_swipe = None
     while True:
         try:
@@ -249,7 +251,7 @@ def exercise():
     # Wait for the picker activity to actually be visible before cancelling.
     find("Show roots", package=None)
     back()
-    find("Choose a Wikipedia download", scroll=True)
+    find("Choose a Wikipedia download", scroll="top", timeout=90)
     # Guided setup below the foundational step: with no region configured
     # yet Step 2 prompts for one, and Step 3 lists optional sources.
     find("Step 2 · Relevant to your region", prefix=True, scroll=True)
@@ -699,7 +701,7 @@ def model_lifecycle():
     tap("Model actions", clickable=True, scroll=True)
     tap("Remove offline AI", clickable=True)
     tap("Remove", clickable=True)
-    find("Not installed", scroll=True, timeout=20)
+    find("No model installed", scroll=True, timeout=20)
     find("Find a model", clickable=True, scroll=True)
     screenshot("18-model-removed")
 

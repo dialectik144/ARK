@@ -1,11 +1,12 @@
 # Deterministic smoke navigation stabilization (checkpoint, 2026-12-24)
 
-- BASELINE: `f8e84ee0c9970509d81067ec1f2379eea0a667d2` on `dev/phase1d`, clean before this edit; prior run #297 built APK and passed update/state-restore/model-lifecycle, but consumer-flow timed out finding the offscreen `Profile region` button. Run #298 on baseline was building/emulator-booting while this change was prepared.
+- BASELINE: `f8e84ee0c9970509d81067ec1f2379eea0a667d2` on `dev/phase1d`, clean before this edit; prior run #297 built APK and passed update/state-restore/model-lifecycle, but consumer-flow timed out finding the offscreen `Estimate how long supplies last` button. Run #298 on baseline reproduced that failure and passed the other two deterministic suites plus Android update smoke.
 - IMPLEMENTED: deterministic `find(scroll=True)` now keeps scrolling toward lower content until the visible app viewport stops changing, then reverses. This replaces fixed-count direction changes that could reverse before an offscreen control was reached. The last hierarchy remains captured for failed selector diagnosis. No production Android code, verification, Reader, or model behavior changed.
 - TESTED locally: `python3 -m unittest discover -s tools -p 'test_smoke_helpers.py'` (9 passed); Python compile of all three smoke helper files and `git diff --check` passed. Exact-SHA emulator smoke and update smoke are **PENDING** on this checkpoint; this local machine has no emulator evidence for the modified helper.
 - CHANGED: `tools/android_ui_smoke.py`, `tools/smoke_scroll.py`, `tools/test_smoke_helpers.py`, `docs/DEVELOPMENT_CONTROL.md`, `CONTINUATION.md`.
 - CONFIDENCE: IMPLEMENTED and locally TESTED for the pure navigation decision; deterministic Android smoke is not yet verified for this commit. Phase 1D is **NOT GREEN**; physical Motorola checks remain outstanding.
-- NEXT: inspect #298 and run exact-SHA CI for this change, diagnose any remaining scenario-specific failure from its XML/logs, then require all workflow gates to pass on one SHA before publishing an APK claim.
+- EXACT-SHA follow-up: `d7133ad71a6b16c18448d58d5771a77856f816b4` built successfully; deterministic run #299 (`51448965870`) reached two selector mismatches: after returning from the Android picker, the top-of-page Wikipedia action was not found by the default downward-first search; after removing a model, the app displayed `No model installed` while the assertion expected the old exact text `Not installed`. The smoke flow now searches toward the top for the first action and checks the current truthful absent-model label. The next commit must pass all gates on its own SHA.
+- NEXT: rerun exact-SHA CI for this follow-up, diagnose remaining scenario-specific failures from XML/logs, then require all workflow gates to pass on one SHA before publishing an APK claim.
 
 # Deterministic Android smoke harness remediation (checkpoint, 2026-12-23)
 
