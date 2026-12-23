@@ -23,6 +23,36 @@ internal fun modelDownloadUrl(repository:String,revision:String,filename:String)
  return "https://huggingface.co/"+repository+"/resolve/"+revision+"/"+filename+"?download=true"
 }
 
+/** The initial model URL must be the exact pinned Hugging Face publisher shape. */
+internal fun modelDownloadUrlAllowed(raw:String):Boolean {
+ val uri=runCatching { java.net.URI(raw) }.getOrNull() ?: return false
+ if(uri.scheme!="https" || uri.host!="huggingface.co" || uri.port!=-1 || uri.userInfo!=null ||
+    uri.fragment!=null || uri.rawQuery!="download=true") return false
+ return uri.rawPath?.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/resolve/[0-9a-f]{40}/[A-Za-z0-9._-]+\\.litertlm"))==true
+}
+
+/**
+ * Redirects during model source verification may leave the catalogue host for
+ * a public CDN, but never downgrade transport, carry credentials, or point at
+ * loopback/private/link-local targets.
+ */
+internal fun safeModelSourceUrl(raw:String):Boolean {
+ val uri=runCatching { java.net.URI(raw) }.getOrNull() ?: return false
+ if(uri.scheme!="https" || uri.userInfo!=null || uri.port !in listOf(-1,443)) return false
+ val host=uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+ if(host=="localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false
+ val literal=host.removePrefix("[").removeSuffix("]")
+ val ipLiteral=literal.matches(Regex("[0-9.]+")) || host.contains(":")
+ if(!ipLiteral) return true
+ val address=runCatching { java.net.InetAddress.getByName(literal) }.getOrNull() ?: return false
+ if(address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+    address.isSiteLocalAddress || address.isMulticastAddress) return false
+ val bytes=address.address
+ if(address is java.net.Inet6Address && bytes.size==16 &&
+    (bytes[0].toInt() and 0xfe)==0xfc) return false
+ return true
+}
+
 object ModelCatalogClient {
  private data class Candidate(val repository:String,val filename:String,val title:String,val description:String,val recommended:Boolean)
  // Real publisher artifacts. Sizes, revisions and SHA-256 values are resolved
@@ -51,19 +81,30 @@ object ModelCatalogClient {
   )
  )
 
+ data class Resolution(val entries:List<ModelCatalogEntry>, val failures:List<String>)
+
  /** Resolves every listed publisher artifact independently so one unavailable file does not hide the others. */
- fun recommended():List<ModelCatalogEntry> {
+ fun resolveAvailable():Resolution {
   val results=candidates.map { candidate -> runCatching { resolve(candidate) } }
   val entries=results.mapNotNull { it.getOrNull() }
-  if(entries.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
-  return entries
+  val failures=results.mapIndexedNotNull { index,result ->
+   result.exceptionOrNull()?.let { candidates[index].title+": "+(it.message ?: "publisher metadata could not be checked") }
+  }
+  return Resolution(entries,failures)
+ }
+
+ fun recommended():List<ModelCatalogEntry> {
+  val resolution=resolveAvailable()
+  if(resolution.entries.isEmpty() && resolution.failures.isNotEmpty()) error(resolution.failures.joinToString("; "))
+  return resolution.entries
  }
 
  /** Confirms that the pinned public URL serves a LiteRT-LM bundle before queueing gigabytes. */
  fun verifyDownloadSource(entry:ModelCatalogEntry) {
+  require(modelDownloadUrlAllowed(entry.downloadUrl)) { "Model download requires a pinned Hugging Face publisher link." }
   var url=URL(entry.downloadUrl)
   repeat(6) {
-   require(url.protocol=="https" && url.userInfo==null) { "Model download requires a secure publisher link." }
+   require(safeModelSourceUrl(url.toString())) { "Model download redirected to an unsupported location." }
    val connection=(url.openConnection() as HttpURLConnection).apply {
     connectTimeout=15_000
     readTimeout=15_000
@@ -76,6 +117,7 @@ object ModelCatalogClient {
      301,302,303,307,308 -> {
       val location=connection.getHeaderField("Location") ?: error("The publisher returned an incomplete download link.")
       url=URL(url,location)
+      require(safeModelSourceUrl(url.toString())) { "Model download redirected to an unsupported location." }
      }
      200,206 -> {
       val total=if(status==206) {

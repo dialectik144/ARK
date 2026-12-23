@@ -14,7 +14,7 @@ class ModelDownloadQueue(private val context:Context) {
  private val prefs=context.getSharedPreferences("model_downloads",Context.MODE_PRIVATE)
  private val manager=context.getSystemService(DownloadManager::class.java)
  fun enqueue(entry:ModelCatalogEntry):ModelDownloadTask {
-  require(entry.downloadUrl.startsWith("https://huggingface.co/"))
+  require(modelDownloadUrlAllowed(entry.downloadUrl)) { "Model download requires a pinned Hugging Face publisher link." }
   require(entry.bytes>0 && entry.sha256.matches(Regex("[0-9a-f]{64}")))
   val request=DownloadManager.Request(Uri.parse(entry.downloadUrl))
    .setTitle(entry.title).setDescription("ARK offline AI model")

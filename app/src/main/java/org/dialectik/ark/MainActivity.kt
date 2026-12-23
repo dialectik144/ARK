@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
  private var statusDetails: String? = null
  private var busy = false
  private var modelOptions: List<ModelCatalogEntry> = emptyList()
+ private var modelOptionsFromCache = false
  private var modelActivity: String? = null
  private var modelCheckFailedSha: String? = null
  private var directoryQuery = ""
@@ -172,6 +173,8 @@ class MainActivity : AppCompatActivity() {
   })
   try { val a=JSONArray(prefs.getString("archives","[]") ?: "[]"); for(i in 0 until a.length()) archives.add(a.getJSONObject(i)) } catch (_: Exception) { status.text="Saved library metadata could not be loaded." }
   if(migrateArchiveIdentities()) saveNow()
+  modelOptions=ModelCatalogueCache.load(filesDir)
+  modelOptionsFromCache=modelOptions.isNotEmpty()
   render()
   handleIncoming(intent)
  }
@@ -809,7 +812,7 @@ class MainActivity : AppCompatActivity() {
        report("ARK build "+update.update.versionCode+" is available.")
        if(page==ArkPage.MORE) androidx.appcompat.app.AlertDialog.Builder(this)
         .setTitle("ARK update available")
-        .setMessage("Download build "+update.update.versionCode+" and open the APK. Android will ask you to update ARK and keep your existing data.")
+        .setMessage("Download build "+update.update.versionCode+" in your browser, then open the downloaded APK. Android will ask you to update ARK and keep your existing data.")
         .setNegativeButton("Later",null)
         .setPositiveButton("Download APK") { _,_ -> openSource(update.update.url) }.show()
       }
@@ -855,6 +858,10 @@ class MainActivity : AppCompatActivity() {
   overview.addView(ui.button("View recommended plan",primary=true) { showPreparationPlan(profile) })
   overview.addView(ui.button("Household size: "+householdSize()+" "+(if(householdSize()==1) "person" else "people")) { chooseHouseholdSize() })
 
+  val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
+  suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
+  suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
+
   body.addView(ui.label("What you have, what is missing", ArkUi.TextRole.SECTION))
   body.addView(ui.label("Supplies you recorded and knowledge installed on this device, domain by domain. Coverage lines are planning estimates, not safe rations.", ArkUi.TextRole.MUTED))
   val domainsCard = ui.card(body, "Readiness domains", "Each domain links to its supplies list and offline knowledge sources.")
@@ -882,9 +889,6 @@ class MainActivity : AppCompatActivity() {
    }
   }
 
-  val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
-  suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) })
-  suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
   val modelInspection=ModelStore.inspect(filesDir,verifyDigest=false)
   val modelLine=when(modelInspection.state) {
    InstalledModelState.ABSENT -> "Offline AI not set up"
@@ -1365,7 +1369,7 @@ class MainActivity : AppCompatActivity() {
    card.addView(ui.button("Open settings") { navigate(ArkPage.SETUP) })
    return
   }
-  val aiHeading = ui.card(body, "Offline AI", "Metadata present \u00b7 full SHA-256 verified before each use \u00b7 "+formatBytes(model.bytes)+" \u00b7 "+model.originalName)
+  val aiHeading = ui.card(body, "Offline AI", "Metadata present \u00b7 full SHA-256 verified before each use \u00b7 "+formatBytes(model.bytes)+" \u00b7 "+model.originalName+" \u00b7 SHA-256 "+model.sha256.take(12)+"…")
   aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title. Drafts can be wrong and are not checked against source claims."))
   modelPreference()?.let { aiHeading.addView(ui.label("Selected priority: " + modelPreferenceLabel(it) + " (choice made in offline setup).", ArkUi.TextRole.MUTED)) }
   val question = ui.field("Ask a question", lastDraftQuestion)
@@ -1480,8 +1484,8 @@ class MainActivity : AppCompatActivity() {
   val modelStatus = modelActivity ?: when {
    needsRepair -> "Needs repair · "+(inspection.reason ?: "Stored model digest mismatch.")+" Check or replace it below."
    inspection.state==InstalledModelState.ABSENT -> "Not downloaded yet."
-   inspection.state==InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · metadata present; full SHA-256 is checked before use."
-   else -> "Installed and verified · "+formatBytes(installed!!.bytes)
+   inspection.state==InstalledModelState.METADATA_ONLY -> "Installed · "+formatBytes(installed!!.bytes)+" · "+installed.originalName+" · SHA-256 "+installed.sha256.take(12)+"… · metadata present; full SHA-256 is checked before use."
+   else -> "Installed and verified · "+formatBytes(installed!!.bytes)+" · "+installed.originalName+" · SHA-256 "+installed.sha256.take(12)+"…"
   }
   val model = ui.card(body, "AI", modelStatus)
   model.addView(ui.button(when {
@@ -1506,7 +1510,8 @@ class MainActivity : AppCompatActivity() {
   val plan = ModelCatalogPlanner.plan(modelOptions, device, modelPreference())
   val recommendation = ui.card(body, "Model recommendation", if (modelOptions.isEmpty())
    "Check available models, then choose what matters most for this device."
-  else plan.explanation)
+  else plan.explanation + if (modelOptionsFromCache)
+   "\nPublisher metadata from the last successful check; the download source is re-checked before queuing." else "")
   recommendation.addView(ui.button("Priority: " + modelPreferenceLabel(modelPreference())) { if (!busy) chooseModelPreference() })
   if (modelOptions.isNotEmpty()) recommendation.addView(ui.button("Review model options") { if (!busy) chooseModelOption(modelOptions) })
   val rulesetState = RulesetCatalogue.load(filesDir)
@@ -1565,13 +1570,26 @@ class MainActivity : AppCompatActivity() {
  private fun fetchModelOptions() {
   busy=true; status.text="Checking available offline AI models…"
   worker.execute {
-   val result=runCatching { ModelCatalogClient.recommended() }
+   val result=runCatching { ModelCatalogClient.resolveAvailable() }
    runOnUiThread { if(!isDestroyed) {
     busy=false
-    result.onSuccess { entries ->
-     modelOptions=entries
-     if(entries.isEmpty()) report("No model downloads are currently listed.")
-     else if(page==ArkPage.SETUP) { render(); chooseModelOption(entries) }
+    result.onSuccess { resolution ->
+     val entries=resolution.entries
+     if(entries.isNotEmpty()) {
+      modelOptions=entries
+      modelOptionsFromCache=false
+      ModelCatalogueCache.save(filesDir,entries)
+     }
+     when {
+      entries.isEmpty() && resolution.failures.isNotEmpty() ->
+       report("Couldn’t load offline AI models. Tap for details.",resolution.failures.joinToString("\n"))
+      entries.isEmpty() -> report("No model downloads are currently listed.")
+      else -> {
+       if(resolution.failures.isNotEmpty())
+        report(entries.size.toString()+" model options loaded; some publisher entries could not be checked. Tap for details.",resolution.failures.joinToString("\n"))
+       if(page==ArkPage.SETUP) { render(); chooseModelOption(entries) }
+      }
+     }
     }.onFailure { report("Couldn’t load offline AI models. Tap for details.", it.message) }
    } }
   }
@@ -1770,7 +1788,8 @@ class MainActivity : AppCompatActivity() {
      else -> modelCheckFailedSha
     }
     modelActivity=when(inspection.state) {
-     InstalledModelState.VERIFIED -> "Installed and verified · full SHA-256 matches."
+     InstalledModelState.VERIFIED -> inspection.model?.let { "Installed and verified · "+formatBytes(it.bytes)+" · "+it.originalName+" · SHA-256 "+it.sha256.take(12)+"…" }
+      ?: "Installed and verified · full SHA-256 matches."
      InstalledModelState.DAMAGED -> "Needs repair · "+(inspection.reason ?: "integrity check failed")
      InstalledModelState.ABSENT -> "No offline AI model is installed."
      InstalledModelState.METADATA_ONLY -> "Metadata present; full integrity was not established."

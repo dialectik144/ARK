@@ -67,10 +67,14 @@ def find_scrolled_down(label, *, timeout=120):
 
 
 def swipe(up=True):
-    shell("input", "swipe", "360", "950" if up else "350", "360", "350" if up else "950", "400")
+    # Stay inside the content viewport. Status text and the emergency/navigation
+    # chrome sit above y=930 on the 720x1280 CI emulator and intercept gestures
+    # that start at y=950. A slower 560px drag keeps the scroll step close to one
+    # screen so long pages are not skipped by a fast fling.
+    shell("input", "swipe", "360", "820" if up else "260", "360", "260" if up else "820", "1200")
 
 
-def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=35):
+def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=45):
     deadline = time.monotonic() + timeout
     last_error = None
     attempts = 0
@@ -218,7 +222,7 @@ def exercise():
     
     tab("Search")
     find("Find an article")
-    type_text("Article title or pack name", "arksmokenomatch")
+    type_text("Article title or pack name", "arksmokenomatch", scroll=True)
     screenshot("04-search-keyboard")
     back()
     tap("Search", selected=False, clickable=True)
@@ -226,7 +230,7 @@ def exercise():
     screenshot("05-search-empty")
 
     tab("Ask ARK")
-    tap("Set up offline AI", clickable=True)
+    tap("Set up offline AI", clickable=True, scroll=True)
     find("Download offline AI")
     screenshot("06-offline-ai-settings")
     tap("Works on this device", scroll=True, clickable=True)
@@ -264,7 +268,7 @@ def exercise():
     find("Search common supplies")
     screenshot("09b-common-supplies")
     tap("Water · L", prefix=True, clickable=True)
-    type_text("Quantity", "12")
+    type_text("Quantity", "12", scroll=True)
     back()
     tap("Save", clickable=True)
     find("Water", scroll=True)
@@ -276,9 +280,9 @@ def exercise():
     find("12 L", prefix=True, scroll=True)
     back()
     tap("Estimate how long supplies last", scroll=True, clickable=True)
-    type_text("Available quantity (litres, kg, or units)", "12")
-    type_text("Number of people", "2", prefix=True)
-    type_text("Quantity used per person per day", "3")
+    type_text("Available quantity (litres, kg, or units)", "12", scroll=True)
+    type_text("Number of people", "2", prefix=True, scroll=True)
+    type_text("Quantity used per person per day", "3", scroll=True)
     back()
     tap("Calculate duration", scroll=True, clickable=True)
     find("Estimated duration: 2 days", prefix=True, scroll=True)
@@ -311,7 +315,7 @@ def exercise():
     screenshot("12-library-populated")
     corrupt_verification_index()
     tab("Search")
-    type_text("Article title or pack name", "Language")
+    type_text("Article title or pack name", "Language", scroll=True)
     back()
     tap("Search", selected=False, clickable=True)
     try:
@@ -347,7 +351,7 @@ def exercise():
         assert_absent(unexpected)
     back()
     tab("Search")
-    type_text("Article title or pack name", "Language")
+    type_text("Article title or pack name", "Language", scroll=True)
     back()
     tap("Search", selected=False, clickable=True)
     tap("Read article", scroll=True, clickable=True)
@@ -360,7 +364,7 @@ def exercise():
     tab("Library")
     find(FIXTURE_NAME)
     tab("More")
-    tap("Open knowledge sources", clickable=True)
+    tap("Open knowledge sources", clickable=True, scroll=True)
     find("Knowledge sources")
     tap("Region: Global", clickable=True)
     tap("Australia")
@@ -371,14 +375,14 @@ def exercise():
     shell("am", "force-stop", PACKAGE)
     start()
     tab("More")
-    tap("Open knowledge sources", clickable=True)
+    tap("Open knowledge sources", clickable=True, scroll=True)
     find("Knowledge sources")
     find("Region: Australia", clickable=True)
     find("Relevant to Australia", scroll=True)
     find("Australian Red Cross", prefix=True, scroll=True)
     screenshot("13c-region-persisted")
     back()
-    tap("Open preparedness", clickable=True)
+    tap("Open preparedness", clickable=True, scroll=True)
     find("Water — ", prefix=True, scroll=True)
     tap("Open my supplies", scroll=True, clickable=True)
     find("Water", scroll=True)
@@ -457,7 +461,7 @@ def live_knowledge_catalogue():
     find(title, scroll=True, timeout=180)
     screenshot("16c-live-pack-in-library")
     tab("Search")
-    type_text("Article title or pack name", title)
+    type_text("Article title or pack name", title, scroll=True)
     back()
     tap("Search", selected=False, clickable=True)
     tap("Read article", scroll=True, clickable=True, timeout=120)
@@ -471,7 +475,7 @@ def live_knowledge_catalogue():
 def live_model_catalogue():
     start()
     tab("Ask ARK")
-    tap("Set up offline AI", clickable=True)
+    tap("Set up offline AI", clickable=True, scroll=True)
     tap("Download offline AI", scroll=True, clickable=True)
     find("Choose offline AI", timeout=90)
     tap("Balanced offline AI", prefix=True)
@@ -504,7 +508,7 @@ def live_model_catalogue():
     choose_fixture()
     find(FIXTURE_NAME, scroll=True)
     tab("Ask ARK")
-    type_text("Ask a question", "Language")
+    type_text("Ask a question", "Language", scroll=True)
     back()
     tap("Ask offline AI", clickable=True, scroll=True)
     try:
@@ -569,7 +573,7 @@ def state_restore():
     find("12 L", prefix=True, scroll=True)
     screenshot("21-state-restored-supplies")
     tab("More")
-    tap("Open knowledge sources", clickable=True)
+    tap("Open knowledge sources", clickable=True, scroll=True)
     find("Region: Australia", clickable=True)
     screenshot("22-state-restored-region")
 

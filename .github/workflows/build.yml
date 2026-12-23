@@ -135,6 +135,9 @@ jobs:
       group: ark-phase1d-apk-publication
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: ark-release-apk
@@ -167,9 +170,23 @@ jobs:
           fi
           tag="ark-apk-$code"
           asset="ARK-$code-$signer.apk"
-          if existing="$(gh release view "$tag" --json body,assets)"; then
-            jq -e --arg sha "$GITHUB_SHA" --arg asset "$asset" \
-              '(.body | contains($sha)) and any(.assets[]; .name == $asset)' <<< "$existing"
+          if existing="$(gh release view "$tag" --json body,assets,targetCommitish)"; then
+            jq -e --arg asset "$asset" \
+              'any(.assets[]; .name == $asset and .state == "uploaded" and .size > 0)' <<< "$existing" >/dev/null
+            published="$(jq -r '.targetCommitish // empty' <<< "$existing")"
+            [[ "$published" =~ ^[0-9a-f]{40}$ ]]
+            git cat-file -e "$published^{commit}"
+            if [[ "$published" == "$GITHUB_SHA" ]]; then
+              echo "Release $tag is already published from exact commit $GITHUB_SHA."
+              exit 0
+            fi
+            changed="$(git diff --name-only "$published" "$GITHUB_SHA")"
+            if [[ -n "$changed" ]] && grep -qvE '^(CONTINUATION\.md|docs/.*|README\.md)$' <<< "$changed"; then
+              printf '%s\n' "$changed"
+              echo "Release $tag already exists for $published and $GITHUB_SHA changes non-documentation files. Bump versionCode before publishing."
+              exit 1
+            fi
+            echo "Release $tag was published from source commit $published; $GITHUB_SHA differs only in documentation. Keeping the existing tested release asset."
             exit 0
           fi
           cp "$apk" "$RUNNER_TEMP/$asset"
