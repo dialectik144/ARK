@@ -660,7 +660,7 @@ def model_lifecycle():
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
     back()
-    find("Offline model status: No model installed", scroll=True)
+    find("No model installed", scroll=True)
     tap("Model actions", clickable=True, scroll=True)
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
@@ -673,7 +673,7 @@ def model_lifecycle():
     else:
         raise AssertionError("Unsupported model format exposed an Import model action")
     tap("Cancel import and keep the current model unchanged", package=None, clickable=True)
-    find("Offline model status: No model installed", scroll=True)
+    find("No model installed", scroll=True)
     screenshot("15-model-import-rejected")
     shell("am", "force-stop", PACKAGE)
     stub_damaged_model()
@@ -716,7 +716,7 @@ def state_restore():
     find("Readiness overview")
     swipe(up=True)
     swipe(up=True)
-    tap("Open saved supplies", scroll=True, clickable=True)
+    tap("Open my supplies", scroll=True, clickable=True)
     find("Water", scroll=True)
     find("12 L", prefix=True, scroll=True)
     screenshot("21-state-restored-supplies")
@@ -763,4 +763,3 @@ print("Android smoke suite: " + ARGS.suite, flush=True)
 results = [run_test(name, test) for name, test in suite_tests]
 if not all(results):
     raise SystemExit("Android smoke suite failed: " + ARGS.suite)
-

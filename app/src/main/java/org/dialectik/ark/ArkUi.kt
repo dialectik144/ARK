@@ -200,7 +200,6 @@ internal class ArkUi(private val context: Context) {
 
  fun multilineField(placeholder: String, value: String = "", minLines: Int = 3): EditText = EditText(context).apply {
   hint = placeholder
-  contentDescription = placeholder
   setText(value)
   setSingleLine(false)
   minLines.let { this.minLines = it }
@@ -447,4 +446,3 @@ internal class ArkUi(private val context: Context) {
  private fun pressedShape(fill: Int, border: Int? = null, radiusDp: Int = 14) =
   RippleDrawable(ripple, shape(fill, border, radiusDp), shape(Color.WHITE, null, radiusDp))
 }
-

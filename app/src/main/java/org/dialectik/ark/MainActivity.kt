@@ -1583,7 +1583,1021 @@ class MainActivity : AppCompatActivity() {
    else ->
     card.addView(ui.button("Open official source") { openSource(source.url) })
   }
-…14347 tokens truncated…ard.addView(ui.button("View details") { showDetails("Draft details",details) })
+  return card
+ }
+ private fun renderMore() {
+  body.addView(ui.label("Tools & settings", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Preparedness, sources and offline setup. Everything here works offline except opening a website or checking for updates.", ArkUi.TextRole.SUPPORTING))
+  ui.sectionHeader(body, "Safety & preparedness")
+  val emergency = ui.emergencyCard(body, "Emergency",
+   "Call " + emergencyNumberLabel(currentRegion()) + " in immediate danger. Number and official sources are region-aware.")
+  emergency.addView(ui.button("Emergency information") { navigate(ArkPage.EMERGENCY) })
+  emergency.addView(ui.button("Open emergency plan") { navigate(ArkPage.EMERGENCY_PLAN) })
+  val prep = ui.card(body, "Preparedness", "Plans, household supplies and category coverage.")
+  prep.addView(ui.button("Open preparedness") { navigate(ArkPage.PREPAREDNESS) })
+  prep.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) }.apply {
+   contentDescription = "Open saved supplies"
+  })
+  ui.sectionHeader(body, "Knowledge & offline setup")
+  val sources = ui.card(body, "Knowledge sources", "Find official global and regional collections by topic.")
+  sources.addView(ui.button("Open knowledge sources") { openKnowledgeDirectory() })
+  val settings = ui.card(body, "Offline setup", "Manage downloaded AI, answer checking and what Ask ARK can use.")
+  settings.addView(ui.button("Open offline setup") { navigate(ArkPage.SETUP) })
+  val regionCard = ui.card(body, "Region", if (currentRegion() == "Global") "Not set \u2014 relevant emergency sources are ordered first once you choose one." else "Region: " + currentRegion())
+  regionCard.addView(ui.button("Region: " + currentRegion()) { chooseDirectoryRegion() })
+  val saved = loadSavedSources()
+  if (saved.isNotEmpty()) {
+   val savedCard = ui.card(body, "Saved sources", saved.size.toString() + " source excerpt" + (if (saved.size == 1) "" else "s") + " saved on this device.")
+   savedCard.addView(ui.button("Open saved sources") { navigate(ArkPage.SEARCH) })
+  }
+  val backup = ui.card(body, "Backup & migration",
+   "Export a shareable template (excludes private household details by default) or a private device-migration backup, or preview and restore a verified backup file.")
+  backup.addView(ui.button("Export shareable template") { if (!busy) startPortabilityExport(PortabilityScope.SHAREABLE_TEMPLATE) })
+  backup.addView(ui.button("Export full migration backup (private)") { if (!busy) startPortabilityExport(PortabilityScope.FULL_MIGRATION_BACKUP) })
+  backup.addView(ui.button("Preview and restore backup") { if (!busy) importBackupPicker.launch(arrayOf("text/plain", "*/*")) })
+  ui.sectionHeader(body, "About")
+  val about=ui.card(body,"About","ARK "+BuildConfig.VERSION_NAME+" \u00b7 build "+BuildConfig.VERSION_CODE+"\nOffline-first knowledge and preparedness.")
+  about.addView(ui.button("Check for updates") { if(!busy) checkAppUpdate() })
+ }
+
+ @Suppress("DEPRECATION")
+ private fun installedApkSigner():String {
+  val signatures=if(android.os.Build.VERSION.SDK_INT>=28) {
+   packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+    .signingInfo?.apkContentsSigners
+  } else {
+   packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNATURES).signatures
+  }
+  val signer=signatures?.singleOrNull() ?: error("Could not identify the installed APK’s signing certificate.")
+  return java.security.MessageDigest.getInstance("SHA-256").digest(signer.toByteArray()).joinToString("") { "%02x".format(it) }
+ }
+
+ private fun checkAppUpdate() {
+  busy=true
+  report("Checking GitHub for ARK updates…")
+  worker.execute {
+   val result=runCatching { ArkAppUpdates.check(BuildConfig.VERSION_CODE,installedApkSigner()) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { update ->
+     when(update) {
+      is ArkUpdateStatus.Available -> {
+       report("ARK build "+update.update.versionCode+" is available.")
+       if(page==ArkPage.MORE) androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle("ARK update available")
+        .setMessage("Download build "+update.update.versionCode+" in your browser, then open the downloaded APK. Android will ask you to update ARK and keep your existing data.")
+        .setNegativeButton("Later",null)
+        .setPositiveButton("Download APK") { _,_ -> openSource(update.update.url) }.show()
+      }
+      ArkUpdateStatus.DifferentSigner -> report("The published update uses a different signing key. Keep this installation to preserve your data.")
+      ArkUpdateStatus.Current -> report("You have the latest published ARK build.")
+      ArkUpdateStatus.NoPublishedBuild -> report("No signed ARK updates have been published yet.")
+     }
+    }.onFailure { report("Couldn’t check for updates. Tap for details.",it.message) }
+   } }
+  }
+ }
+
+ private fun householdSize():Int=readinessPrefs.getInt("household_size",4).coerceIn(1,20)
+ private fun chooseHouseholdSize() {
+  val sizes=(1..12).toList()
+  val current=sizes.indexOf(householdSize()).coerceAtLeast(0)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Household size")
+   .setSingleChoiceItems(sizes.map { it.toString()+" "+(if(it==1) "person" else "people") }.toTypedArray(),current) { dialog,which ->
+    readinessPrefs.edit().putInt("household_size",sizes[which]).apply()
+    dialog.dismiss(); render()
+   }.setNegativeButton("Cancel",null).show()
+ }
+ private fun loadSupplies():JSONArray=try {
+  JSONArray(getSharedPreferences("resources",MODE_PRIVATE).getString("items","[]") ?: "[]")
+ } catch (_:Exception) { JSONArray() }
+ private fun parsedSupplies(items:JSONArray):List<Pair<Int,SupplyItem>> =
+  (0 until items.length()).mapNotNull { index ->
+   items.optJSONObject(index)?.let { SupplyCatalog.fromJson(it) }?.let { index to it }
+  }
+
+ private fun renderPreparedness() {
+  body.addView(ui.label("Be ready before you need it", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Build an offline plan for your household, supplies and essential information."))
+  val emergency = ui.emergencyCard(body, "Emergency",
+   "In immediate danger call " + emergencyNumberLabel(currentRegion()) + ". ARK helps you prepare and find procedures offline; it is not an emergency service.")
+  emergency.addView(ui.button("Emergency information") { navigate(ArkPage.EMERGENCY) })
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  val supplies=parsedSupplies(loadSupplies()).map { it.second }
+  val coverage=SupplyCatalog.coverage(supplies,householdSize())
+  val recorded=coverage.count { it.itemCount>0 }
+  val overview=ui.card(body,"Readiness overview",profile.title+" \u00b7 "+supplies.size+" supply items in "+recorded+" categories \u00b7 "+packCountLabel(archives.size))
+  overview.addView(ui.button("Change situation") { chooseReadinessProfile() })
+  overview.addView(ui.button("View recommended plan",primary=true) { showPreparationPlan(profile) })
+  overview.addView(ui.button("Household size: "+householdSize()+" "+(if(householdSize()==1) "person" else "people")) { chooseHouseholdSize() })
+  addUserProfileSummary(body)
+
+  // Household emergency plan: user-entered continuity state, stored only
+  // on this device. ARK never fills in contacts or a meeting place.
+  val plan = loadEmergencyPlan()
+  val planStatus = EmergencyPlanRules.status(plan)
+  val planCard = ui.card(body, "Household emergency plan", planStatus.detail)
+  planCard.addView(ui.chip(when {
+   planStatus.ready -> "Plan ready"
+   planStatus.recordedFields > 0 -> "Plan started · " + planStatus.recordedFields + " of " + planStatus.totalFields + " recorded"
+   else -> "No plan yet"
+  }, if (planStatus.ready) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL))
+  planCard.addView(ui.button("Open emergency plan", primary = true) { navigate(ArkPage.EMERGENCY_PLAN) })
+  addSituationSummary(body)
+
+  val suppliesCard = ui.card(body, "Supplies", if(supplies.isEmpty()) "Start an offline inventory of water, food, batteries and other essentials." else supplies.size.toString()+" supply items saved on this device.")
+  suppliesCard.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) }.apply {
+   contentDescription = "Open saved supplies"
+  })
+  suppliesCard.addView(ui.button("Estimate how long supplies last") { navigate(ArkPage.CALCULATOR) })
+
+  val confirmedActions = loadPreparednessActions()
+  val actionSummary = PreparednessActionRules.summarize(confirmedActions)
+  val actionsCard = ui.card(body, "Confirmed actions", actionSummary.detail)
+  actionsCard.addView(ui.chip(
+   actionSummary.headline,
+   if (actionSummary.total > 0 && actionSummary.openCount == 0) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL
+  ))
+  val readyArchiveList = readyPacks()
+  confirmedActions.forEach { action ->
+   actionsCard.addView(ui.label(action.title + " · " + action.domain.label, ArkUi.TextRole.SECTION).apply {
+    setPadding(0, ui.dp(10), 0, ui.dp(2))
+   })
+   actionsCard.addView(ui.chip(
+    if (action.status == PreparednessActionStatus.COMPLETED) "Completed · user-confirmed" else "Confirmed · open",
+    if (action.status == PreparednessActionStatus.COMPLETED) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL
+   ))
+   if (action.notes.isNotBlank()) actionsCard.addView(ui.label(action.notes, ArkUi.TextRole.SUPPORTING))
+   action.source?.let { src ->
+    actionsCard.addView(ui.label("Source: " + src.articleTitle + " · " + src.packageId, ArkUi.TextRole.MUTED))
+    val matchedPack = readyArchiveList.firstOrNull { archive ->
+     KnowledgeIdentity.matchesArchive(
+      archive.optString("packageId"),
+      archive.optString("contentSha256"),
+      src.packageId,
+      src.revision
+     )
+    }
+    if (matchedPack != null) {
+     actionsCard.addView(ui.button("Read source") { openReader(matchedPack, src.documentId, src.articleTitle) })
+    } else {
+     actionsCard.addView(ui.label(
+      "Original source edition (" + src.packageId + " · " + src.revision.take(12) + "…) is not currently installed.",
+      ArkUi.TextRole.MUTED
+     ))
+    }
+   }
+   action.domain.supplyCategory?.let { cat ->
+    actionsCard.addView(ui.button("Check " + action.domain.label + " supplies") {
+     supplyQuery = cat.label
+     navigate(ArkPage.SUPPLIES)
+    })
+   }
+   if (action.status == PreparednessActionStatus.CONFIRMED) {
+    actionsCard.addView(ui.button("Mark completed") {
+     val updated = PreparednessActionRules.markCompleted(loadPreparednessActions(), action.id, System.currentTimeMillis())
+     if (savePreparednessActions(updated)) { report("Action marked completed."); render() }
+     else report("Could not update action on device storage.")
+    })
+   } else {
+    actionsCard.addView(ui.button("Reopen action") {
+     val updated = PreparednessActionRules.markConfirmed(loadPreparednessActions(), action.id)
+     if (savePreparednessActions(updated)) { report("Action reopened."); render() }
+     else report("Could not update action on device storage.")
+    })
+   }
+   actionsCard.addView(ui.button("Remove action") {
+    val updated = PreparednessActionRules.remove(loadPreparednessActions(), action.id)
+    if (savePreparednessActions(updated)) { report("Action removed."); render() }
+    else report("Could not remove action from device storage.")
+   })
+  }
+  actionsCard.addView(ui.button("Add confirmed action") {
+   confirmPreparednessAction("", PreparednessDomain.SAFETY, null)
+  })
+
+  body.addView(ui.label("What you have, what is missing", ArkUi.TextRole.SECTION))
+  body.addView(ui.label("Supplies you recorded and knowledge installed on this device, domain by domain. Coverage lines are planning estimates, not safe rations.", ArkUi.TextRole.MUTED))
+  val domainsCard = ui.card(body, "Readiness domains", "Each domain links to its supplies list and offline knowledge sources.")
+  val coverageByCategory = coverage.associateBy { it.category }
+  val readyNames = readyArchiveList.map { it.optString("name") }
+  preparednessStates(supplies, readyNames, plan, confirmedActions).forEach { state ->
+   val domain = state.domain
+   domainsCard.addView(ui.label(domain.label + " \u2014 " + state.label, ArkUi.TextRole.SECTION).apply { setPadding(0, ui.dp(10), 0, ui.dp(0)) })
+   domainsCard.addView(ui.label(domain.blurb, ArkUi.TextRole.MUTED))
+   domain.supplyCategory?.let { cat ->
+    coverageByCategory[cat]?.let { entry -> domainsCard.addView(ui.label(entry.category.label+" \u2014 "+entry.summary)) }
+   }
+   if (state.installedSources.isNotEmpty())
+    domainsCard.addView(ui.label("Installed: " + state.installedSources.joinToString(", ")))
+   state.planActionLabel?.let { planAction ->
+    domainsCard.addView(ui.button(planAction, primary = !state.planReady) { navigate(ArkPage.EMERGENCY_PLAN) })
+   }
+   domainsCard.addView(ui.button(domain.label + " knowledge") {
+    directoryQuery = domain.directoryQuery
+    directoryCategory = domain.topic
+    navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+   })
+   domain.supplyCategory?.let { cat ->
+    domainsCard.addView(ui.button(domain.label + " supplies") {
+     supplyQuery = cat.label
+     navigate(ArkPage.SUPPLIES)
+    })
+   }
+  }
+
+  val modelInspection=ModelStore.inspect(filesDir,verifyDigest=false)
+  val modelLine=when(modelInspection.state) {
+   InstalledModelState.ABSENT -> "Offline AI not set up"
+   InstalledModelState.DAMAGED -> "Offline AI needs repair"
+   InstalledModelState.METADATA_ONLY, InstalledModelState.VERIFIED -> "Offline AI metadata present (checked before use)"
+  }
+  val offline=ui.card(body,"Offline readiness",packCountLabel(archives.size)+" \u00b7 "+modelLine)
+  offline.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+  if(modelInspection.state==InstalledModelState.ABSENT) offline.addView(ui.button("Set up offline AI") { navigate(ArkPage.SETUP) })
+  else if(modelInspection.state==InstalledModelState.DAMAGED) offline.addView(ui.button("Repair offline AI") { navigate(ArkPage.SETUP) })
+  ui.card(body, "Emergency help", "ARK is a preparedness tool, not an emergency service. If you are in immediate danger, contact local emergency services.")
+ }
+
+ /** Dedicated household emergency plan editor: offline, private, user-owned. */
+ private fun renderEmergencyPlan() {
+  val plan = loadEmergencyPlan()
+  val status = EmergencyPlanRules.status(plan)
+  body.addView(ui.label("Keep household emergency details available offline.", ArkUi.TextRole.LEAD))
+  body.addView(ui.label("Record a meeting place, contacts and any medical or access needs. Everything stays on this device. ARK never invents these details or shares them in downloads.", ArkUi.TextRole.SUPPORTING))
+  val hero = ui.heroCard(body, "Household plan", status.headline, status.detail)
+  hero.addView(ui.chip(
+   when {
+    status.ready -> "Plan ready"
+    status.recordedFields > 0 -> "Plan started · " + status.recordedFields + " of " + status.totalFields + " recorded"
+    else -> "No plan yet"
+   },
+   if (status.ready) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL))
+  hero.addView(ui.button("Emergency information", primary = true) { navigate(ArkPage.EMERGENCY) })
+
+  val form = ui.card(body, "Plan details", "Leave a field blank if it does not apply. You can update it at any time.")
+  val meetingField = ui.field("e.g. Community hall, corner of Main and Park", plan.meetingPlace)
+  form.addView(ui.label("Meeting place", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(meetingField)
+  val outOfAreaField = ui.field("Name and phone number outside this area", plan.outOfAreaContact)
+  form.addView(ui.label("Out-of-area contact", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(outOfAreaField)
+  val localContactField = ui.field("Name and phone number nearby", plan.localContact)
+  form.addView(ui.label("Local emergency contact", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(localContactField)
+  val medicalField = ui.field("e.g. medicines, mobility or communication needs", plan.medicalNeeds)
+  form.addView(ui.label("Medical or access needs", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(medicalField)
+  val notesField = ui.multilineField("Evacuation route, meeting instructions or other notes (optional)", plan.evacuationNotes, 3)
+  form.addView(ui.label("Evacuation notes (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(notesField)
+  form.addView(ui.button("Save emergency plan", primary = true) {
+   saveEmergencyPlan(EmergencyPlan(
+    meetingPlace = meetingField.text.toString(),
+    outOfAreaContact = outOfAreaField.text.toString(),
+    localContact = localContactField.text.toString(),
+    medicalNeeds = medicalField.text.toString(),
+    evacuationNotes = notesField.text.toString()
+   ))
+   report("Emergency plan saved on this device.")
+   render()
+  })
+  form.addView(ui.label("Stored only on this device. It is not included in downloads or shared packages.", ArkUi.TextRole.MUTED))
+
+  val next = ui.card(body, "Related tools", "Use the plan together with your supplies and official regional guidance.")
+  next.addView(ui.button("Open preparedness") { navigate(ArkPage.PREPAREDNESS) })
+  next.addView(ui.button("Open my supplies") { navigate(ArkPage.SUPPLIES) }.apply {
+   contentDescription = "Open saved supplies"
+  })
+  next.addView(ui.button("Official emergency sources") {
+   directoryQuery = "emergency"; directoryCategory = KnowledgeTopic.PREPAREDNESS
+   navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+  })
+  if (!status.ready) {
+   body.addView(ui.label("Missing from your plan: " + status.missing.joinToString(", ") + ".", ArkUi.TextRole.MUTED))
+  }
+ }
+
+ private fun renderSearch() {
+  val input = ui.field("Article title or pack name", searchQuery)
+  searchField = input
+  body.addView(input)
+  val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  fun submit() {
+   val query = input.text.toString().trim()
+   if (busy || query.isEmpty()) return
+   dismissKeyboard(input)
+   searchQuery = query
+   searchResult = null
+   searchDisplayTitles.clear()
+   searchRelatedArticles = emptyList()
+   searchRelatedProblems = emptyList()
+   if (page == ArkPage.SEARCH) recordRecent(query)
+   drawSearchResults(results)
+   searchArticles(query, results)
+  }
+  input.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+  input.setOnEditorActionListener { _, id, _ ->
+   if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { submit(); true } else false
+  }
+  action("Search", primary = true) { submit() }
+  body.addView(results)
+  searchResultsView = results
+  drawSearchResults(results)
+ }
+
+ private fun addSavedSourceCard(parent: LinearLayout, saved: SavedSource) {
+  val card = ui.card(parent, saved.title, saved.source.ifBlank { "Saved source" })
+  card.addView(ui.chip("Saved on this device", ArkUi.ChipKind.NEUTRAL))
+  val preview = saved.text.take(240)
+  card.addView(ui.label(if (preview.length < saved.text.length) preview + "\u2026" else preview))
+  card.addView(ui.button("View source") { showDetails("Source details", saved.source + "\n\n" + saved.text) })
+  card.addView(ui.button("Remove saved source") { removeSavedSource(saved); render() })
+ }
+
+ private fun drawSearchResults(results: LinearLayout) {
+  results.removeAllViews()
+  if (searchQuery.isBlank()) {
+   val card = ui.card(results, "Find an article", "Enter a title or its beginning. ARK looks for exact installed articles first, then related titles. It also checks knowledge pack names and the online source directory.")
+   if (archives.isEmpty()) card.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+   val recents = loadRecents()
+   if (recents.isNotEmpty()) {
+    results.addView(ui.label("Recent searches", ArkUi.TextRole.SECTION))
+    val recentCard = ui.card(results, "Recent", "Tap to search again.")
+    recents.forEach { recent ->
+     ui.row(recentCard, recent, null) {
+      if (busy) return@row
+      searchField?.setText(recent)
+      searchField?.setSelection(recent.length)
+      searchQuery = recent; searchResult = null; searchDisplayTitles.clear()
+      searchRelatedArticles = emptyList(); searchRelatedProblems = emptyList()
+      drawSearchResults(results)
+      searchArticles(recent, results)
+     }
+    }
+   }
+   val saved = loadSavedSources()
+   if (saved.isNotEmpty()) {
+    results.addView(ui.label("Saved sources", ArkUi.TextRole.SECTION))
+    saved.forEach { addSavedSourceCard(results, it) }
+   }
+   val ready = readyPacks()
+   if (ready.isNotEmpty()) {
+    results.addView(ui.label("Installed packs", ArkUi.TextRole.SECTION))
+    ready.forEach { pack ->
+     val packCard = ui.card(results, pack.optString("name"), "Installed \u00b7 ready offline")
+     packCard.addView(ui.chip(sourceStateForPack(true, true, pack.optString("integrity") == "publisher-verified").chipLabel, ArkUi.ChipKind.READY))
+     packCard.addView(ui.button("Open reader", primary = true) { if (!busy) openReader(pack) })
+    }
+   }
+   results.addView(ui.label("Browse preparedness topics", ArkUi.TextRole.SECTION))
+   val topics = ui.card(results, "Topics", "Official sources and installed knowledge by topic.")
+   PreparednessDomain.entries.forEach { domain ->
+    ui.row(topics, domain.label, domain.blurb) {
+     directoryQuery = domain.directoryQuery; directoryCategory = domain.topic
+     navigate(ArkPage.KNOWLEDGE_DIRECTORY)
+    }
+   }
+   return
+  }
+  val result = searchResult ?: return
+  val matchingPacks = archives.filter { it.optString("name").contains(searchQuery, ignoreCase = true) }
+  val catalog = KnowledgeCatalog.search(searchQuery)
+  val matches = result.first.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Match>()
+  val unavailable = result.first.outcomes.filterIsInstance<ArchiveEvidenceOutcome.Unavailable>()
+  val savedMatches = filterSavedSources(loadSavedSources(), searchQuery)
+  if (matches.isNotEmpty()) results.addView(ui.label("Installed articles", ArkUi.TextRole.SECTION))
+  matches.forEach { match ->
+   val displayTitle = searchDisplayTitles.titleFor(match.evidence.source)
+   val card = ui.card(results, displayTitle, match.archiveName)
+   card.addView(ui.chip("Installed \u00b7 readable", ArkUi.ChipKind.READY))
+   val excerpt = match.evidence.text.take(240).dropLastWhile { it.isHighSurrogate() }
+   card.addView(ui.label(if (excerpt.length < match.evidence.text.length) excerpt + "\u2026" else excerpt))
+   card.addView(ui.button("View source") { showDetails("Source details", sourceDetails(match.evidence.source) + "\n\n" + match.evidence.text) })
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     match.evidence.source.packageId,match.evidence.source.revision)
+   }
+   if (pack != null) card.addView(ui.button("Read article") {
+    openReader(pack, match.evidence.source.documentId, displayTitle)
+   })
+   card.addView(ui.button("Save source") { saveSource(displayTitle, match.archiveName, match.evidence.text) })
+  }
+  if (searchRelatedArticles.isNotEmpty()) results.addView(ui.label("Related articles", ArkUi.TextRole.SECTION))
+  searchRelatedArticles.forEach { hit ->
+   val card = ui.card(results, hit.displayTitle, hit.archiveName)
+   card.addView(ui.chip("Related \u00b7 installed \u00b7 readable", ArkUi.ChipKind.READY))
+   card.addView(ui.label(hit.excerpt))
+   card.addView(ui.button("View source") { showDetails("Source details", sourceDetails(hit.source) + "\n\n" + hit.excerpt) })
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     hit.source.packageId,hit.source.revision)
+   }
+   if (pack != null) card.addView(ui.button("Read article") {
+    openReader(pack, hit.source.documentId, hit.displayTitle)
+   })
+  }
+  if (matchingPacks.isNotEmpty()) results.addView(ui.label("Pack names", ArkUi.TextRole.SECTION))
+  matchingPacks.forEach { pack ->
+   val card = ui.card(results, pack.optString("name"), "Offline knowledge pack")
+   val st = sourceStateForPack(archiveHasAccess(pack), archiveHasBinding(pack), pack.optString("integrity") == "publisher-verified")
+   card.addView(ui.chip(st.chipLabel, ui.chipKindFor(st)))
+   card.addView(ui.button("Open library") { navigate(ArkPage.LIBRARY) })
+  }
+  if (catalog.isNotEmpty()) results.addView(ui.label("Available sources", ArkUi.TextRole.SECTION))
+  catalog.forEach { source ->
+   val card = ui.card(results, source.name, "Online source directory \u00b7 " + source.description)
+   card.addView(ui.chip(SourceStateKind.AVAILABLE_ONLINE.chipLabel, ArkUi.ChipKind.NEUTRAL))
+   card.addView(ui.button("Visit website") { openSource(source.url) })
+  }
+  if (savedMatches.isNotEmpty()) {
+   results.addView(ui.label("Saved sources", ArkUi.TextRole.SECTION))
+   savedMatches.forEach { addSavedSourceCard(results, it) }
+  }
+  if (matches.isEmpty() && searchRelatedArticles.isEmpty() && matchingPacks.isEmpty() && catalog.isEmpty() && savedMatches.isEmpty()) {
+   when {
+    archives.isEmpty() -> ui.card(results, "No offline knowledge yet", "Add a pack to search saved articles.")
+     .addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+    unavailable.isEmpty() && searchRelatedProblems.isEmpty() -> ui.card(results, "No exact article match", "Try the full article title, its beginning, or a different spelling.")
+    else -> ui.card(results, "No readable matches", "Some packs could not be searched.")
+   }
+  }
+  if (unavailable.isNotEmpty() || searchRelatedProblems.isNotEmpty()) {
+   val card = ui.card(results, "Some packs could not be searched", "Results may be incomplete.")
+   card.addView(ui.button("View details") {
+    showDetails("Search details", (unavailable.map { it.archiveName + "\n" + it.reason } + searchRelatedProblems).joinToString("\n\n"))
+   })
+  }
+  if (matches.isNotEmpty()) results.addView(ui.button("Search details") { showDetails("Search details", semanticStatus(result.second)) })
+ }
+
+ private fun dismissKeyboard(input: EditText) {
+  getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+  input.clearFocus()
+ }
+
+ private fun report(message: String, details: String? = null) {
+  status.text = message
+  statusDetails = details
+ }
+
+ private fun showDetails(title: String, details: String) {
+  val content = ui.label(details).apply {
+   setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(16))
+   setTextIsSelectable(true)
+  }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title)
+   .setView(ScrollView(this).apply { addView(content) })
+   .setPositiveButton("Close", null).show()
+ }
+
+ private fun searchArticles(query:String,results:LinearLayout) {
+  busy=true; status.text="Searching your offline library…"
+  worker.execute {
+   val displayTitles = mutableMapOf<SourceRef, String?>()
+   val relatedArticles = mutableListOf<RelatedArticleHit>()
+   val relatedProblems = mutableListOf<String>()
+   val selection=ExactEvidenceSelector.select(query,archives.map { archive ->
+    ExactEvidenceArchive(archive.optString("name","Archive")) {
+     withInstalledArchive(archive) { source,header,packageId ->
+      var exactRead:ZimBlobRead?=null
+      var exactEntryIndex:Long?=null
+      val found=ZimDirectory.findExact(source,header,query,::titleListingProgress)
+      if(found!=null) {
+       val entry=ZimDirectory.resolveRedirect(source,header,found)
+       require(entry.kind==ZimEntryKind.CONTENT) { "Resolved entry is not content." }
+       exactRead=ZimCluster.readBlobWithProvenance(source,header,entry,packageId,source.fingerprint.sha256)
+       displayTitles[exactRead.sourceRef] = entry.title
+       exactEntryIndex=entry.index
+      }
+      // Related hits are presentation only and never enter the evidence
+      // selection above; their failures are kept separate from the exact
+      // outcome for this archive. The archive is already bound/open here, so
+      // an access or binding failure still surfaces as Unavailable there.
+      val related=RelatedArticleSearch.searchArchive(
+       archive.optString("name","Archive"),source,header,packageId,source.fingerprint.sha256,
+       query,exactEntryIndex,::titleListingProgress
+      )
+      relatedArticles.addAll(related.hits)
+      relatedProblems.addAll(related.problems)
+      exactRead
+     }
+    }
+   })
+   val semantic=DeterministicQueryOrchestrator.evaluate(null,selection,RulesetCatalogue.loadAuthorities(filesDir))
+    runOnUiThread { if(!isDestroyed) {
+    busy=false
+    if (searchResultsView === results) {
+     searchResult = selection to semantic
+     searchDisplayTitles.replace(displayTitles)
+     searchRelatedArticles = relatedArticles.toList()
+     searchRelatedProblems = relatedProblems.distinct()
+     drawSearchResults(results)
+    }
+    status.text = ""
+
+   } }
+  }
+ }
+
+ private fun semanticStatus(result:QueryOrchestrationResult):String =
+  (result as? QueryOrchestrationResult.Unavailable)?.reason ?: "Semantic coverage evaluated by checked authority."
+
+ private fun integrityLabel(state:String):String = when(state) {
+  "publisher-verified" -> "Publisher size and SHA-256 matched at registration."
+  "publisher-hash-unavailable" -> "Publisher checksum was not available; content is not publisher-verified."
+  else -> "Integrity has not been verified."
+ }
+ private fun readinessPanel() {
+  val profile=ReadinessCatalog.profile(readinessPrefs.getString("profile","general") ?: "general")
+  line("Prepare this device — "+profile.title+"\n"+profile.description)
+  action("Choose your situation") { chooseReadinessProfile() }
+  action("View preparation plan") { showPreparationPlan(profile) }
+ }
+ private fun chooseReadinessProfile() {
+  val profiles=ReadinessCatalog.profiles
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Your starting situation")
+   .setItems(profiles.map { it.title }.toTypedArray()) { _,which ->
+    readinessPrefs.edit().putString("profile",profiles[which].id).apply(); render()
+   }.show()
+ }
+ private fun showPreparationPlan(profile:ScenarioProfile) {
+  val installed=archives.filter { archiveHasAccess(it) && archiveHasBinding(it) }
+   .mapNotNull { it.optString("packageId").takeIf(String::isNotBlank) }.toSet()
+  val userProfile=loadUserProfile()
+  val plan=ReadinessEngine.plan(profile,installed,userProfile.domainPriorities,userProfile.region)
+  val details=plan.recommendations.joinToString("\n\n") {
+   val size=it.estimatedBytes?.let { bytes -> " • about "+java.text.NumberFormat.getNumberInstance().format(bytes/1_000_000_000.0)+" GB" } ?: ""
+   it.title+size+"\n"+it.reason+"\n"+if(it.availability==PackageAvailability.AVAILABLE) "Available from its listed source." else "Not downloadable in this build."
+  }
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Preparation plan")
+   .setMessage("For "+profile.title+". "+plan.rankingExplanation+"\n\nDownloads are not started automatically, and this order does not make any package available, installed or verified.\n\n"+details)
+   .setNegativeButton("Close",null).setPositiveButton("Save plan") { _,_ ->
+    readinessPrefs.edit().putString("saved_plan",profile.id).apply(); status.text="Preparation plan saved locally."
+   }.show()
+ }
+ private fun chooseKnowledgeCollection() {
+  // Categories verified against the live Kiwix OPDS catalogue (2026-12-23).
+  val collections=listOf(
+   "Wikipedia" to "wikipedia",
+   "Wiktionary" to "wiktionary",
+   "Wikibooks" to "wikibooks",
+   "Wikivoyage" to "wikivoyage",
+   "Wikiversity" to "wikiversity",
+   "Wikisource" to "wikisource",
+   "Wikinews" to "wikinews",
+   "Wikiquote" to "wikiquote",
+   "Project Gutenberg" to "gutenberg",
+   "Stack Exchange" to "stack_exchange",
+   "TED" to "ted",
+   "PhET" to "phet",
+   "Other collections" to "other"
+  )
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose a collection")
+   .setItems(collections.map { it.first }.toTypedArray()) { _,which ->
+    fetchWikipediaOptions(collections[which].first,collections[which].second)
+   }.setNegativeButton("Cancel",null).show()
+ }
+
+ private val kiwixLanguages=listOf(
+  "English" to "eng","Español" to "spa","Français" to "fra","Português" to "por","Deutsch" to "deu",
+  "Italiano" to "ita","Nederlands" to "nld","Polski" to "pol","Русский" to "rus","العربية" to "ara",
+  "हिन्दी" to "hin","বাংলা" to "ben","Kiswahili" to "swa","Bahasa Indonesia" to "ind","中文" to "zho",
+  "日本語" to "jpn","한국어" to "kor","Türkçe" to "tur","فارسی" to "fas","اردو" to "urd","Tiếng Việt" to "vie"
+ )
+ private fun kiwixLanguage():String=cataloguePrefs.getString("kiwix_language","eng") ?: "eng"
+ private fun kiwixLanguageName():String=kiwixLanguages.firstOrNull { it.second==kiwixLanguage() }?.first ?: "English"
+ private fun chooseKiwixLanguage() {
+  val current=kiwixLanguages.indexOfFirst { it.second==kiwixLanguage() }.coerceAtLeast(0)
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Download language")
+   .setSingleChoiceItems(kiwixLanguages.map { it.first }.toTypedArray(),current) { dialog,which ->
+    cataloguePrefs.edit().putString("kiwix_language",kiwixLanguages[which].second).apply()
+    dialog.dismiss(); report("Downloads will use "+kiwixLanguages[which].first+" editions where available."); render()
+   }.setNegativeButton("Cancel",null).show()
+ }
+
+ private fun fetchWikipediaOptions(title:String="Wikipedia",category:String="wikipedia") {
+  val language=kiwixLanguage()
+  busy=true; report("Checking the Kiwix catalogue…")
+  worker.execute {
+   val result=runCatching { KiwixCatalogClient.entries(category,language) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { entries ->
+     if(entries.isEmpty()) report("No "+kiwixLanguageName()+" "+title+" downloads are currently listed.")
+     else if(page==ArkPage.ACQUIRE) chooseWikipediaOption(entries,title)
+    }.onFailure { report("Couldn’t load knowledge downloads. Tap for details.",it.message) }
+   } }
+  }
+ }
+
+ private fun chooseWikipediaOption(entries:List<KiwixCatalogEntry>,title:String) {
+  val planned=KiwixStoragePlanner.plan(entries,availableDownloadBytes())
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Choose "+title)
+   .setItems(planned.map { KiwixStoragePlanner.optionLabel(it,::formatBytes) }.toTypedArray()) { _,which ->
+    resolveKnowledgeDownload(planned[which].entry,entries)
+   }
+   .setNegativeButton("Cancel",null).show()
+ }
+
+ private fun resolveKnowledgeDownload(entry:KiwixCatalogEntry,siblings:List<KiwixCatalogEntry> = emptyList()) {
+  if(busy) return
+  if(entry.metalinkUrl==null) { confirmWikipediaDownload(entry,siblings); return }
+  busy=true; report("Checking download details…")
+  worker.execute {
+   val result=runCatching { KiwixCatalogClient.resolveDownload(entry) }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    result.onSuccess { if(page==ArkPage.ACQUIRE) confirmWikipediaDownload(it,siblings) }
+     .onFailure { report("Couldn’t read download details. Tap for details.",it.message) }
+   } }
+  }
+ }
+
+ private fun confirmWikipediaDownload(entry:KiwixCatalogEntry,siblings:List<KiwixCatalogEntry> = emptyList()) {
+  val available=availableDownloadBytes()
+  val assessment=KiwixStoragePlanner.assess(entry,available)
+  val enough=assessment.canQueue
+  val smallerAlternative=if(!enough) KiwixStoragePlanner.smallestFittingAlternative(siblings,available,entry.id) else null
+  val verification=if(entry.expectedSha256!=null || entry.checksumUrl!=null) "Publisher checksum available."
+   else "Publisher SHA-256 unavailable. ARK will check the file format and record its identity."
+  val storageNote=buildString {
+   append("\nStorage check: ").append(assessment.fit.label)
+   assessment.shortfallBytes?.let { append(" (free at least ").append(formatBytes(it)).append(" including 256 MB headroom)") }
+   append("\n").append(assessment.detail)
+   if(smallerAlternative!=null) {
+    append("\nSmaller fitting edition available: ").append(smallerAlternative.title)
+     .append(" (").append(formatBytes(smallerAlternative.bytes)).append(").")
+   }
+  }
+  val message=entry.summary+"\n\nSource: "+entry.downloadUrl+"\nSize: "+formatBytes(entry.bytes)+
+   "\nLicence: Unknown — check the provider terms for this collection before relying on it."+
+   "\nAvailable app storage: "+formatBytes(available)+storageNote+"\n"+verification+
+   "\n\nDownloads require internet. When complete, return to Library to verify and add the pack."
+  val dialog=androidx.appcompat.app.AlertDialog.Builder(this).setTitle(entry.title).setMessage(message)
+   .setNegativeButton("Cancel",null)
+  if(enough) {
+   dialog.setPositiveButton("Download") { _,_ ->
+    runCatching { downloadQueue.enqueue(entry) }.onSuccess {
+     report("Download queued. Open Library and refresh downloads to verify and add the pack.")
+     navigate(ArkPage.LIBRARY)
+    }.onFailure { report("Could not queue download.",it.message) }
+   }
+  } else if(smallerAlternative!=null) {
+   dialog.setPositiveButton("Choose smaller edition") { _,_ -> resolveKnowledgeDownload(smallerAlternative,siblings) }
+  } else {
+   dialog.setPositiveButton("Close",null)
+  }
+  dialog.show()
+ }
+
+ private fun availableDownloadBytes():Long? {
+  val path=getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.path ?: return null
+  return runCatching { android.os.StatFs(path).availableBytes }.getOrNull()
+ }
+ private fun formatBytes(bytes:Long?):String {
+  if(bytes==null) return KnowledgeSetupRules.UNKNOWN
+  val gb=bytes/1_000_000_000.0
+  return if(gb>=1) java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=1 }.format(gb)+" GB"
+   else java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits=0 }.format(bytes/1_000_000.0)+" MB"
+ }
+ private fun downloadPanel() {
+  val tasks=downloadQueue.tasks().filter { task ->
+   val uri=downloadQueue.completedUri(task)
+   archives.none { it.optString("localPath").isNotBlank() && it.optString("localPath")==task.localPath } &&
+    (uri==null || archives.none { it.optString("uri")==uri.toString() })
+  }
+  if(tasks.isEmpty()) return
+  body.addView(ui.label("Downloads", ArkUi.TextRole.SECTION))
+  action("Refresh downloads") { render() }
+  tasks.forEach { task ->
+   val progress=downloadQueue.progress(task)
+   fun chipText(p:KiwixDownloadProgress):String=when {
+    p.failed -> "Download blocked"
+    p.complete -> if (task.verified) "Verified \u00b7 ready to add" else "Downloaded \u00b7 verify to add"
+    p.state==KiwixDownloadState.PENDING -> "Queued"
+    p.state==KiwixDownloadState.PAUSED -> "Paused"
+    else -> "Downloading"
+   }
+   val kind = when {
+    progress.failed -> ArkUi.ChipKind.BLOCKED
+    progress.complete -> if (task.verified) ArkUi.ChipKind.READY else ArkUi.ChipKind.WORKING
+    else -> ArkUi.ChipKind.WORKING
+   }
+   val card = ui.card(body, task.title)
+   val message = ui.label(progress.label, ArkUi.TextRole.SUPPORTING).apply { setPadding(0, 0, 0, ui.dp(4)) }
+   card.addView(message)
+   val chip = ui.chip(chipText(progress), kind)
+   card.addView(chip)
+   val bar = if (progress.active) ui.progressBar(card, progress.percent).apply {
+    visibility = if (progress.state == KiwixDownloadState.RUNNING) View.VISIBLE else View.GONE
+   } else null
+   val exactBytes=task.expectedBytes.takeIf { task.bytesExact }
+   if(progress.complete) {
+    val uri=downloadQueue.completedUri(task)
+    val actualBytes=uri?.let(::downloadedBytes)
+    if(downloadSizeState(exactBytes,actualBytes)==DownloadSizeState.MISMATCH) {
+     card.addView(ui.label("Incomplete download: "+formatBytes(actualBytes)+" of "+formatBytes(exactBytes)+"."))
+     card.addView(ui.button("Discard incomplete download") { discardDownload(task) })
+    } else when {
+     task.verified -> card.addView(ui.button("Add verified "+task.title+" to library", primary = true) { addDownloadedTask(task,"publisher-verified") })
+     task.checksumUrl!=null || task.expectedSha256!=null -> card.addView(ui.button("Verify "+task.title, primary = true) { verifyDownloadedTask(task) })
+     else -> card.addView(ui.button("Add "+task.title+" (publisher verification unavailable)") { addDownloadedTask(task,"publisher-hash-unavailable") })
+    }
+   }
+   if(progress.failed) {
+    val retry=downloadQueue.retryEntry(task)
+    card.addView(ui.label("Check your connection or free up storage, then try again \u2014 or browse alternatives in the knowledge directory.", ArkUi.TextRole.MUTED))
+    if(retry!=null) card.addView(ui.button("Retry download", primary = true) {
+     if(!busy) {
+      runCatching { downloadQueue.enqueue(retry) }
+       .onSuccess { downloadQueue.discard(task.id); report("Download restarted."); render() }
+       .onFailure { report("Couldn\u2019t restart the download. Tap for details.",it.message) }
+     }
+    })
+    card.addView(ui.button("Browse alternatives") { openKnowledgeDirectory() })
+   }
+   card.addView(ui.button("Discard download") { discardDownload(task) })
+   if (progress.active && bar != null) {
+    fun refresh() {
+     val next=downloadQueue.progress(task)
+     if (next.complete || next.failed) { render(); return }
+     message.text=next.label
+     chip.text=chipText(next)
+     bar.visibility=if(next.state==KiwixDownloadState.RUNNING) View.VISIBLE else View.GONE
+     bar.apply {
+      if (next.percent != null) {
+       isIndeterminate=false
+       max=100
+       this.progress=next.percent
+      } else isIndeterminate=true
+     }
+     card.postDelayed({
+      if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
+     },2_000)
+    }
+    card.postDelayed({
+     if(card.isAttachedToWindow && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) refresh()
+    },2_000)
+   }
+  }
+ }
+
+ private fun downloadedBytes(uri:Uri):Long? = runCatching {
+  contentResolver.openFileDescriptor(uri,"r")?.use { it.statSize.takeIf { size -> size>=0 } }
+ }.getOrNull()
+ private fun discardDownload(task:KiwixDownloadTask) {
+  if(busy) return
+  androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Discard this download?")
+   .setNegativeButton("Cancel",null).setPositiveButton("Discard") { _,_ -> downloadQueue.discard(task.id); render() }.show()
+ }
+ private fun addDownloadedTask(task:KiwixDownloadTask, integrity:String) {
+  if(busy) return
+  val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available; try downloading again."; return }
+  val actualBytes=downloadedBytes(uri)
+  if(downloadSizeState(task.expectedBytes.takeIf { task.bytesExact },actualBytes)==DownloadSizeState.MISMATCH) {
+   report("This download is incomplete. Discard it and download again.",
+    "Expected "+formatBytes(task.expectedBytes)+" but found "+formatBytes(actualBytes)+" on this device.")
+   return
+  }
+  inspect(uri,persistRequested=false,managed=true,packageId=task.packageId,integrity=integrity,publisherFingerprint=task.verifiedFingerprint,downloadTitle=task.title,localPath=task.localPath,downloadId=task.id)
+ }
+ private fun verifyDownloadedTask(task:KiwixDownloadTask) {
+  if(busy) return
+  if(task.expectedSha256==null && task.checksumUrl==null) return
+  val exactBytes=task.expectedBytes.takeIf { task.bytesExact }
+  val uri=downloadQueue.completedUri(task) ?: run { status.text="Completed file is not available."; return }
+  busy=true; cancelVerification=false; status.text="Getting publisher checksum…"
+  worker.execute {
+   val result=runCatching {
+    val expected=task.expectedSha256 ?: KiwixChecksumClient.fetch(requireNotNull(task.checksumUrl))
+    contentResolver.openInputStream(uri)?.use { input ->
+     if(exactBytes!=null) {
+      val outcome=PackageIntegrity.verify(input,exactBytes,expected) { cancelVerification || Thread.currentThread().isInterrupted }
+      Triple(outcome,expected,exactBytes)
+     } else {
+      val check=verifyHash(input,expected) { cancelVerification || Thread.currentThread().isInterrupted }
+      Triple(check.result,expected,check.bytes)
+     }
+    } ?: error("Cannot open downloaded file")
+   }
+   runOnUiThread { if(!isDestroyed) {
+    busy=false
+    val checked=result.getOrNull()
+    status.text=if(checked==null) "Verification failed: "+(result.exceptionOrNull()?.message ?: "Unknown error")
+    else when(checked.first) {
+     IntegrityResult.MATCH -> {
+      downloadQueue.markVerified(task.id,checked.second,checked.third)
+      render()
+      if(exactBytes!=null) "Matches the publisher size and SHA-256."
+      else "Matches the publisher SHA-256. Recorded size: "+formatBytes(checked.third)
+     }
+     IntegrityResult.SIZE_MISMATCH -> "Verification failed: file size does not match the publisher record."
+     IntegrityResult.HASH_MISMATCH -> "Verification failed: SHA-256 does not match the publisher record."
+     IntegrityResult.CANCELLED -> "Verification cancelled."
+     IntegrityResult.INVALID_EXPECTATION -> "Publisher verification details were invalid."
+    }
+   } }
+  }
+ }
+ private fun checkingStatus():AnswerCheckingStatus {
+  val usablePacks=archives.filter { archiveHasAccess(it) && archiveHasBinding(it) }
+   .map { InstalledKnowledgeIdentity(it.optString("packageId"),it.optString("contentSha256")) }
+   .filter { it.packageId.isNotBlank() && it.revision.matches(Regex("[a-f0-9]{64}")) }.toSet()
+  return answerCheckingStatus(RulesetCatalogue.loadAuthorities(filesDir),usablePacks)
+ }
+
+ private fun renderAsk() {
+  body.addView(ui.label("Ask questions using the knowledge on this device.", ArkUi.TextRole.LEAD))
+  val inspection = ModelStore.inspect(filesDir,verifyDigest=false)
+  val model = inspection.model
+  val ready = readyPacks()
+  val checking = checkingStatus()
+  val needsRepair = inspection.state == InstalledModelState.DAMAGED ||
+   (inspection.state == InstalledModelState.METADATA_ONLY && inspection.model?.sha256 == modelCheckFailedSha)
+  val statusCard = ui.card(body, "Ask ARK can use",
+   (if (ready.isEmpty()) "No packs are ready offline." else ready.size.toString() + (if (ready.size == 1) " pack ready offline" else " packs ready offline") +
+    (if (ready.isNotEmpty()) ": " + ready.joinToString(", ") { it.optString("name").take(48) } else "")) +
+   "\n" + checking.description +
+   if (assistantScope().includeKnowledgeReferences) "" else "\nLibrary access is off in settings.")
+  statusCard.addView(ui.chip(when {
+   inspection.state == InstalledModelState.ABSENT -> "AI model not installed"
+   inspection.state == InstalledModelState.DAMAGED -> "AI model needs repair"
+   inspection.state == InstalledModelState.METADATA_ONLY && inspection.model?.sha256 == modelCheckFailedSha -> "AI model needs repair"
+   else -> "AI model installed \u00b7 " + formatBytes(model!!.bytes)
+  }, if (inspection.state == InstalledModelState.ABSENT || needsRepair) ArkUi.ChipKind.BLOCKED else ArkUi.ChipKind.READY))
+  statusCard.addView(ui.chip(if (checking == AnswerCheckingStatus.AVAILABLE) "Checked answers available" else "Checked answers unavailable",
+   if (checking == AnswerCheckingStatus.AVAILABLE) ArkUi.ChipKind.READY else ArkUi.ChipKind.NEUTRAL))
+  if (needsRepair) {
+   val card = ui.card(body, "Offline AI needs repair", "The installed model failed its integrity check: "+(inspection.reason ?: "stored model digest mismatch")+". Reading and search still work offline.")
+   card.addView(ui.chip("Needs repair", ArkUi.ChipKind.BLOCKED))
+   card.addView(ui.button("Repair offline AI", primary = true) { navigate(ArkPage.SETUP) })
+   return
+  }
+  if (model == null) {
+   val card = ui.card(body, "Set up offline AI", "Add a compatible model to use Ask ARK. You can already read and search your library.")
+   card.addView(ui.chip("Model not installed \u2014 choose a model", ArkUi.ChipKind.BLOCKED))
+   card.addView(ui.button("Set up offline AI", primary = true) { navigate(ArkPage.SETUP) })
+   return
+  }
+  if (archives.isEmpty()) {
+   val card = ui.card(body, "Add knowledge to get started", "Ask ARK needs articles from your offline library.")
+   card.addView(ui.button("Add offline knowledge", primary = true) { navigate(ArkPage.ACQUIRE) })
+   return
+  }
+  if (ready.isEmpty()) {
+   val card = ui.card(body, "No pack is ready to read", "Your packs need reconnecting or adding again before Ask ARK can use them.")
+   card.addView(ui.button("Open library", primary = true) { navigate(ArkPage.LIBRARY) })
+   return
+  }
+  if (!assistantScope().includeKnowledgeReferences) {
+   val card = ui.card(body, "Library access is off", "Allow Ask ARK to use your offline library in settings.")
+   card.addView(ui.button("Open settings") { navigate(ArkPage.SETUP) })
+   return
+  }
+  val aiHeading = ui.card(body, "Offline AI", "Metadata present \u00b7 full SHA-256 verified before each use \u00b7 "+formatBytes(model.bytes)+" \u00b7 "+model.originalName+" \u00b7 SHA-256 "+model.sha256.take(12)+"…")
+   aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title or path and, when an index is available, article text. Drafts can be wrong and are not checked against source claims."))
+  modelPreference()?.let { aiHeading.addView(ui.label("Selected priority: " + modelPreferenceLabel(it) + " (choice made in offline setup).", ArkUi.TextRole.MUTED)) }
+  val question = ui.field("Ask a question", lastDraftQuestion)
+  body.addView(question)
+  if (ready.isNotEmpty()) {
+   body.addView(ui.label("Suggested from your library", ArkUi.TextRole.SECTION))
+   val suggest = ui.card(body, "Start with a pack", "Ask about an installed pack \u2014 ARK retrieves excerpts by article title or path, and by article text when an article-text index is present.")
+   ready.take(4).forEach { pack ->
+    suggest.addView(ui.button("Ask about " + pack.optString("name").take(56)) {
+     question.setText(pack.optString("name")); question.setSelection(question.text.length)
+    })
+   }
+  }
+  fun submitDraft() {
+   dismissKeyboard(question)
+   askLocalAssistant(question.text.toString().trim())
+  }
+  question.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+  question.setOnEditorActionListener { _, id, _ ->
+   if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { submitDraft(); true } else false
+  }
+  action("Ask offline AI", primary = true) { submitDraft() }
+  val draftView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  body.addView(draftView)
+  draftAnswerView = draftView
+  updateDraftAnswer()
+  if(checking==AnswerCheckingStatus.AVAILABLE) {
+   val checkedCard=ui.card(body,"Checked answers","Checked answers quote only sources matched by an approved checking file for this edition.")
+   val exact = ui.field("Enter an exact article title", lastQuestion)
+   checkedCard.addView(exact)
+   fun submitChecked() {
+    dismissKeyboard(exact)
+    askCheckedAnswer(exact.text.toString().trim())
+   }
+   exact.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+   exact.setOnEditorActionListener { _, id, _ ->
+    if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { submitChecked(); true } else false
+   }
+   checkedCard.addView(ui.button("Checked answer", primary = true) { submitChecked() })
+   val answer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+   checkedCard.addView(answer)
+   assistantAnswerView = answer
+   updateAssistantAnswer()
+   checkedCard.addView(ui.button("Answer checking settings") { navigate(ArkPage.SETUP) })
+  } else {
+   val checkedCard=ui.card(body,"Checked answers",checking.description+" Reading, search and unverified AI drafts remain available.")
+   checkedCard.addView(ui.chip("Checked answers unavailable", ArkUi.ChipKind.NEUTRAL))
+   checkedCard.addView(ui.button("Answer checking settings") { navigate(ArkPage.SETUP) })
+  }
+  action("Ask ARK settings") { navigate(ArkPage.SETUP) }
+ }
+
+ private fun updateDraftAnswer() {
+  val answer = draftAnswerView ?: return
+  answer.removeAllViews()
+  if (pendingDraft) {
+   ui.card(answer, "Drafting with the local model…", "Reading retrieved excerpts and running inference on this device.")
+   return
+  }
+  lastNoEvidenceState?.let { renderNoEvidenceState(answer,it); return }
+  lastDraftResult?.fold(
+   { draft -> renderDraftAnswer(answer,draft) },
+   { error -> showDraftFailure(answer,error.message ?: "The local draft could not be generated.") }
+  )
+ }
+
+ private fun renderDraftAnswer(answer:LinearLayout,draft:DraftAnswer) {
+  val card = ui.card(answer,"AI draft · unverified","Generated on this device. It may be incomplete or wrong and is not checked against source claims. The excerpts below were retrieved deterministically from your library.")
+  val text = ui.answerBlock(card,draft.answer)
+  text.setPadding(0,0,0,0)
+  // Drafts exist only when retrieval produced excerpts (DraftEvidenceGate);
+  // the no-evidence path is rendered separately and never reaches here.
+  card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
+  draft.retrieval.excerpts.forEach { excerpt ->
+   val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
+   val preview = excerpt.text.takeUnicodeScalars(420)
+   if (excerpt.foundViaBodyIndex) excerptCard.addView(ui.label("Found via article-text index; the excerpt below is read from the article itself.", ArkUi.TextRole.MUTED))
+   excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
+   excerptCard.addView(ui.button("View source") {
+    showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
+   })
+   excerptCard.addView(ui.button("Save source") {
+    saveSource(excerpt.articleTitle.ifBlank { excerpt.source.documentId }, excerpt.source.packageId, excerpt.text)
+   })
+   excerptCard.addView(ui.button("Save action") {
+    val binding = PreparednessActionRules.sourceFromExcerpt(excerpt)
+    val articleLabel = excerpt.articleTitle.ifBlank { excerpt.source.documentId }
+    val defaultDomain = PreparednessActionRules.suggestedDomainFor(articleLabel, excerpt.source.packageId)
+    confirmPreparednessAction("Review: " + articleLabel, defaultDomain, binding)
+   })
+   val pack = archives.firstOrNull { archive ->
+    KnowledgeIdentity.matchesArchive(archive.optString("packageId"),archive.optString("contentSha256"),
+     excerpt.source.packageId,excerpt.source.revision)
+   }
+   if (pack != null) excerptCard.addView(ui.button("Read article") {
+    openReader(pack, excerpt.source.documentId, excerpt.articleTitle)
+   })
+  }
+  val bodyStatuses = draft.retrieval.archiveBodyIndexStatuses
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.NOT_BUILT }) {
+   card.addView(ui.label("Article-text index not built for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
+  }
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
+   card.addView(ui.label("Article-text index unavailable for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
+  }
+  if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
+   card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the shown prefix.", ArkUi.TextRole.MUTED))
+  }
+  if (draft.retrieval.unavailable.isNotEmpty()) {
+   card.addView(ui.button("Show retrieval issues") { showDetails("Retrieval issues",draft.retrieval.unavailable.joinToString("\n")) })
+  }
+ }
+
+ private fun renderNoEvidenceState(answer:LinearLayout,state:NoEvidenceState) {
+  val card = ui.card(answer,state.title,state.message)
+  card.addView(ui.label("What to try next",ArkUi.TextRole.SECTION))
+  state.nextActions.forEach { card.addView(ui.label(it)) }
+  card.addView(ui.button("Try a broader question", primary = true) { navigate(ArkPage.ASK) })
+  card.addView(ui.button("Search your library") { navigate(ArkPage.SEARCH) })
+  card.addView(ui.button("Open library") { navigate(ArkPage.LIBRARY) })
+  card.addView(ui.button("Add offline knowledge") { navigate(ArkPage.ACQUIRE) })
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.NOT_BUILT }) {
+   card.addView(ui.label("Article-text index not built for some packs; title and path retrieval ran, but body matches may be missed.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
+   card.addView(ui.label("Article-text index unavailable for some packs; title/path search still ran.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.COMPLETED_WITH_HITS }) {
+   card.addView(ui.label("The article-text index suggested candidates, but none produced a readable excerpt for this question.", ArkUi.TextRole.MUTED))
+  }
+  if (state.archiveBodyIndexStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
+   card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the searched prefix.", ArkUi.TextRole.MUTED))
+  }
+  if (state.unavailable.isNotEmpty()) {
+   card.addView(ui.button("Show retrieval issues") { showDetails("Retrieval issues",state.unavailable.joinToString("\n")) })
+  }
+ }
+
+ private fun showDraftFailure(answer:LinearLayout,details:String) {
+  val card = ui.card(answer,"ARK couldn’t generate a draft","Check that the installed model is available or repair it in offline setup.")
+  card.addView(ui.button("Repair offline AI") { navigate(ArkPage.SETUP) })
+  card.addView(ui.button("View details") { showDetails("Draft details",details) })
  }
 
  private fun assistantSettings() {
@@ -2859,5 +3873,4 @@ class MainActivity : AppCompatActivity() {
 
  override fun onDestroy() { cancelVerification=true; bodyTermIndexToken?.set(true); worker.shutdownNow(); super.onDestroy() }
 }
-
 
