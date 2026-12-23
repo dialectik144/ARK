@@ -304,7 +304,9 @@ def exercise():
     # visible region/time boundary; the record survives force-stop/restart.
     tap("Record current situation", clickable=True, scroll=True)
     type_text("e.g. Local power outage", "Local outage", scroll=True)
+    back()
     type_text("What have you directly observed or been told?", "Mains power is out", scroll=True)
+    back()
     tap("Save situation report", clickable=True, scroll=True)
     find("Recorded by you", scroll=True)
     find("Mains power is out", scroll=True)
@@ -655,7 +657,7 @@ def model_lifecycle():
     else:
         raise AssertionError("Unsupported model format exposed an Import model action")
     tap("Cancel import and keep the current model unchanged", package=None, clickable=True)
-    find("No model installed")
+    find("No model installed", scroll=True)
     screenshot("15-model-import-rejected")
     shell("am", "force-stop", PACKAGE)
     stub_damaged_model()
@@ -696,6 +698,8 @@ def state_restore():
     tab("More")
     tap("Open preparedness", clickable=True, scroll=True)
     find("Readiness overview")
+    swipe(up=True)
+    swipe(up=True)
     tap("Open my supplies", scroll=True, clickable=True)
     find("Water", scroll=True)
     find("12 L", prefix=True, scroll=True)
