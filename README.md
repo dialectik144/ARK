@@ -2,9 +2,18 @@
 
 Offline-first human knowledge preservation, discovery and distribution.
 
-**Status:** active Android prototype on `dev/phase1b`. Capability confidence is tracked in `CONTINUATION.md`; do not infer production readiness from branch HEAD alone.
+**Status:** legacy Android prototype snapshot on `dev/phase1c`. Capability confidence is branch-local in `CONTINUATION.md`; do not infer current production readiness from this branch or its history.
 
-## Mission
+#
+
+## Universal context
+
+For durable ARK intent and future-agent workflow, read
+[docs/ARK_UNIVERSAL_CONTEXT.md](docs/ARK_UNIVERSAL_CONTEXT.md),
+[docs/BRANCH_CONTEXT_POLICY.md](docs/BRANCH_CONTEXT_POLICY.md) and
+[docs/OPENCODE_AGENT_PLAYBOOK.md](docs/OPENCODE_AGENT_PLAYBOOK.md). This branch is not the active
+1D implementation unless its code and evidence are independently re-verified.
+# Mission
 Preserve knowledge, democratise access and propagate understanding. Enable people to access and voluntarily redistribute lawful knowledge without internet, accounts or central servers.
 
 ## Initial target
