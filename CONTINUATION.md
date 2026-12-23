@@ -29,7 +29,7 @@ tests or APK were changed in this pass.
 ## Evidence boundary
 
 The latest documented production-code baseline is
-`3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. Later commits in this documentation pass are
+`3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. Later commits in this documentation pass are
 documentation-only. The latest documented host result is 495 tests with one pre-existing skip and a
 successful debug APK build, but Phase 1D is not green until the acceptance contract's exact-SHA smoke,
 stable-signature update, offline-model, model-authority and Motorola Edge 60 Fusion gates have evidence.
