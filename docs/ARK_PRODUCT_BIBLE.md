@@ -3,6 +3,42 @@
 Status: durable product intent and feature contract.
 This document explains what ARK is meant to be. It does not prove that every capability is implemented or verified.
 
+## Operational product contract — reconciled 2026-12-24
+
+The product bible defines user-facing intent. The executable cross-system mechanics live in
+[docs/ARK_MECHANICS_SPEC.md](ARK_MECHANICS_SPEC.md), the implementation sequence lives in
+[docs/ARK_ROADMAP.md](ARK_ROADMAP.md), and observed truth lives in
+[../CONTINUATION.md](../CONTINUATION.md). Do not duplicate those contracts here or treat this
+document as evidence that a feature exists.
+
+ARK's product is one connected offline system, not a set of adjacent tools:
+
+`configure profile and region → select relevant knowledge → acquire → verify → install → index → retrieve → ask within evidence boundaries → draft with citations and uncertainty → confirm an action → update preparedness state`
+
+The three user-facing products are:
+
+1. **Knowledge:** a relevant, inspectable offline corpus that remains useful without AI.
+2. **Bounded intelligence:** deterministic retrieval plus optional local synthesis that is subordinate to installed evidence.
+3. **Action:** a user-owned plan, supplies and confirmed tasks that turn knowledge into practical continuity.
+
+### Reconciled product boundaries
+
+- Wikipedia is the broad foundational corpus, not a claim that Wikipedia is automatically installed.
+- Specialist packs deepen survival, first aid and medical reference, water, food production and preservation, shelter, fire, sanitation, repair and engineering, plants, animals, navigation, communications, energy, hazards and regional guidance.
+- Regional profile data affects ranking and recommendations only when the user provides it or explicitly selects it. Unknown location remains unknown; ARK never silently infers jurisdiction.
+- Generic resources such as food-recall feeds may be useful optional sources, but they are not the default centre of ARK's offline survival collection.
+- A catalogue entry is not an installed source. A downloaded file is not installed until integrity and metadata checks succeed. A model is not a knowledge authority.
+- Ask ARK may explain, compare and organise retrieved evidence, but it must label drafts, show source identity, disclose uncertainty and escalate urgent/high-risk situations rather than manufacture certainty.
+- Preparedness state is user-authored or deterministically derived from stored user/device/source facts. ARK may recommend a next action; it may not claim the action happened without user confirmation.
+
+### Current product position
+
+The latest documented production-code baseline is `3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. The branch may contain later documentation-only reconciliation commits. Field Desk, navigation, household emergency-plan persistence and the current catalogue work are part of the documented baseline, but Phase 1D remains gated by smoke, update, model acquisition, exact-SHA and physical-device evidence. The next implementation target after those gates is the grounded knowledge-to-action loop:
+
+`verified installed source → deterministic retrieval → bounded local draft → visible provenance/Reader entry → user-confirmed preparedness action`
+
+This section resolves product-language conflicts; it does not expand the current alpha scope or replace the acceptance contract.
+
 ## 1. Identity
 
 ARK is a free, open-source, offline-first personal continuity, knowledge and resilience platform.
