@@ -47,9 +47,8 @@ def nodes(root, label, *, selected=None, clickable=None, package=PACKAGE, prefix
 def find_scrolled_down(label, *, timeout=120):
     """Find a label far below the fold, scrolling only downwards.
 
-    The shared find(scroll=True) alternates direction to search both ways;
-    a full-length draft answer can push its excerpts section thousands of
-    pixels down, which oscillating swipes never reach.
+    The shared find(scroll=True) searches both directions around its starting
+    point; a full-length draft answer can push its excerpts section far below.
     """
     deadline = time.monotonic() + timeout
     last_error = None
@@ -67,11 +66,19 @@ def find_scrolled_down(label, *, timeout=120):
 
 
 def swipe(up=True):
-    # Stay inside the content viewport. Status text and the emergency/navigation
-    # chrome sit above y=930 on the 720x1280 CI emulator and intercept gestures
-    # that start at y=950. A slower 560px drag keeps the scroll step close to one
-    # screen so long pages are not skipped by a fast fling.
-    shell("input", "swipe", "360", "820" if up else "260", "360", "260" if up else "820", "1200")
+    # Stay inside the content area. Fixed status/emergency/navigation chrome
+    # begins around y=930 on the 720x1280 CI emulator and intercepts gestures
+    # that start lower. A 500px drag keeps one step shorter than the viewport.
+    shell("input", "swipe", "360", "780" if up else "280", "360", "280" if up else "780", "700")
+
+
+def should_scroll(attempts):
+    # First sweep down four steps, then sweep up across the starting point and
+    # beyond, then continue alternating in eight-step sweeps. This finds a target
+    # both below and above wherever a previous render left the scroll position.
+    if attempts < 4:
+        return True
+    return ((attempts - 4) // 8) % 2 == 0
 
 
 def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=45):
@@ -85,7 +92,7 @@ def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False,
             if match is not None:
                 return match
             if scroll:
-                swipe(up=attempts % 8 < 4)
+                swipe(up=should_scroll(attempts))
                 attempts += 1
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
