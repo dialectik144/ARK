@@ -17,6 +17,16 @@ Starting HEAD: `0d0a03bd1b3f94b0074a9245cd9009d824dbf9b8` on `dev/phase1d`; impl
 - INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO. Phase 1D is not claimed green or accepted.
 - NEXT (queued by user): after this implementation is committed/pushed, produce one timeboxed `docs/ARK_MECHANICS_SPEC.md` based on current production evidence, clearly separating implemented/partial/missing/proposed mechanics and ending with one next vertical slice. Do not expand features during that specification pass.
 
+# ARK product mechanics specification (documentation-only, 2026-12-23)
+
+- BASELINE: `9824730a9eacbac507bbabbbd49e41ec02b6d34a` on `dev/phase1d`, pushed to `origin/dev/phase1d`; worktree was clean before this doc-only pass.
+- IMPLEMENTED: `docs/ARK_MECHANICS_SPEC.md` maps current user-facing mechanics to concrete implementation boundaries; distinguishes implemented, partial, missing and proposed; spells out knowledge/model/evidence/preparedness transitions and trust invariants; lists material product gaps; and ends with one bounded post-Phase-1D candidate (versioned export/validated restore of the existing household emergency plan).
+- SCOPE: documentation only. No production code, tests, architecture, roadmap priority, or acceptance gate changed. The candidate is explicitly not an authorization to start work; current Phase 1D acceptance remains first.
+- NAVIGATION: `docs/ARK_CONTEXT_INDEX.md` now routes whole-product mechanics questions to the specification. It is a map, not implementation proof.
+- SELF-VERIFIED: checked claims against the current product bible, roadmap, provenance/intelligence and subsystem docs, the latest continuation checkpoint, and cited production paths. Preserved uncertainty around unrun emulator smoke, RULESET semantic authority, compressed-ZIM device behavior, and physical acceptance.
+- IMPLEMENTED / TESTED: documentation exists; no code tests were rerun because no code changed. `git diff --check` remains the required documentation sanity check before commit.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: not applicable to this documentation change; product/device gates remain open as stated above.
+
 # Phase 1D — Cancellable structural revalidation before Library registration (2026-12-23)
 
 Starting HEAD: `5b090b2892b4338442667d90d80e7563806e0d79` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.

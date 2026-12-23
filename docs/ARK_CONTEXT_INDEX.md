@@ -40,6 +40,7 @@ A product requirement remains a requirement even when it is not implemented. A d
 | Task | Read first | Then inspect |
 |---|---|---|
 | Product intent, whole feature model or reference products | ARK_PRODUCT_BIBLE.md | ARCHITECTURE_NORTH_STAR.md, PRODUCT_EXPERIENCE.md, relevant subsystem docs |
+| Current user-facing mechanics and implementation gaps | ARK_MECHANICS_SPEC.md | CONTINUATION.md and the cited production code/tests |
 | Current phase, priority or next implementation | ARK_ROADMAP.md, PHASE_1D_ACCEPTANCE.md | CONTINUATION.md, latest workflow and changed files |
 | Evidence, citations, checked answers or RULESET | PROVENANCE_AND_INTELLIGENCE.md | ruleset implementation, tests and current package state |
 | ZIM, Reader, archive access or compressed data | NATIVE_ACCESS.md, READER_FOUNDATION.md | archive implementation and tests |
