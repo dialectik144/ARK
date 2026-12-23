@@ -2523,14 +2523,50 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderDraftAnswer(answer:LinearLayout,draft:DraftAnswer) {
+  val interp = draft.interpretation
+  if (interp != null && interp.riskLevel == QueryRiskLevel.HIGH && interp.safetyGuidance != null) {
+   val safety = ui.emergencyCard(answer, "High-risk safety notice", interp.safetyGuidance)
+   safety.addView(ui.button("Emergency information") { navigate(ArkPage.EMERGENCY) })
+  }
   val card = ui.card(answer,"AI draft · unverified","Generated on this device. It may be incomplete or wrong and is not checked against source claims. The excerpts below were retrieved deterministically from your library.")
+  if (interp != null) {
+   card.addView(ui.label(
+    "Query: " + interp.intent.label + " · " + interp.riskLevel.label +
+     (interp.domain?.let { " · " + it.label } ?: "") +
+     " · Region: " + interp.configuredRegion,
+    ArkUi.TextRole.MUTED
+   ))
+  }
+  val citations = draft.citationReport
+  when {
+   citations.hasInvalidCitations -> {
+    card.addView(ui.chip("Invalid citation flagged", ArkUi.ChipKind.BLOCKED))
+    citations.warning?.let { card.addView(ui.label(it, ArkUi.TextRole.SUPPORTING)) }
+   }
+   citations.hasValidCitations -> {
+    card.addView(ui.label(
+     "Referenced excerpts: " + citations.validCitationIds.joinToString(", ") +
+      " (unverified model references — confirm in the excerpts below).",
+     ArkUi.TextRole.MUTED
+    ))
+   }
+   else -> {
+    card.addView(ui.label(
+     "Draft did not reference specific excerpt IDs ([S1]…). Inspect the retrieved excerpts below directly.",
+     ArkUi.TextRole.MUTED
+    ))
+   }
+  }
   val text = ui.answerBlock(card,draft.answer)
   text.setPadding(0,0,0,0)
+  if (interp != null && interp.missingFacts.isNotEmpty()) {
+   card.addView(ui.label("Helpful context to check: " + interp.missingFacts.joinToString(" "), ArkUi.TextRole.MUTED))
+  }
   // Drafts exist only when retrieval produced excerpts (DraftEvidenceGate);
   // the no-evidence path is rendered separately and never reaches here.
   card.addView(ui.label("Library excerpts retrieved",ArkUi.TextRole.SECTION))
-  draft.retrieval.excerpts.forEach { excerpt ->
-   val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
+  draft.retrieval.excerpts.forEachIndexed { index, excerpt ->
+   val excerptCard = ui.card(card,"[S${index + 1}] " + excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
    val preview = excerpt.text.takeUnicodeScalars(420)
    if (excerpt.foundViaBodyIndex) excerptCard.addView(ui.label("Found via article-text index; the excerpt below is read from the article itself.", ArkUi.TextRole.MUTED))
    excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
@@ -2570,7 +2606,20 @@ class MainActivity : AppCompatActivity() {
  }
 
  private fun renderNoEvidenceState(answer:LinearLayout,state:NoEvidenceState) {
+  val interp = state.interpretation
+  if (interp != null && interp.riskLevel == QueryRiskLevel.HIGH && interp.safetyGuidance != null) {
+   val safety = ui.emergencyCard(answer, "High-risk safety notice", interp.safetyGuidance)
+   safety.addView(ui.button("Emergency information") { navigate(ArkPage.EMERGENCY) })
+  }
   val card = ui.card(answer,state.title,state.message)
+  if (interp != null) {
+   card.addView(ui.label(
+    "Query: " + interp.intent.label + " · " + interp.riskLevel.label +
+     (interp.domain?.let { " · " + it.label } ?: "") +
+     " · Region: " + interp.configuredRegion,
+    ArkUi.TextRole.MUTED
+   ))
+  }
   card.addView(ui.label("What to try next",ArkUi.TextRole.SECTION))
   state.nextActions.forEach { card.addView(ui.label(it)) }
   card.addView(ui.button("Try a broader question", primary = true) { navigate(ArkPage.ASK) })
@@ -3161,6 +3210,8 @@ class MainActivity : AppCompatActivity() {
    showDraftFailureNow("Enter a question first.")
    return
   }
+  val region = currentRegion()
+  val interpretation = QueryInterpreter.interpret(question, region)
   busy = true
   pendingDraft = true
   val requestView = draftAnswerView
@@ -3178,10 +3229,15 @@ class MainActivity : AppCompatActivity() {
     // Evidence gate: with no retrieved excerpts the generator lambda is
     // never invoked, so the model is not integrity-checked or opened and
     // no draft is generated; the honest no-evidence state is shown instead.
-    DraftEvidenceGate.generateDraft(question,retrieval) {
+    DraftEvidenceGate.generateDraft(question,retrieval,interpretation) {
      val verifiedModel = ModelStore.active(filesDir)
       ?: error("Installed model failed full integrity verification. Repair or replace it from Offline setup.")
-     val prompt = UnverifiedDraftPrompt.render(question,retrieval.excerpts)
+     val prompt = UnverifiedDraftPrompt.render(
+      question,
+      retrieval.excerpts,
+      interpretation = interpretation,
+      indexStatuses = retrieval.archiveBodyIndexStatuses
+     )
      LiteRtLmSynthesisRuntime.openWithDeadline(verifiedModel.file,SynthesisRuntimeLimits().initTimeoutMillis).use { runtime ->
       ManagedRuntimeAdapter(runtime).generate(prompt)
      }
