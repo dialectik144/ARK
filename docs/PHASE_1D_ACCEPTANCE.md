@@ -3,7 +3,7 @@
 Status: release gate, not a claim that the gate has passed.
 
 The latest documented production-code baseline during the current mechanics reconciliation is
-`3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. The branch may contain later documentation-only
+`3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. The branch may contain later documentation-only
 commits. Always verify the live branch and exact CI SHA before treating any result as current.
 
 ## Current gate position
