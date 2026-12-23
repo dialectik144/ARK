@@ -34,8 +34,8 @@ authority or claims about verification.
 
 ## Four-subagent pipeline
 
-Use at most four subagents, sequentially and never in parallel. Do not launch a child that would
-duplicate a completed report. The default roles are:
+Attempt all four subagent roles when their tools/models are available, sequentially and never in parallel. Do not launch a child that would
+duplicate a completed report. Skip a role only when the role cannot be launched or would add no value, and record that reason once. The default roles are:
 
 | Order | Slot | Preferred model family | Permission | Job |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ reliably capable of the role:
   on work a cheaper adequate child can do.
 
 If a preferred model is unavailable, record it once as unavailable and select the best live fallback
-for that same role. Do not loop on failed launches or repeatedly retry the same unavailable model.
+for that same role. The goal is four useful role contributions, not four specific brands. Do not loop on failed launches or repeatedly retry the same unavailable model.
 The four roles are functional roles, not rigid brand assignments.
 
 ## Shared slice brief
