@@ -1,3 +1,18 @@
+# Phase 1D — Honest conditional publisher-verification guidance (2026-12-23)
+
+Starting HEAD: `34ff30129b9b2571b6a39577900605c2b4b8798d` on `dev/phase1d`; fetched `origin/dev/phase1d` matched and the working tree was clean.
+
+- IMPLEMENTED: Acquire's two publisher-verification descriptions now state that checksum verification is available only when publisher checksum metadata exists. They explicitly explain that a file without such metadata may still be added but remains `publisher-unverified`.
+- PRESERVED: no download, checksum fetch, verification, size/hash, structural registration, Library status, provenance or RULESET logic changed. `publisher-verified` still requires the existing exact publisher size-and-hash match; a no-checksum addition still uses the existing unverified integrity label.
+- DOCUMENTED: `docs/KIWIX_ACQUISITION.md` distinguishes optional explicit publisher checksum verification from structural registration and records the no-checksum path accurately.
+- REGRESSION COVERAGE: `AcquisitionPresentationTest` checks the exact production guidance helper, rejects the former universal-claim phrases, and requires conditional metadata and publisher-unverified language in both strings.
+- MODEL PIPELINE: Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented the bounded copy/test/doc change. DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`) reviewed the actual diff against the real add/verify path and reran focused tests; no defect found.
+- TESTED (builder host): focused `AcquisitionPresentationTest` passed; full `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 52 test classes, 344 tests, 0 failures, 0 errors, 1 pre-existing skipped test. `:app:assembleDebug` succeeded; `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,294,064 bytes, SHA-256 `0cc041d8ca92896170b0006ade0e870cc57aecbfc8fd5568864b0902f511eeea`. Built with pinned host Gradle because no wrapper is committed.
+- SELF-VERIFIED: checked new UI copy against the conditional Verify/Add branches and confirmed all verification and registration logic remained untouched. No emulator or physical-device smoke run.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: targeted emulator smoke for the live DownloadManager progress and Search→Reader title handoff; these UI transitions have host-side pure tests but were not exercised on an emulator in this run. Do not claim Phase 1D green or physical acceptance.
+
 # Phase 1D — Preserve article titles across Search → Reader (2026-12-23)
 
 Starting HEAD: `03176942ce2e8fc9d8eae84a46afe4814b45e20c` on `dev/phase1d`; fetched remote matched and the working tree was clean.

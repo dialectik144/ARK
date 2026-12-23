@@ -784,11 +784,11 @@ class MainActivity : AppCompatActivity() {
 
  private fun renderAcquire() {
   body.addView(ui.label("Build your offline library", ArkUi.TextRole.LEAD))
-  body.addView(ui.label("Download a knowledge file directly in ARK, then add it to your library. ARK verifies publisher checksums where the publisher provides them \u2014 a download is only added after verification."))
+  body.addView(ui.label(AcquisitionPresentation.acquireGuidance))
   val downloads = ui.card(body, "Knowledge downloads", "Choose an offline collection from Kiwix.")
   downloads.addView(ui.button("Choose a Wikipedia download", primary = true) { if (!busy) fetchWikipediaOptions() })
   downloads.addView(ui.button("Choose another collection") { if (!busy) chooseKnowledgeCollection() })
-  downloads.addView(ui.label("Collections: Wikipedia, Wikibooks, Wikivoyage, Wiktionary, Wikiversity, Wikisource, Wikinews, Wikiquote, Project Gutenberg, Stack Exchange, TED, PhET and more. Publisher checksums are verified before a pack is added.", ArkUi.TextRole.MUTED))
+  downloads.addView(ui.label(AcquisitionPresentation.collectionsGuidance, ArkUi.TextRole.MUTED))
   downloads.addView(ui.label("Edition language: " + kiwixLanguageName(), ArkUi.TextRole.MUTED))
   downloads.addView(ui.button("Change download language") { if (!busy) chooseKiwixLanguage() })
   availableDownloadBytes()?.let { downloads.addView(ui.label(formatBytes(it) + " available for downloads", ArkUi.TextRole.MUTED)) }

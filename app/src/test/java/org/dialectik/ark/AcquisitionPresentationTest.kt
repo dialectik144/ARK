@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AcquisitionPresentationTest {
+ @Test fun acquireCopyDoesNotImplyEveryAddedPackIsPublisherVerified() {
+  val copies=listOf(AcquisitionPresentation.acquireGuidance,AcquisitionPresentation.collectionsGuidance)
+  copies.forEach { copy ->
+   assertFalse("Acquire copy must not imply verification is required for addition: $copy",
+    copy.contains("only added after verification"))
+   assertFalse("Acquire copy must not imply verification is required for addition: $copy",
+    copy.contains("verified before a pack is added"))
+   assertFalse("Acquire copy must not imply verification is required for addition: $copy",
+    copy.contains("checksums are verified before"))
+   assertTrue("Acquire copy must state verification depends on publisher metadata: $copy",
+    copy.contains("only when") && copy.contains("publisher") && copy.contains("metadata"))
+   assertTrue("Acquire copy must state no-checksum packs can still be added as publisher-unverified: $copy",
+    copy.contains("can still be added") && copy.contains("publisher-unverified"))
+  }
+ }
+
  @Test fun modelCatalogEntryCarriesExactInstallIdentity() {
   val e=ModelCatalogEntry("id","Balanced","desc","repo","model.litertlm",123,"a".repeat(64),"https://huggingface.co/repo/resolve/main/model.litertlm",true)
   assertTrue(e.filename.endsWith(".litertlm"))
