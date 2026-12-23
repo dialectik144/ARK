@@ -1,3 +1,19 @@
+# Deterministic Android smoke harness remediation (checkpoint, 2026-12-23)
+
+- STARTING STATE: `dev/phase1d` at `b938e80bd10fa44fd926aaa4c1f99f4fd3a9f45b`, clean and equal to `origin/dev/phase1d`.
+- OBJECTIVE: resolve the remaining CI `#293` (`51438996399`) `Deterministic Android smoke` failures without weakening any assertion, so exact-SHA CI can pass end-to-end (`build`, `Deterministic Android smoke`, `android-update-smoke`, `publish-phase1d-apk`).
+- ROOT CAUSES FIXED:
+  1. `type_text` in `tools/android_ui_smoke.py` passed raw spaces to `adb shell input text`, causing Android to truncate multi-word inputs (`"Local outage"` → `"Local"`, `"Mains power is out"` → `"Mains"`). Added pure `encode_input_text(value)` in `tools/smoke_scroll.py` (`" "` → `"%s"`) and wired it into `type_text`.
+  2. `consumer-flow` asserted exact `find("Recorded by you", scroll=True)` against the UI label `"Recorded by you · not independently verified."`; updated to `prefix=True`, added `back()` between the two multi-line user-profile text fields so the soft keyboard does not cover the second field, and scrolled past the top Preparedness cards before `tap("Open saved supplies", scroll=True, clickable=True)`.
+  3. `model-lifecycle` tapped `Model actions` before looking for `"Check model integrity"`, which is the primary button on the main `Your model` card (`ModelScreenPresentation.kt:164`) rather than inside the secondary `Model actions` bottom sheet; updated to find and tap `"Check model integrity"` directly on the card with `scroll=True`.
+- TESTED (host):
+  - `python3 -m py_compile tools/android_ui_smoke.py tools/smoke_scroll.py tools/test_smoke_helpers.py` — PASS.
+  - `PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_*.py'` — 7/7 tests OK (including new `test_encode_input_text_preserves_multi_word_strings`).
+  - No Kotlin production code changed (existing 64 classes / 524 tests / debug APK verified at `b938e80`).
+- CONFIDENCE: IMPLEMENTED and locally TESTED (smoke helper tests). Exact-SHA CI emulator run pending on push. INDEPENDENTLY AUDITED: **NO**. PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D remains **NOT GREEN**.
+- CHANGED FILES: `tools/smoke_scroll.py`, `tools/android_ui_smoke.py`, `tools/test_smoke_helpers.py`, `CONTINUATION.md`.
+- NEXT: verify exact-SHA CI passes end-to-end (`build`, `Deterministic Android smoke`, `android-update-smoke`, `publish-phase1d-apk`), then complete physical Motorola Edge 60 Fusion acceptance.
+
 # Ask ARK query interpretation, bounded prompt policy & draft citation validation (implementation checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` fast-forwarded cleanly onto `2305f504e931604374048aafbf9d68145d133ae5` (included remote commits `5881b89` + `2305f50` updating `ArkUi.kt`, `MainActivity.kt`, and `tools/android_ui_smoke.py`).

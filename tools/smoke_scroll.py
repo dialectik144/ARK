@@ -29,3 +29,12 @@ def swipe_gesture(up=True):
     if up:
         return ("input", "swipe", "360", "820", "360", "220", "700")
     return ("input", "swipe", "360", "220", "360", "820", "700")
+
+
+def encode_input_text(value):
+    """Encode a plain string for Android ``adb shell input text``.
+
+    Android's ``input text`` treats bare spaces as shell argument separators
+    and requires ``%s`` to type a space character.
+    """
+    return value.replace(" ", "%s")

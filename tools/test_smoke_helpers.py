@@ -1,7 +1,7 @@
 """Pure-Python tests for the Android smoke scroll schedule."""
 import unittest
 
-from smoke_scroll import should_scroll, swipe_gesture
+from smoke_scroll import encode_input_text, should_scroll, swipe_gesture
 
 
 class ScrollScheduleTest(unittest.TestCase):
@@ -44,6 +44,11 @@ class ScrollScheduleTest(unittest.TestCase):
             self.assertGreater(y_start, 100)
             self.assertGreater(y_end, 100)
             self.assertNotEqual(y_start, y_end)
+
+    def test_encode_input_text_preserves_multi_word_strings(self):
+        self.assertEqual(encode_input_text("Local outage"), "Local%soutage")
+        self.assertEqual(encode_input_text("Mains power is out"), "Mains%spower%sis%sout")
+        self.assertEqual(encode_input_text("12"), "12")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from smoke_scroll import should_scroll, swipe_gesture
+from smoke_scroll import encode_input_text, should_scroll, swipe_gesture
 
 PACKAGE = "org.dialectik.ark"
 parser = argparse.ArgumentParser(description=__doc__)
@@ -135,7 +135,7 @@ def tap(label, **kwargs):
 
 def type_text(label, value, **kwargs):
     tap(label, **kwargs)
-    shell("input", "text", value)
+    shell("input", "text", encode_input_text(value))
 
 
 def screenshot(name):
@@ -324,7 +324,7 @@ def exercise():
     type_text("What have you directly observed or been told?", "Mains power is out", scroll=True)
     back()
     tap("Save situation report", clickable=True, scroll=True)
-    find("Recorded by you", scroll=True)
+    find("Recorded by you", prefix=True, scroll=True)
     find("Mains power is out", scroll=True)
     shell("am", "force-stop", PACKAGE)
     start()
@@ -341,6 +341,7 @@ def exercise():
     tap("Profile region")
     tap("Australia")
     type_text("e.g. Two adults and a child", "Two adults and a child", scroll=True)
+    back()
     type_text("e.g. Coastal town, flood-prone creek nearby", "Flood-prone creek nearby", scroll=True)
     back()
     tap("Save profile", clickable=True, scroll=True)
@@ -358,6 +359,8 @@ def exercise():
     find("Australia", scroll=True)
     find("Emergency · call 000")
     screenshot("09e-user-profile-restored")
+    swipe(up=True)
+    swipe(up=True)
     tap("Open saved supplies", scroll=True, clickable=True)
     find("No supplies yet")
     tap("Browse common supplies", clickable=True)
@@ -681,10 +684,9 @@ def model_lifecycle():
     tab("More")
     tap("Open offline setup", clickable=True, scroll=True)
     find("Installed · ", prefix=True, scroll=True)
-    tap("Model actions", clickable=True, scroll=True)
-    find("Check model integrity", clickable=True)
+    find("Check model integrity", clickable=True, scroll=True)
     screenshot("16-model-metadata-only")
-    tap("Check model integrity", clickable=True)
+    tap("Check model integrity", clickable=True, scroll=True)
     find("Integrity check failed", prefix=True, timeout=30)
     tap("Close model integrity details", clickable=True)
     find("Repair or replace offline AI", clickable=True, scroll=True)
