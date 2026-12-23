@@ -18,8 +18,8 @@ docs/ARK_MECHANICS_SPEC.md is the canonical cross-system translation of ARK's pr
 ## Required startup sequence
 
 1. Verify the live remote repository, target branch, current HEAD and working tree.
-2. Read README.md, AGENTS.md and this index.
-3. Read the current top checkpoint in CONTINUATION.md and docs/DEVELOPMENT_CONTROL.md.
+2. Read README.md, AGENTS.md, docs/ARK_UNIVERSAL_CONTEXT.md and this index.
+3. Read docs/BRANCH_CONTEXT_POLICY.md, then the current top checkpoint in CONTINUATION.md and docs/DEVELOPMENT_CONTROL.md.
 4. Read docs/ARK_MECHANICS_SPEC.md, docs/ARK_ROADMAP.md and docs/PHASE_1D_ACCEPTANCE.md when the task changes product mechanics or phase scope.
 5. If using OpenCode, read docs/OPENCODE_AGENT_PLAYBOOK.md before launching subagents.
 6. Use the routing table below to load only the documents relevant to the task.
@@ -55,6 +55,7 @@ A product requirement remains a requirement even when it is not implemented. A d
 | Preparedness, supplies or resource calculations | READINESS_MAP.md, PREPAREDNESS_CHECKLIST.md, RESOURCE_INVENTORY.md, RESOURCE_CALCULATOR.md | production readiness/supply code and tests |
 | UI/UX/navigation | PRODUCT_EXPERIENCE.md, ARCHITECTURE_NORTH_STAR.md | MainActivity, ArkUi, presentation code and smoke tests |
 | OpenCode orchestration and model routing | OPENCODE_AGENT_PLAYBOOK.md | live `/models` list, agent reports and the selected slice brief |
+| Cross-branch context and phase inheritance | ARK_UNIVERSAL_CONTEXT.md, BRANCH_CONTEXT_POLICY.md | current branch, parent branch and phase-local evidence |
 | Android sharing/storage | APP_HANDOFF.md, NATIVE_ACCESS.md | SAF, Android intents and storage code |
 | Build, release, signing, migration or acceptance | PHASE_1D_ACCEPTANCE.md, DEVELOPMENT_CONTROL.md | build workflow, Gradle, update code, artifacts and device evidence |
 | Historical intent only | ARK_v0.2_Complete_Project_Handover.txt | current code and current docs |
