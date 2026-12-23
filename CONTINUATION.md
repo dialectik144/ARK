@@ -9,14 +9,17 @@
 - BUILD: pinned Gradle 8.10.2 from `/tmp/ark-tools/gradle-8.10.2/bin/gradle`, Android 35 AAPT2 override `/tmp/ark-tools/android-sdk/build-tools/35.0.0/aapt2`, offline mode. Final `:app:testDebugUnitTest :app:assembleDebug` passed: 60 classes, 498 tests, 0 failures, 0 errors, 1 pre-existing skip. Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,402,095 bytes, SHA-256 `13bb9ff44610f2d0c7953e5ec03ff208c7f5574826150d5fa56a53ccec58923d`.
 - CONTRIBUTIONS: Hy4 Flash Free scout confirmed current Ask ARK retrieval/source contracts and also noted an independent bounded-attempt concern (not in this slice). SubQ Savant 1.4 Free QA reviewed no-evidence states and risks. Muse Ember 1.1 implemented the initial gate/UI/tests/docs. DeepSeek V4.1 Flash review identified the missing-index false read-failure blocker; Luna corrected it and requested a focused independent follow-up.
 - CONFIDENCE: IMPLEMENTED and TESTED; builder diff/test self-verification complete. INDEPENDENTLY AUDITED: focused DeepSeek V4.1 Flash follow-up passed the missing-index correction; two minor presentation/test-copy notes were corrected (pack action copy no longer implies a pack list below; candidate-hit outcome is displayed and the test rejects unreadability phrasing). PHYSICALLY DEVICE-VERIFIED: NO (`adb` unavailable); no emulator/physical flow claimed.
-- CHANGED FILES: `app/src/main/java/org/dialectik/ark/LocalAssistant.kt`, `MainActivity.kt`; `app/src/test/java/org/dialectik/ark/LocalAssistantTest.kt`, `QuestionBodyIndexTest.kt`; `docs/LOCAL_INTELLIGENCE.md`, `docs/ARK_MECHANICS_SPEC.md`, `docs/DEVELOPMENT_CONTROL.md`; this checkpoint.
+- CHANGED FILES: `app/src/main/java/org/dialectik/ark/LocalAssistant.kt`, `MainActivity.kt`; `app/src/test/java/org/dialectik/ark/LocalAssistantTest.kt`, `QuestionBodyIndexTest.kt`; `docs/LOCAL_INTELLIGENCE.md`, `docs/ARK_MECHANICS_SPEC.md`, `docs/DEVELOPMENT_CONTROL.md`; context/playbook integration in `docs/ARK_CONTEXT_INDEX.md` and `docs/OPENCODE_AGENT_PLAYBOOK.md`; this checkpoint.
 - REMOTE UPDATE: after the initial push attempt, `origin/dev/phase1d` advanced from `3f1ec91` to `037ee36e2fe94f737ab378a1280185faf63526f2` with documentation-only context/mechanics alignment commits. The incoming product contracts and routing changes are preserved below and in their owning docs; this implementation checkpoint is reconciled with them. No force-push or reset used.
-- NEXT: finish the safe merge, verify the integrated branch and push normally to `dev/phase1d`. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
+- REMOTE UPDATE: `origin/dev/phase1d` then advanced to `6e0095b` with a documentation-only agent playbook and context-index edits. The playbook is preserved; this implementation checkpoint remains the top current evidence record. No force-push or reset used.
+- NEXT: complete the safe documentation merge, verify the integrated branch and push normally to `dev/phase1d`. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
 
 # Repository context alignment — 2026-12-24
 
 This checkpoint records a documentation-only reconciliation across the repository. No production code,
 tests or APK were changed in this pass.
+Read this top checkpoint as the current context. Entries below the separator are historical handovers and may contain older baselines or superseded blockers; never treat them as current without re-verifying the branch, code, tests or device evidence.
+
 
 ## What was aligned
 

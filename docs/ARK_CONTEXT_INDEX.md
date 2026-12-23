@@ -18,9 +18,9 @@ docs/ARK_MECHANICS_SPEC.md is the canonical cross-system translation of ARK's pr
 ## Required startup sequence
 
 1. Verify the live remote repository, target branch, current HEAD and working tree.
-2. Read AGENTS.md.
-3. Read this index.
-4. Read docs/DEVELOPMENT_CONTROL.md and the relevant current section of CONTINUATION.md.
+2. Read README.md, AGENTS.md and this index.
+3. Read the current top checkpoint in CONTINUATION.md and docs/DEVELOPMENT_CONTROL.md.
+4. Read docs/ARK_MECHANICS_SPEC.md, docs/ARK_ROADMAP.md and docs/PHASE_1D_ACCEPTANCE.md when the task changes product mechanics or phase scope.
 5. Use the routing table below to load only the documents relevant to the task.
 6. Inspect the actual production implementation and tests before changing code.
 7. Classify the result as IMPLEMENTED, TESTED, SELF-VERIFIED, INDEPENDENTLY AUDITED or PHYSICALLY DEVICE-VERIFIED. Do not silently promote one level to another.
@@ -34,8 +34,9 @@ When information conflicts, use this order:
 3. Physical evidence from the Motorola Edge 60 Fusion where required.
 4. Subsystem documentation.
 5. AGENTS.md and development-control policy.
-6. ARK_PRODUCT_BIBLE.md and ARK_ROADMAP.md.
-7. Historical handovers, old commits, screenshots and chat messages.
+6. ARK_MECHANICS_SPEC.md and PHASE_1D_ACCEPTANCE.md for cross-system contracts and release gates.
+7. ARK_PRODUCT_BIBLE.md, ARCHITECTURE_NORTH_STAR.md and ARK_ROADMAP.md for intent and proposed sequence.
+8. Historical handovers, old commits, screenshots and chat messages.
 
 A product requirement remains a requirement even when it is not implemented. A documented capability is not a verified capability.
 
