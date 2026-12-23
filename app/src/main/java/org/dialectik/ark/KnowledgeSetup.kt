@@ -44,7 +44,11 @@ data class KnowledgeSetupPresentation(
     val formatLabel: String,
     val sizeLabel: String,
     val licenceLabel: String,
-    val providerLabel: String
+    val providerLabel: String,
+    val catalogueRole: KnowledgeCatalogueRole = source.catalogueRole,
+    val languageLabel: String = KnowledgeSetupRules.UNKNOWN,
+    val checksumLabel: String = KnowledgeSetupRules.UNKNOWN,
+    val setupPurpose: String = ""
 ) {
     val isInstalledReady: Boolean get() = state == KnowledgeSetupStateKind.INSTALLED_READY
 }
@@ -56,15 +60,17 @@ object KnowledgeSetupRules {
 
     /**
      * In-app downloadable sources are foundational wherever they apply.
-     * Otherwise a non-Global source relevant to the configured profile
-     * region (country or subdivision, via the existing catalogue rule)
-     * is region-relevant; everything else — remaining global sources
-     * and other-region sources — is optional specialist breadth. With
-     * no region configured (Global), nothing is region-relevant and
-     * global sources stay visible in the foundational/specialist groups.
+     * Sources explicitly marked OPTIONAL or ONLINE_ONLY (such as time-sensitive
+     * recall portals) remain optional in Step 3 even when they match the
+     * configured region, rather than becoming default regional survival
+     * recommendations. Other non-Global sources relevant to the configured
+     * profile region are region-relevant; everything else stays optional
+     * specialist breadth. Global sources remain visible for every region.
      */
     fun roleFor(source: KnowledgeSource, configuredRegion: String): KnowledgeSetupRole = when {
         source.access == KnowledgeAccess.IN_APP -> KnowledgeSetupRole.FOUNDATIONAL
+        source.catalogueRole == KnowledgeCatalogueRole.OPTIONAL ||
+            source.catalogueRole == KnowledgeCatalogueRole.ONLINE_ONLY -> KnowledgeSetupRole.SPECIALIST
         source.region != "Global" && KnowledgeCatalog.regionApplies(source.region, configuredRegion) ->
             KnowledgeSetupRole.REGIONAL
         else -> KnowledgeSetupRole.SPECIALIST
@@ -158,8 +164,12 @@ object KnowledgeSetupRules {
             accessLabel = accessLabel,
             formatLabel = source.formatNote.takeIf { it.isNotBlank() } ?: UNKNOWN,
             sizeLabel = UNKNOWN,
-            licenceLabel = UNKNOWN,
-            providerLabel = if (providerKnown) source.url.trim() else UNKNOWN
+            licenceLabel = source.licenceStatus.trim().ifBlank { UNKNOWN },
+            providerLabel = if (providerKnown) source.url.trim() else UNKNOWN,
+            catalogueRole = source.catalogueRole,
+            languageLabel = source.language.trim().ifBlank { UNKNOWN },
+            checksumLabel = source.checksumStatus.trim().ifBlank { UNKNOWN },
+            setupPurpose = source.setupPurpose.trim()
         )
     }
 

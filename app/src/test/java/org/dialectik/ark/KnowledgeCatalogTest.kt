@@ -104,4 +104,19 @@ class KnowledgeCatalogTest {
   val inApp=KnowledgeCatalog.sources.filter { it.id in added && it.access==KnowledgeAccess.IN_APP }
   assertTrue(inApp.isEmpty())
  }
+
+ @Test fun allSourcesDeclareCatalogueRoleLanguageAndSetupPurpose() {
+  for(source in KnowledgeCatalog.sources) {
+   assertTrue(source.id,source.language.isNotBlank())
+   assertTrue(source.id,source.licenceStatus.isNotBlank())
+   assertTrue(source.id,source.checksumStatus.isNotBlank())
+   assertTrue(source.id,source.setupPurpose.isNotBlank())
+   if(source.access==KnowledgeAccess.ONLINE) {
+    assertNotEquals(source.id,KnowledgeCatalogueRole.CORE,source.catalogueRole)
+   }
+  }
+  assertEquals(KnowledgeCatalogueRole.CORE,KnowledgeCatalog.sources.first { it.id=="kiwix" }.catalogueRole)
+  assertEquals(KnowledgeCatalogueRole.OFFLINE_CAPABLE,KnowledgeCatalog.sources.first { it.id=="gutenberg" }.catalogueRole)
+  assertEquals(KnowledgeCatalogueRole.OPTIONAL,KnowledgeCatalog.sources.first { it.id=="fsanz" }.catalogueRole)
+ }
 }

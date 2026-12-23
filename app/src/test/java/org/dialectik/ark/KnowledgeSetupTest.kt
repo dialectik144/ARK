@@ -179,4 +179,36 @@ class KnowledgeSetupTest {
         assertEquals(KnowledgeSetupStateKind.OPTIONAL, presentation("fema", "Australia").state)
         assertEquals(KnowledgeSetupStateKind.OPTIONAL, presentation("openstax", "Australia").state)
     }
+
+    @Test fun optionalTimeSensitiveRegionalSourceRemainsOptionalEvenForMatchingRegion() {
+        for (region in listOf("Australia", "Australia · New South Wales")) {
+            val fsanz = presentation("fsanz", region)
+            assertEquals(region, KnowledgeCatalogueRole.OPTIONAL, fsanz.catalogueRole)
+            assertEquals(region, KnowledgeSetupRole.SPECIALIST, fsanz.role)
+            assertEquals(region, KnowledgeSetupStateKind.OPTIONAL, fsanz.state)
+            assertFalse(region, fsanz.isInstalledReady)
+            val groups = KnowledgeSetupRules.group(KnowledgeCatalog.search("", null, region), region)
+            assertFalse(region, groups.getValue(KnowledgeSetupRole.REGIONAL).any { it.id == "fsanz" })
+            assertTrue(region, groups.getValue(KnowledgeSetupRole.SPECIALIST).any { it.id == "fsanz" })
+        }
+        assertEquals(KnowledgeSetupRole.REGIONAL, presentation("redcross-au", "Australia").role)
+        assertEquals(KnowledgeSetupStateKind.RECOMMENDED, presentation("redcross-au", "Australia").state)
+    }
+
+    @Test fun blankLanguageAndChecksumMetadataStayUnknown() {
+        val synthetic = KnowledgeSource(
+            id = "synthetic-meta", name = "Synthetic", description = "Synthetic source",
+            url = "https://example.org", tags = listOf("test"),
+            topic = KnowledgeTopic.HEALTH, region = "Global",
+            access = KnowledgeAccess.ONLINE, formatNote = "Online guide",
+            catalogueRole = KnowledgeCatalogueRole.OPTIONAL,
+            language = " ", licenceStatus = " ", checksumStatus = " ", setupPurpose = ""
+        )
+        val item = KnowledgeSetupRules.presentation(synthetic, "Global")
+        assertEquals("Unknown", item.languageLabel)
+        assertEquals("Unknown", item.licenceLabel)
+        assertEquals("Unknown", item.checksumLabel)
+        assertEquals("Unknown", item.sizeLabel)
+        assertEquals("", item.setupPurpose)
+    }
 }

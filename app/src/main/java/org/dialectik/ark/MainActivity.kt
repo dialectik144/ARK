@@ -1378,9 +1378,13 @@ class MainActivity : AppCompatActivity() {
  private fun addDirectorySourceCard(parent:LinearLayout, source:KnowledgeSource, presentation:KnowledgeSetupPresentation):LinearLayout {
   val card = ui.card(parent, source.name, source.description)
   card.addView(ui.chip(presentation.state.chipLabel, chipKindForSetup(presentation.state)))
-  card.addView(ui.label(presentation.role.label + " · " + presentation.reason))
-  card.addView(ui.label(source.topic.label + " · " + source.region + " · " + presentation.accessLabel +
-   " · Format: " + presentation.formatLabel + " · Size: " + presentation.sizeLabel +
+  card.addView(ui.label(presentation.role.label + " · " + presentation.catalogueRole.label + " · " + presentation.reason))
+  if (presentation.setupPurpose.isNotBlank()) {
+   card.addView(ui.label("Purpose: " + presentation.setupPurpose, ArkUi.TextRole.SUPPORTING))
+  }
+  card.addView(ui.label(source.topic.label + " · " + source.region + " · Language: " + presentation.languageLabel +
+   " · " + presentation.accessLabel + " · Format: " + presentation.formatLabel +
+   " · Size: " + presentation.sizeLabel + " · Checksum: " + presentation.checksumLabel +
    " · Licence: " + presentation.licenceLabel, ArkUi.TextRole.MUTED))
   card.addView(ui.label("Provider: " + presentation.providerLabel, ArkUi.TextRole.MUTED))
   when {

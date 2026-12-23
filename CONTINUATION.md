@@ -1,3 +1,20 @@
+# Survival-first knowledge catalogue roles & optional-feed separation (implementation checkpoint, 2026-12-23)
+
+- STARTING STATE: `dev/phase1d` at `e7215dd062d46110e082f25202eb54f36a089f1a`, clean and equal to `origin/dev/phase1d`.
+- OBJECTIVE: align the knowledge catalogue and guided setup with the reconciled survival-first relevance policy (`docs/SOURCE_CATALOGUE.md`, `docs/ARK_UNIVERSAL_CONTEXT.md`, `docs/ARK_ROADMAP.md` §NEXT item 2) so every entry declares its explicit role and honest metadata, and optional time-sensitive feeds (such as food recalls) are not promoted as default regional survival recommendations.
+- IMPLEMENTED:
+  - Added `KnowledgeCatalogueRole` (`CORE`, `REGIONAL`, `SPECIALIST`, `OPTIONAL`, `ONLINE_ONLY`, `OFFLINE_CAPABLE`) and additive metadata fields (`catalogueRole`, `language`, `licenceStatus`, `checksumStatus`, `setupPurpose`) to `KnowledgeSource` in `app/src/main/java/org/dialectik/ark/KnowledgeCatalog.kt`, populating all 26 entries (`kiwix` = `CORE`, `gutenberg` = `OFFLINE_CAPABLE`, `fsanz` = `OPTIONAL`, global survival/health/food/repair/education = `SPECIALIST`, official regional agencies = `REGIONAL`; unknown licence/size/checksum fields remain `Unknown`).
+  - Updated `KnowledgeSetupRules.roleFor` and `KnowledgeSetupPresentation` in `app/src/main/java/org/dialectik/ark/KnowledgeSetup.kt` so `OPTIONAL` and `ONLINE_ONLY` sources remain in Step 3 (`SPECIALIST` / `Optional · not installed`) even when they match the configured region (preventing time-sensitive portals like FSANZ from appearing as default Step 2 regional recommendations while keeping them discoverable), and blank language/licence/checksum metadata normalises to `Unknown`.
+  - Updated `addDirectorySourceCard` in `app/src/main/java/org/dialectik/ark/MainActivity.kt` to surface `catalogueRole.label`, `setupPurpose`, `languageLabel`, and `checksumLabel` alongside existing access/format/size/licence/provider labels.
+  - Updated `docs/SOURCE_CATALOGUE.md`.
+- TESTED (host):
+  - Focused: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --tests 'org.dialectik.ark.KnowledgeCatalogTest' --tests 'org.dialectik.ark.KnowledgeSetupTest' --no-daemon` — BUILD SUCCESSFUL (+3 new tests verifying explicit roles/metadata across all 26 sources, `fsanz` staying optional for `Australia` and `Australia · New South Wales` while `redcross-au` remains regional/recommended, and blank language/licence/checksum staying `Unknown`).
+  - Full: `/tmp/gr/gradle-8.10.2/bin/gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon` — BUILD SUCCESSFUL: 61 classes, 508 tests, 0 failures, 0 errors, 1 pre-existing skipped (`ModernZimFormatTest`).
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,552,129 bytes, SHA-256 `7641620b71c62024e074aebb93c10e9a2d0d5b860753af7ac7883b9e77b3cf82`.
+- CONFIDENCE: IMPLEMENTED, locally TESTED, and builder SELF-VERIFIED (verified no online-only entry claims `CORE` or installed state, unknown metadata stays `Unknown`, and existing directory/smoke labels remain intact). INDEPENDENTLY AUDITED: **NO** for this slice. PHYSICALLY DEVICE-VERIFIED: **NO**. Phase 1D remains **NOT GREEN**.
+- CHANGED FILES: `app/src/main/java/org/dialectik/ark/KnowledgeCatalog.kt`, `app/src/main/java/org/dialectik/ark/KnowledgeSetup.kt`, `app/src/main/java/org/dialectik/ark/MainActivity.kt`, `app/src/test/java/org/dialectik/ark/KnowledgeCatalogTest.kt`, `app/src/test/java/org/dialectik/ark/KnowledgeSetupTest.kt`, `docs/SOURCE_CATALOGUE.md`, `CONTINUATION.md`.
+- NEXT: confirm exact-SHA GitHub Actions CI passes (`build`, `Deterministic Android smoke`, `android-update-smoke`), complete physical Motorola Edge 60 Fusion acceptance, and then proceed to the next incomplete North Star slice (storage-aware pack recommendations or portability export/preview/restore).
+
 # Grounded evidence-to-confirmed-action slice (implementation checkpoint, 2026-12-23)
 
 - STARTING STATE: `dev/phase1d` synced to `f44ff4e6f114ded101624dca7f439d5ba1d07dce` (clean working tree; superseded local edits from earlier `4571a89` baseline stashed safely as `pre-sync-4571a89-local-changes`).
