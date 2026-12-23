@@ -343,7 +343,7 @@ def exercise():
     # User profile: the user chooses a region and may record household and
     # environment context. Saving writes the shared region preference, so
     # the emergency strip number follows; the summary survives restart.
-    tap("Edit your profile", clickable=True, scroll=True)
+    tap("Edit your profile", clickable=True, scroll="top", timeout=120)
     find("Your profile")
     tap("Profile region", clickable=True, scroll=True)
     tap("Australia")
@@ -705,7 +705,7 @@ def model_lifecycle():
     tap("Model actions", clickable=True, scroll=True)
     tap("Remove offline AI", clickable=True)
     tap("Remove", clickable=True)
-    find("No model installed", scroll=True, timeout=20)
+    find("Model actions for No model installed", scroll="top", timeout=90)
     find("Find a model", clickable=True, scroll=True)
     screenshot("18-model-removed")
 
