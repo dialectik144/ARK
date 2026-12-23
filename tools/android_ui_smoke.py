@@ -338,7 +338,7 @@ def exercise():
     # the emergency strip number follows; the summary survives restart.
     tap("Edit your profile", clickable=True, scroll=True)
     find("Your profile")
-    tap("Profile region")
+    tap("Profile region", clickable=True, scroll=True)
     tap("Australia")
     type_text("e.g. Two adults and a child", "Two adults and a child", scroll=True)
     back()
