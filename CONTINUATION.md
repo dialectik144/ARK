@@ -27,6 +27,8 @@ Read this top checkpoint as the current context. Entries below the separator are
   roadmap owner and one live-evidence owner, preventing competing specifications.
 - `docs/ARK_MECHANICS_SPEC.md`, `docs/ARK_ROADMAP.md` and `docs/ARK_CONTEXT_INDEX.md` remain the
   canonical detailed mechanics, sequence and navigation references updated earlier in this run.
+- `docs/OPENCODE_AGENT_PLAYBOOK.md` is the canonical adaptive subagent workflow; future prompts can
+  remain short and should name only the desired slice or outcome.
 
 ## Evidence boundary
 
