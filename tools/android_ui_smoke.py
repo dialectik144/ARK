@@ -425,10 +425,13 @@ def live_knowledge_catalogue():
     # not substituted for this path.
     title=options[0].split(" • ")[0].strip()
     tap("Download", clickable=True)
+    # Wait until the task is registered and visible before interrupting, so
+    # the force-stop races neither the tap nor the task-record write.
+    find("Refresh downloads", clickable=True, scroll=True, timeout=60)
     shell("am", "force-stop", PACKAGE)
     start()
     tab("Library")
-    deadline=time.monotonic()+420
+    deadline=time.monotonic()+300
     action_label=None
     while time.monotonic()<deadline:
         for candidate in (f"Verify {title}", f"Add verified {title} to library"):

@@ -75,7 +75,7 @@ jobs:
     if: github.ref == 'refs/heads/dev/phase1c' || github.ref == 'refs/heads/dev/phase1d'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
