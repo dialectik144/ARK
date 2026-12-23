@@ -479,6 +479,7 @@ class MainActivity : AppCompatActivity() {
     .putString(UserProfileRules.KEY_REGION, clean.region)
    .putString(UserProfileRules.KEY_HOUSEHOLD_CONTEXT, clean.householdContext)
    .putString(UserProfileRules.KEY_ENVIRONMENT_CONTEXT, clean.environmentContext)
+   .putString(UserProfileRules.KEY_DOMAIN_PRIORITIES, UserProfileRules.encodeDomainPriorities(clean.domainPriorities))
     .putLong(UserProfileRules.KEY_UPDATED_AT, clean.updatedAt)
     .commit()
    profilePersistenceUnconfirmed = !saved
@@ -616,11 +617,62 @@ class MainActivity : AppCompatActivity() {
   form.addView(household)
   form.addView(ui.label("Environment context (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
   form.addView(environment)
+  val pendingPriorities = UserProfileRules.sanitizedPriorities(saved.domainPriorities).toMutableList()
+  val priorityList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  fun refreshPriorities() {
+   priorityList.removeAllViews()
+   if (pendingPriorities.isEmpty()) {
+     priorityList.addView(ui.label("No priorities set — the existing default keeps Wikipedia first, then uses the chosen situation's order.", ArkUi.TextRole.MUTED))
+   }
+   pendingPriorities.forEachIndexed { index, area ->
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    row.addView(ui.label((index + 1).toString() + ". " + area.label, ArkUi.TextRole.BODY)
+     .apply {
+      layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+      gravity = android.view.Gravity.CENTER_VERTICAL
+     })
+    val up = ui.toolbarButton("↑", "Move " + area.label + " up") {
+     if (index > 0) {
+      val moved = pendingPriorities.removeAt(index); pendingPriorities.add(index - 1, moved); refreshPriorities()
+     }
+    }.apply { isEnabled = index > 0 }
+    val down = ui.toolbarButton("↓", "Move " + area.label + " down") {
+     if (index < pendingPriorities.lastIndex) {
+      val moved = pendingPriorities.removeAt(index); pendingPriorities.add(index + 1, moved); refreshPriorities()
+     }
+    }.apply { isEnabled = index < pendingPriorities.lastIndex }
+    val remove = ui.toolbarButton("Remove", "Remove " + area.label + " from priorities") {
+     pendingPriorities.removeAt(index); refreshPriorities()
+    }
+    row.addView(up); row.addView(down); row.addView(remove)
+    priorityList.addView(row)
+   }
+   val remaining = ReadinessArea.entries.filterNot { it in pendingPriorities }
+   if (remaining.isNotEmpty()) {
+    priorityList.addView(ui.button("Add a domain") {
+     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Add a domain to your priorities")
+      .setItems(remaining.map { it.label }.toTypedArray()) { _, which ->
+       pendingPriorities.add(remaining[which]); refreshPriorities()
+      }
+      .setNegativeButton("Cancel", null).show()
+    })
+   }
+   if (pendingPriorities.isNotEmpty()) {
+    priorityList.addView(ui.button("Clear priorities") {
+     pendingPriorities.clear(); refreshPriorities()
+    })
+   }
+  }
+  form.addView(ui.label("Plan priorities (optional)", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  form.addView(ui.label("Put the readiness domains you care about most first. The plan follows your order, then the chosen situation's order for anything you leave out. Leave this empty for the existing default: Wikipedia first, then the situation order. Readiness packages do not yet declare regional applicability, so region stays context and does not reorder packages.", ArkUi.TextRole.MUTED))
+  form.addView(priorityList)
+  refreshPriorities()
   form.addView(ui.button("Save profile", primary = true) {
    val profile = UserProfile(
     region = region.selectedItem?.toString() ?: "Global",
     householdContext = household.text.toString(),
-    environmentContext = environment.text.toString()
+    environmentContext = environment.text.toString(),
+    domainPriorities = pendingPriorities.toList()
    )
    if (saveUserProfile(profile)) {
     report("Profile saved on this device.")
@@ -637,6 +689,9 @@ class MainActivity : AppCompatActivity() {
   }
   if (!UserProfileRules.hasContext(saved)) {
    savedCard.addView(ui.label("Household and environment context not recorded.", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
+  }
+  if (UserProfileRules.sanitizedPriorities(saved.domainPriorities).isEmpty()) {
+   savedCard.addView(ui.label("No plan priorities set — the chosen situation's order will be used.", ArkUi.TextRole.MUTED).apply { setPadding(0, ui.dp(8), 0, 0) })
   }
  }
 
@@ -1685,13 +1740,14 @@ class MainActivity : AppCompatActivity() {
  private fun showPreparationPlan(profile:ScenarioProfile) {
   val installed=archives.filter { archiveHasAccess(it) && archiveHasBinding(it) }
    .mapNotNull { it.optString("packageId").takeIf(String::isNotBlank) }.toSet()
-  val plan=ReadinessEngine.plan(profile,installed)
+  val userProfile=loadUserProfile()
+  val plan=ReadinessEngine.plan(profile,installed,userProfile.domainPriorities,userProfile.region)
   val details=plan.recommendations.joinToString("\n\n") {
    val size=it.estimatedBytes?.let { bytes -> " • about "+java.text.NumberFormat.getNumberInstance().format(bytes/1_000_000_000.0)+" GB" } ?: ""
    it.title+size+"\n"+it.reason+"\n"+if(it.availability==PackageAvailability.AVAILABLE) "Available from its listed source." else "Not downloadable in this build."
   }
   androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Preparation plan")
-   .setMessage("For "+profile.title+". Downloads are not started automatically.\n\n"+details)
+   .setMessage("For "+profile.title+". "+plan.rankingExplanation+"\n\nDownloads are not started automatically, and this order does not make any package available, installed or verified.\n\n"+details)
    .setNegativeButton("Close",null).setPositiveButton("Save plan") { _,_ ->
     readinessPrefs.edit().putString("saved_plan",profile.id).apply(); status.text="Preparation plan saved locally."
    }.show()

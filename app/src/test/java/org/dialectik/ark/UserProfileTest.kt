@@ -158,6 +158,125 @@ class UserProfileTest {
         assertEquals("112", emergencyNumberForRegion(global.region))
     }
 
+    @Test fun prioritiesDefaultToUnsetAndStayOutOfDisplay() {
+        val profile = UserProfile()
+        assertTrue(profile.domainPriorities.isEmpty())
+        assertEquals("", UserProfileRules.encodeDomainPriorities(profile.domainPriorities))
+        assertEquals(listOf("Region" to "Global"), UserProfileRules.display(profile))
+    }
+
+    @Test fun sanitizedPrioritiesKeepUserOrderAndDropDuplicates() {
+        val clean = UserProfileRules.sanitized(
+            UserProfile(
+                region = "Australia",
+                domainPriorities = listOf(
+                    ReadinessArea.POWER, ReadinessArea.POWER, ReadinessArea.WATER, ReadinessArea.FOOD
+                )
+            ),
+            updatedAt = 3L,
+            allowedRegions = allowed
+        )
+        assertEquals(
+            listOf(ReadinessArea.POWER, ReadinessArea.WATER, ReadinessArea.FOOD),
+            clean.domainPriorities
+        )
+        assertFalse(UserProfileRules.isUnset(clean))
+    }
+
+    @Test fun priorityEncodingRoundTripsAndDecodingDropsInvalidValues() {
+        val priorities = listOf(ReadinessArea.WATER, ReadinessArea.POWER, ReadinessArea.KNOWLEDGE)
+        assertEquals("WATER,POWER,KNOWLEDGE", UserProfileRules.encodeDomainPriorities(priorities))
+        assertEquals(priorities, UserProfileRules.decodeDomainPriorities("WATER,POWER,KNOWLEDGE"))
+        // Unknown names, blanks and repeats are dropped; casing is ignored.
+        assertEquals(
+            listOf(ReadinessArea.POWER, ReadinessArea.WATER),
+            UserProfileRules.decodeDomainPriorities("BOGUS, power ,,POWER,water,not-an-area")
+        )
+        assertEquals(emptyList<ReadinessArea>(), UserProfileRules.decodeDomainPriorities(null))
+        assertEquals(emptyList<ReadinessArea>(), UserProfileRules.decodeDomainPriorities("  "))
+        assertEquals(emptyList<ReadinessArea>(), UserProfileRules.decodeDomainPriorities("BOGUS,NOPE"))
+    }
+
+    @Test fun persistedProfileRoundTripsPrioritiesExactly() {
+        val saved = UserProfileRules.sanitized(
+            UserProfile(
+                "Australia · New South Wales", "One adult", "Bushfire-prone ridge",
+                domainPriorities = listOf(ReadinessArea.POWER, ReadinessArea.WATER)
+            ),
+            updatedAt = 99L,
+            allowedRegions = allowed
+        )
+        // Mirror the single catalogue-preferences commit in MainActivity.
+        val values = mapOf(
+            UserProfileRules.KEY_REGION to saved.region,
+            UserProfileRules.KEY_HOUSEHOLD_CONTEXT to saved.householdContext,
+            UserProfileRules.KEY_ENVIRONMENT_CONTEXT to saved.environmentContext,
+            UserProfileRules.KEY_DOMAIN_PRIORITIES to UserProfileRules.encodeDomainPriorities(saved.domainPriorities)
+        )
+        val loaded = UserProfileRules.fromPrefs({ values[it] }, saved.updatedAt, allowed)
+        assertEquals(saved, loaded)
+    }
+
+    @Test fun missingStoredPrioritiesDecodeToTheUnsetDefault() {
+        // Pre-priority saves have no priorities key at all.
+        val values = mapOf(UserProfileRules.KEY_REGION to "Australia")
+        val loaded = UserProfileRules.fromPrefs({ values[it] }, allowedRegions = allowed)
+        assertEquals("Australia", loaded.region)
+        assertTrue(loaded.domainPriorities.isEmpty())
+        // A corrupt stored value falls back to the same honest default.
+        val corrupt = mapOf(
+            UserProfileRules.KEY_REGION to "Australia",
+            UserProfileRules.KEY_DOMAIN_PRIORITIES to "BOGUS,,NOPE"
+        )
+        val loadedCorrupt = UserProfileRules.fromPrefs({ corrupt[it] }, allowedRegions = allowed)
+        assertTrue(loadedCorrupt.domainPriorities.isEmpty())
+    }
+
+    @Test fun displayAndSummaryShowExplicitPrioritiesOnlyInStableOrder() {
+        val profile = UserProfile(
+            "Australia", "Two adults", "Coastal", 5L,
+            listOf(ReadinessArea.WATER, ReadinessArea.POWER)
+        )
+        assertEquals(
+            listOf(
+                "Region" to "Australia",
+                "Household" to "Two adults",
+                "Environment" to "Coastal",
+                "Priorities" to "Water, Power"
+            ),
+            UserProfileRules.display(profile)
+        )
+        val summary = UserProfileRules.summary(profile)
+        assertEquals(
+            "Region: Australia · Household: Two adults · Environment: Coastal · " +
+                "Priorities: Water, Power · Recorded by you on this device.",
+            summary
+        )
+        assertFalse(summary.contains("ready", ignoreCase = true))
+        // Priorities alone already mean the profile is no longer unset.
+        val prioritiesOnly = UserProfile(domainPriorities = listOf(ReadinessArea.SHELTER))
+        assertFalse(UserProfileRules.isUnset(prioritiesOnly))
+        assertEquals(
+            listOf("Region" to "Global", "Priorities" to "Shelter"),
+            UserProfileRules.display(prioritiesOnly)
+        )
+    }
+
+    @Test fun resolvedPrioritiesPutUserOrderFirstThenSituationRemainder() {
+        val scenario = ReadinessCatalog.profile("general").priority
+        assertEquals(scenario, UserProfileRules.resolvedPriorities(scenario, emptyList()))
+        assertEquals(
+            listOf(
+                ReadinessArea.POWER, ReadinessArea.WATER, ReadinessArea.FOOD,
+                ReadinessArea.HEALTH, ReadinessArea.KNOWLEDGE
+            ),
+            UserProfileRules.resolvedPriorities(
+                scenario,
+                listOf(ReadinessArea.POWER, ReadinessArea.POWER, ReadinessArea.WATER)
+            )
+        )
+    }
+
     @Test fun profilePageBelongsToPreparednessAndKeepsPrimaryTabs() {
         assertEquals(ArkPage.PREPAREDNESS, ArkPage.PROFILE.backDestination())
         assertEquals(ArkPage.MORE, ArkPage.PROFILE.tab)
