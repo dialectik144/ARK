@@ -33,7 +33,7 @@ The three user-facing products are:
 
 ### Current product position
 
-The latest documented production-code baseline is `3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. The branch may contain later documentation-only reconciliation commits. Field Desk, navigation, household emergency-plan persistence and the current catalogue work are part of the documented baseline, but Phase 1D remains gated by smoke, update, model acquisition, exact-SHA and physical-device evidence. The next implementation target after those gates is the grounded knowledge-to-action loop:
+The latest documented production-code baseline is `3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. The branch may contain later documentation-only reconciliation commits. Field Desk, navigation, household emergency-plan persistence and the current catalogue work are part of the documented baseline, but Phase 1D remains gated by smoke, update, model acquisition, exact-SHA and physical-device evidence. The next implementation target after those gates is the grounded knowledge-to-action loop:
 
 `verified installed source → deterministic retrieval → bounded local draft → visible provenance/Reader entry → user-confirmed preparedness action`
 
