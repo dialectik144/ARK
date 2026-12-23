@@ -56,9 +56,9 @@ A product requirement remains a requirement even when it is not implemented. A d
 The following is a snapshot, not live proof. Re-verify it before relying on it:
 
 - The active work is Phase 1D on dev/phase1d.
-- The last verified baseline recorded during curation was HEAD 4571a89ad6b703c9a9409ebdef0ae895fa7042ae.
-- The latest known workflow at curation was CI #216, whose build/unit-test portion passed but whose Android smoke portion failed.
-- The latest known published release was an older release build, not necessarily the current HEAD.
+- The last verified baseline before the functional-alpha slice was HEAD d0dcf0fe0035c4aca7f86436566899eb5b582ceb (see CONTINUATION.md for the latest slice evidence).
+- The latest known workflow at curation was run 51333731981, whose build and android-update-smoke jobs passed but whose Android smoke job failed on a smoke scroll-harness timeout; the harness fix and product slice are recorded in CONTINUATION.md.
+- The latest known published release was ark-apk-12 (build 12); the working tree is build 14 and publication awaits exact-SHA CI.
 - Physical Motorola Edge 60 Fusion acceptance was not complete.
 - Checked answers remain bounded by the genuine edition-matched RULESET requirement.
 

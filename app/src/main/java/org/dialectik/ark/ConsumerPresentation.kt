@@ -10,6 +10,7 @@ internal enum class ArkPage(val label: String, private val parent: ArkPage? = nu
  KNOWLEDGE_DIRECTORY("Knowledge sources", MORE),
  SETUP("Offline setup", MORE),
  PREPAREDNESS("Preparedness", MORE),
+ EMERGENCY_PLAN("Emergency plan", PREPAREDNESS),
  SUPPLIES("My supplies", PREPAREDNESS),
  CALCULATOR("Supply duration", PREPAREDNESS),
  EMERGENCY("Emergency", HOME);

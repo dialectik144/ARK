@@ -7,6 +7,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+from smoke_scroll import should_scroll, swipe_gesture
+
 PACKAGE = "org.dialectik.ark"
 RESULTS = pathlib.Path(sys.argv[1])
 RESULTS.mkdir(parents=True, exist_ok=True)
@@ -66,36 +68,28 @@ def find_scrolled_down(label, *, timeout=120):
 
 
 def swipe(up=True):
-    # Stay inside the content area. Fixed status/emergency/navigation chrome
-    # begins around y=930 on the 720x1280 CI emulator and intercepts gestures
-    # that start lower. A 500px drag keeps one step shorter than the viewport.
-    shell("input", "swipe", "360", "780" if up else "280", "360", "280" if up else "780", "700")
-
-
-def should_scroll(attempts):
-    # First sweep down four steps, then sweep up across the starting point and
-    # beyond, then continue alternating in eight-step sweeps. This finds a target
-    # both below and above wherever a previous render left the scroll position.
-    if attempts < 4:
-        return True
-    return ((attempts - 4) // 8) % 2 == 0
+    shell(*swipe_gesture(up))
 
 
 def find(label, *, selected=None, clickable=None, package=PACKAGE, prefix=False, scroll=False, timeout=45):
     deadline = time.monotonic() + timeout
     last_error = None
     attempts = 0
-    while time.monotonic() < deadline:
+    while True:
         try:
             root = hierarchy()
             match = next(nodes(root, label, selected=selected, clickable=clickable, package=package, prefix=prefix), None)
             if match is not None:
                 return match
+            if time.monotonic() >= deadline:
+                break
             if scroll:
                 swipe(up=should_scroll(attempts))
                 attempts += 1
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
+            if time.monotonic() >= deadline:
+                break
         time.sleep(0.3)
     try:
         root=hierarchy()
@@ -269,6 +263,21 @@ def exercise():
     tap("View recommended plan", scroll=True, clickable=True)
     tap("Save plan")
     find("Household size:", prefix=True, scroll=True)
+    # Household emergency plan: record one field, save, restart, verify it persisted.
+    find("No plan yet", scroll=True)
+    tap("Open emergency plan", clickable=True, scroll=True)
+    find("No plan yet", scroll=True)
+    tap("e.g. Community hall, corner of Main and Park", scroll=True)
+    shell("input", "text", "Hall")
+    back()
+    tap("Save emergency plan", clickable=True, scroll=True)
+    find("Plan started", prefix=True, scroll=True)
+    shell("am", "force-stop", PACKAGE)
+    start()
+    tap("Open preparedness", clickable=True, scroll=True)
+    find("Plan started", prefix=True, scroll=True)
+    tap("Open emergency plan", clickable=True, scroll=True)
+    find("Hall", scroll=True)
     tap("Open my supplies", scroll=True, clickable=True)
     find("No supplies yet")
     tap("Browse common supplies", clickable=True)

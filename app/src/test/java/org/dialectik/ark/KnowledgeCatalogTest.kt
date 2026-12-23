@@ -1,4 +1,5 @@
 package org.dialectik.ark
+import java.net.URI
 import org.junit.Test
 import org.junit.Assert.*
 class KnowledgeCatalogTest {
@@ -48,5 +49,59 @@ class KnowledgeCatalogTest {
   assertTrue(KnowledgeCatalog.regionApplies("Australia","Australia · New South Wales"))
   assertFalse(KnowledgeCatalog.regionApplies("United States","Australia"))
   assertTrue(KnowledgeCatalog.regionApplies("Global","United States · California"))
+ }
+
+ @Test fun allSourceUrlsAreHttpsWithValidNonblankHosts() {
+  for(source in KnowledgeCatalog.sources) {
+   assertTrue(source.id,source.url.startsWith("https://"))
+   assertFalse(source.id,source.url.any { it.isWhitespace() })
+   val uri=URI(source.url)
+   assertEquals(source.id,"https",uri.scheme)
+   assertFalse(source.id,uri.host.isNullOrBlank())
+  }
+ }
+
+ @Test fun allSourcesHaveNonblankMetadata() {
+  for(source in KnowledgeCatalog.sources) {
+   assertTrue(source.id,source.id.isNotBlank())
+   assertTrue(source.id,source.name.isNotBlank())
+   assertTrue(source.id,source.description.isNotBlank())
+   assertTrue(source.id,source.region.isNotBlank())
+   assertTrue(source.id,source.formatNote.isNotBlank())
+   assertTrue(source.id,source.tags.isNotEmpty())
+  }
+ }
+
+ @Test fun expandedCatalogueProvidesRegionalAndTopicCoverage() {
+  val ids=KnowledgeCatalog.sources.map { it.id }.toSet()
+  val added=listOf("bom-au","ses-vic","health-au","fsanz","fema","nws-us","epa-water-us",
+   "phac-ca","weather-gc","nhs-uk","met-office-uk","ecdc-eu","openstax","appropedia")
+  for(id in added) assertTrue(id,id in ids)
+  assertTrue(KnowledgeCatalog.search("bom weather").any { it.id=="bom-au" })
+  assertTrue(KnowledgeCatalog.search("drinking water",KnowledgeTopic.WATER,"United States").any { it.id=="epa-water-us" })
+  assertTrue(KnowledgeCatalog.search("food safety",KnowledgeTopic.FOOD,"Australia").any { it.id=="fsanz" })
+  assertTrue(KnowledgeCatalog.search("",KnowledgeTopic.HEALTH,"Canada").any { it.id=="phac-ca" })
+  assertTrue(KnowledgeCatalog.search("weather",null,"United Kingdom").any { it.id=="met-office-uk" })
+  assertTrue(KnowledgeCatalog.search("",KnowledgeTopic.HEALTH,"Europe").any { it.id=="ecdc-eu" })
+  assertTrue(KnowledgeCatalog.search("open textbooks",KnowledgeTopic.EDUCATION,"Global").any { it.id=="openstax" })
+  assertTrue(KnowledgeCatalog.search("",KnowledgeTopic.WATER,"Global").any { it.id=="appropedia" })
+  assertTrue(KnowledgeCatalog.search("",KnowledgeTopic.MAPS,"Global").any { it.covers(KnowledgeTopic.MAPS) })
+  assertTrue(KnowledgeTopic.entries.all { it in KnowledgeCatalog.availableTopics() })
+ }
+
+ @Test fun victorianSelectionOrdersSubdivisionThenCountryThenGlobal() {
+  val victoria=KnowledgeCatalog.search("",null,"Australia · Victoria")
+  assertEquals("Australia · Victoria",victoria.first().region)
+  assertTrue(victoria.any { it.id=="ses-vic" })
+  assertTrue(victoria.indexOfFirst { it.region=="Australia · Victoria" }<victoria.indexOfFirst { it.region=="Australia" })
+  assertTrue(victoria.indexOfFirst { it.region=="Australia" }<victoria.indexOfFirst { it.region=="Global" })
+  assertTrue(victoria.any { it.region=="United States" })
+ }
+
+ @Test fun newOnlineSourcesAreNotMarkedForInAppDownload() {
+  val added=listOf("bom-au","ses-vic","health-au","fsanz","fema","nws-us","epa-water-us",
+   "phac-ca","weather-gc","nhs-uk","met-office-uk","ecdc-eu","openstax","appropedia").toSet()
+  val inApp=KnowledgeCatalog.sources.filter { it.id in added && it.access==KnowledgeAccess.IN_APP }
+  assertTrue(inApp.isEmpty())
  }
 }

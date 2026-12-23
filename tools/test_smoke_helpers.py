@@ -1,0 +1,50 @@
+"""Pure-Python tests for the Android smoke scroll schedule."""
+import unittest
+
+from smoke_scroll import should_scroll, swipe_gesture
+
+
+class ScrollScheduleTest(unittest.TestCase):
+    def test_initial_steps_reveal_content_below(self):
+        self.assertEqual([should_scroll(i) for i in range(3)], [True, True, True])
+
+    def test_first_sweep_reverses_to_reveal_content_above(self):
+        # The sweep immediately after the initial down steps must reverse, not
+        # continue producing the 12-swipe same-direction run seen in CI.
+        directions = [should_scroll(i) for i in range(3, 11)]
+        self.assertEqual(directions, [False] * 8)
+
+    def test_alternates_sweeps_in_both_directions(self):
+        directions = [should_scroll(i) for i in range(3, 35)]
+        self.assertEqual(directions[0:8], [False] * 8)
+        self.assertEqual(directions[8:16], [True] * 8)
+        self.assertEqual(directions[16:24], [False] * 8)
+        self.assertEqual(directions[24:32], [True] * 8)
+
+    def test_no_same_direction_run_exceeds_sweep(self):
+        directions = [should_scroll(i) for i in range(100)]
+        longest = current = 1
+        for previous, direction in zip(directions, directions[1:]):
+            current = current + 1 if direction == previous else 1
+            longest = max(longest, current)
+        self.assertEqual(longest, 8)
+        self.assertTrue(True in directions and False in directions)
+
+    def test_custom_bounds(self):
+        self.assertEqual([should_scroll(i, down_steps=2, sweep_steps=3) for i in range(8)],
+                         [True, True, False, False, False, True, True, True])
+
+    def test_swipe_gesture_stays_above_navigation_chrome(self):
+        for up in (True, False):
+            gesture = swipe_gesture(up)
+            self.assertEqual(gesture[:2], ("input", "swipe"))
+            y_start, y_end = int(gesture[3]), int(gesture[5])
+            self.assertLess(y_start, 930)
+            self.assertLess(y_end, 930)
+            self.assertGreater(y_start, 100)
+            self.assertGreater(y_end, 100)
+            self.assertNotEqual(y_start, y_end)
+
+
+if __name__ == "__main__":
+    unittest.main()

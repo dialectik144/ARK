@@ -1,7 +1,6 @@
 package org.dialectik.ark
 
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
@@ -48,6 +47,7 @@ class ReaderActivity : AppCompatActivity() {
  private var currentArticle:ReadingMark?=null
  private var lastViewedArticle:ReadingMark?=null
  private val mimeCache=mutableMapOf<Int,String>()
+ private lateinit var ui:ArkUi
  private lateinit var web:WebView
  private lateinit var titleView:TextView
  private lateinit var bookmarkButton:Button
@@ -55,41 +55,42 @@ class ReaderActivity : AppCompatActivity() {
 
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
+  ui=ArkUi(this)
   archiveUriHint=intent.getStringExtra(EXTRA_ARCHIVE_URI) ?: ""
   prepareContinuity()
   zoom=getSharedPreferences("reader",MODE_PRIVATE).getInt("text_zoom",100)
   val root=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
-   setBackgroundColor(Color.parseColor("#F7F9F8"))
+   setBackgroundColor(ui.background)
   }
   val bar=LinearLayout(this).apply {
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER_VERTICAL
-   setPadding(dp(8),dp(8),dp(8),dp(8))
+   setBackgroundColor(ui.surface)
+   elevation=ui.dp(8).toFloat()
+   setPadding(dp(8),dp(6),dp(8),dp(6))
   }
-  val back=Button(this).apply {
-   text="Back";isAllCaps=false
-   setOnClickListener { if(web.canGoBack()) web.goBack() else finish() }
-  }
+  val back=ui.toolbarButton("Back") { if(web.canGoBack()) web.goBack() else finish() }
   titleView=TextView(this).apply {
    text=intent.getStringExtra(EXTRA_TITLE) ?: "Read"
-   textSize=16f
+   textSize=15f
+   typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
    maxLines=1
    ellipsize=TextUtils.TruncateAt.END
-   setTextColor(Color.parseColor("#172721"))
-   setPadding(dp(8),0,dp(8),0)
+   setTextColor(ui.onSurface)
+   setPadding(dp(10),0,dp(8),0)
   }
-  val smaller=Button(this).apply { text="A−";isAllCaps=false;setOnClickListener { changeZoom(-15) } }
-  val larger=Button(this).apply { text="A+";isAllCaps=false;setOnClickListener { changeZoom(15) } }
-  bookmarkButton=Button(this).apply {
-   text="☆";isAllCaps=false;contentDescription="Bookmarks are available in articles"
+  val smaller=ui.toolbarButton("A−") { changeZoom(-15) }
+  val larger=ui.toolbarButton("A+") { changeZoom(15) }
+  bookmarkButton=ui.toolbarButton("☆","Bookmarks are available in articles") { toggleBookmark() }.apply {
+   textSize=18f
    isEnabled=false;alpha=0.45f
-   setOnClickListener { toggleBookmark() }
   }
-  bar.addView(back,LinearLayout.LayoutParams(-2,-2))
+  val gap=LinearLayout.LayoutParams(dp(6),-2)
+  bar.addView(back,LinearLayout.LayoutParams(-2,-2).apply { rightMargin=dp(4) })
   bar.addView(titleView,LinearLayout.LayoutParams(0,-2,1f))
-  bar.addView(bookmarkButton,LinearLayout.LayoutParams(-2,-2))
-  bar.addView(smaller,LinearLayout.LayoutParams(-2,-2))
+  bar.addView(bookmarkButton,gap)
+  bar.addView(smaller,gap)
   bar.addView(larger,LinearLayout.LayoutParams(-2,-2))
   web=WebView(this)
   root.addView(bar,LinearLayout.LayoutParams(-1,-2))
@@ -117,7 +118,7 @@ class ReaderActivity : AppCompatActivity() {
    displayZoomControls=false
    textZoom=zoom
   }
-  web.setBackgroundColor(Color.parseColor("#F7F9F8"))
+  web.setBackgroundColor(ui.background)
   web.viewTreeObserver.addOnScrollChangedListener {
    val article=currentArticle ?: return@addOnScrollChangedListener
    val articlePath=ReaderContinuity.canonicalArticlePath(article.url) ?: return@addOnScrollChangedListener
@@ -389,27 +390,34 @@ class ReaderActivity : AppCompatActivity() {
     }
    }
   }
+  val bg=hex(ui.background); val fg=hex(ui.onSurface); val link=if(ui.dark) "#9BD8B4" else "#14532D"
+  val muted=if(ui.dark) "#A9BFB2" else "#4A5D53"; val rule=if(ui.dark) "#33473C" else "#D8E0D9"
   val html="<!doctype html><meta name=\"viewport\" content=\"width=device-width\">"+
-   "<body style=\"font-family:sans-serif;line-height:1.5;padding:16px\"><h1>"+
+   "<body style=\"font-family:sans-serif;line-height:1.55;padding:18px;max-width:720px;margin:0 auto;background:$bg;color:$fg\"><h1 style=\"font-size:24px;line-height:1.25\">"+
    escape(intent.getStringExtra(EXTRA_TITLE) ?: "Contents")+"</h1>"+
-   (state.exactHistory?.mark?.let { "<p><a href=\""+escape(it.url)+"\">Continue: "+escape(it.title)+"</a></p>" } ?: "")+
+   (state.exactHistory?.mark?.let { "<p><a style=\"color:$link\" href=\""+escape(it.url)+"\">Continue: "+escape(it.title)+"</a></p>" } ?: "")+
    (state.exactBookmarks.takeIf { it.isNotEmpty() }?.let { marks ->
-    "<h2>Bookmarks</h2><ul>"+marks.joinToString("") {
-     "<li><a href=\""+escape(it.mark.url)+"\">"+escape(it.mark.title)+"</a></li>"
+    "<h2 style=\"font-size:18px\">Bookmarks</h2><ul>"+marks.joinToString("") {
+     "<li><a style=\"color:$link\" href=\""+escape(it.mark.url)+"\">"+escape(it.mark.title)+"</a></li>"
     }+"</ul>"
    } ?: "")+
    legacySection+
-   "<p>Choose an article from the start of this pack, or find one through ARK search.</p>"+
-   (if(items.isBlank()) "<p>No readable entries were found at the start of this pack.</p>" else "<ul>"+items+"</ul>")+
+   "<p style=\"color:$muted\">Choose an article from the start of this pack, or find one through ARK search.</p>"+
+   (if(items.isBlank()) "<p>No readable entries were found at the start of this pack.</p>"
+    else "<ul style=\"padding-left:20px\">"+items.replace("<li>","<li style=\"margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid $rule\">")
+     .replace("<a href=","<a style=\"color:$link;text-decoration:none\" href=")+"</ul>")+
    "</body>"
   return WebResourceResponse("text/html","utf-8",ByteArrayInputStream(html.toByteArray()))
  }
 
+ private fun hex(color:Int)=String.format(java.util.Locale.US,"#%06X",0xFFFFFF and color)
+
  private fun textResponse(code:Int,message:String):WebResourceResponse {
   val reason=when(code) { 404->"Not Found";503->"Service Unavailable";else->"Internal Error" }
+  val bg=hex(ui.background); val fg=hex(ui.onSurface); val link=if(ui.dark) "#9BD8B4" else "#14532D"
   val html="<!doctype html><meta name=\"viewport\" content=\"width=device-width\">"+
-   "<body style=\"font-family:sans-serif;padding:16px\"><p>"+escape(message)+"</p>"+
-   "<p><a href=\"/\">Back to contents</a></p></body>"
+   "<body style=\"font-family:sans-serif;padding:18px;background:$bg;color:$fg;line-height:1.5\"><p>"+escape(message)+"</p>"+
+   "<p><a style=\"color:$link\" href=\"/\">Back to contents</a></p></body>"
   return WebResourceResponse("text/html","utf-8",code,reason,
    mapOf("Content-Type" to "text/html; charset=utf-8"),ByteArrayInputStream(html.toByteArray()))
  }

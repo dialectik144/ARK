@@ -12,6 +12,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+from smoke_scroll import should_scroll, swipe_gesture
+
 PACKAGE = "org.dialectik.ark"
 
 RESULTS = pathlib.Path(sys.argv[1])
@@ -60,34 +62,28 @@ def nodes(root, label, *, selected=None, clickable=None, prefix=False, contains=
 
 
 def swipe(up=True):
-    # Stay inside the content viewport above the fixed emergency/navigation
-    # chrome on the 720x1280 emulator.
-    shell("input", "swipe", "360", "780" if up else "280", "360", "280" if up else "780", "700")
-
-
-def should_scroll(attempts):
-    # Sweep down briefly, then up across the starting point, then keep
-    # alternating in eight-step sweeps.
-    if attempts < 4:
-        return True
-    return ((attempts - 4) // 8) % 2 == 1
+    shell(*swipe_gesture(up))
 
 
 def find(label, *, selected=None, clickable=None, prefix=False, contains=False, scroll=False, timeout=60):
     deadline = time.monotonic() + timeout
     last_error = None
     attempts = 0
-    while time.monotonic() < deadline:
+    while True:
         try:
             root = hierarchy()
             match = next(nodes(root, label, selected=selected, clickable=clickable, prefix=prefix, contains=contains), None)
             if match is not None:
                 return match
+            if time.monotonic() >= deadline:
+                break
             if scroll:
                 swipe(up=should_scroll(attempts))
                 attempts += 1
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             last_error = error
+            if time.monotonic() >= deadline:
+                break
         time.sleep(0.3)
     try:
         root = hierarchy()

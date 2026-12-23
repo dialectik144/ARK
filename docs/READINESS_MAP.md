@@ -7,3 +7,7 @@ The initial catalogue has one actionable source: Kiwix's Wikipedia library. Its 
 Other packages are deliberately marked planned rather than fabricated downloads. The current app can build and save a preparation plan only. Package acquisition, licence/attribution handling, resumable download and integrity enforcement must be implemented before “Prepare this device” can execute downloads.
 
 The engine runs locally, takes no location automatically and does not infer personal conditions. Future user-provided parameters can change ranking, but every recommendation must retain an inspectable reason.
+
+## Household emergency plan (Phase 1D alpha)
+
+ARK now provides an offline household emergency plan editor under Preparedness, Emergency and Home. The user records a meeting place, out-of-area contact, local emergency contact, medical or access needs and optional evacuation notes. These fields are user-entered continuity state stored only on this device in additive `readiness` preference keys using a synchronous commit so they survive restart. ARK never fills in contacts or a meeting place, never claims the plan is ready while core fields are blank, and never includes the plan in downloads or shared packages. Purity and honest-status rules are covered by `EmergencyPlanTest`.
