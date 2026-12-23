@@ -5,14 +5,20 @@ ARK is an offline-first knowledge system. Preserve its evidence, provenance, det
 ## Start here
 
 For development work, read only the smallest relevant set:
-1. `AGENTS.md`.
-2. `docs/DEVELOPMENT_CONTROL.md` for workflow, risk, verification, evaluation, decisions/failures and governance ownership.
-3. `CONTINUATION.md` for the current checkpoint and confidence state.
-4. Relevant subsystem documentation and tests. Read `ARK_v0.2_Complete_Project_Handover.txt` only when current documents do not resolve historical architectural intent.
+1. AGENTS.md.
+2. docs/DEVELOPMENT_CONTROL.md for workflow, risk, verification, evaluation, decisions/failures and governance ownership.
+3. CONTINUATION.md for the current checkpoint and confidence state.
+4. Relevant subsystem documentation and tests. Read ARK_v0.2_Complete_Project_Handover.txt only when current documents do not resolve historical architectural intent.
 
-For long-term product or architecture direction, `docs/ARCHITECTURE_NORTH_STAR.md` is the durable reference. It guides design decisions but does not override the execution contract here or subsystem boundaries.
+For long-term product or architecture direction, docs/ARCHITECTURE_NORTH_STAR.md is the durable reference. It guides design decisions but does not override the execution contract here or subsystem boundaries.
 
-`docs/PROVENANCE_AND_INTELLIGENCE.md` is authoritative for the evidence/intelligence boundary. `docs/NATIVE_ACCESS.md` is authoritative for the current ZIM decompression path.
+docs/PROVENANCE_AND_INTELLIGENCE.md is authoritative for the evidence/intelligence boundary. docs/NATIVE_ACCESS.md is authoritative for the current ZIM decompression path.
+
+## Product intent and context routing
+
+For product intent, complete feature behaviour, cross-feature nuances and reference products, read docs/ARK_CONTEXT_INDEX.md. It routes to docs/ARK_PRODUCT_BIBLE.md, docs/ARK_ROADMAP.md and the existing subsystem documents without requiring an agent to ingest the entire project history.
+
+The product bible describes intended behaviour and does not override production code, tests, CI or device evidence. The context index is a navigation layer, not proof that a capability is implemented.
 
 ## Execution contract
 
@@ -29,7 +35,7 @@ Risk controls:
 
 Builder self-verification is never independent audit. Never claim physical/device verification without physical evidence.
 
-When a meaningful defect is found: reproduce it, fix the general failure where practical, add regression coverage, and record a reusable failure class in `docs/DEVELOPMENT_CONTROL.md` when it can recur.
+When a meaningful defect is found: reproduce it, fix the general failure where practical, add regression coverage, and record a reusable failure class in docs/DEVELOPMENT_CONTROL.md when it can recur.
 
 Do not let test fixtures become production corpus dependencies. Production knowledge remains independently installable/removable/replaceable and must not be assumed bundled in the APK.
 
@@ -37,6 +43,6 @@ Derived indexes, embeddings, summaries, graphs, clusters, expansions and caches 
 
 Classify incidental ideas as NOW / NEXT / LATER / RESEARCH; do not expand scope merely because an idea is attractive.
 
-Before completion, update `CONTINUATION.md` with evidence-backed state and explicitly distinguish IMPLEMENTED, TESTED, SELF-VERIFIED, INDEPENDENTLY AUDITED and PHYSICALLY DEVICE-VERIFIED where relevant. Commit coherent work and provide an operational handover.
+Before completion, update CONTINUATION.md with evidence-backed state and explicitly distinguish IMPLEMENTED, TESTED, SELF-VERIFIED, INDEPENDENTLY AUDITED and PHYSICALLY DEVICE-VERIFIED where relevant. Commit coherent work and provide an operational handover.
 
 When docs, tests, instructions and implementation conflict, identify the contradiction and resolve authority from project policy plus evidence. Do not silently choose the easiest interpretation.
