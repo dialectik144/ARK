@@ -1015,7 +1015,7 @@ class MainActivity : AppCompatActivity() {
   val domainsCard = ui.card(body, "Readiness domains", "Each domain links to its supplies list and offline knowledge sources.")
   val coverageByCategory = coverage.associateBy { it.category }
   val readyNames = readyPacks().map { it.optString("name") }
-  preparednessStates(supplies, readyNames).forEach { state ->
+  preparednessStates(supplies, readyNames, plan).forEach { state ->
    val domain = state.domain
    domainsCard.addView(ui.label(domain.label + " \u2014 " + state.label, ArkUi.TextRole.SECTION).apply { setPadding(0, ui.dp(10), 0, ui.dp(0)) })
    domainsCard.addView(ui.label(domain.blurb, ArkUi.TextRole.MUTED))
@@ -1024,6 +1024,9 @@ class MainActivity : AppCompatActivity() {
    }
    if (state.installedSources.isNotEmpty())
     domainsCard.addView(ui.label("Installed: " + state.installedSources.joinToString(", ")))
+   state.planActionLabel?.let { planAction ->
+    domainsCard.addView(ui.button(planAction, primary = !state.planReady) { navigate(ArkPage.EMERGENCY_PLAN) })
+   }
    domainsCard.addView(ui.button(domain.label + " knowledge") {
     directoryQuery = domain.directoryQuery
     directoryCategory = domain.topic

@@ -86,6 +86,64 @@ class FieldDeskTest {
   assertEquals(0, byDomain.getValue(PreparednessDomain.COMMUNICATIONS).recordedSupplies)
  }
 
+ @Test fun safetyReflectsCompletePlanEvenWithNoDocumentsOrPacks() {
+  val plan = EmergencyPlan(
+   meetingPlace = "Community hall",
+   outOfAreaContact = "Sam 0400 111 222",
+   localContact = "Alex 0400 000 000",
+   medicalNeeds = "No known needs"
+  )
+  val states = preparednessStates(emptyList(), emptyList(), plan)
+  val safety = states.first { it.domain == PreparednessDomain.SAFETY }
+  assertEquals("Emergency plan ready · 4 of 4 recorded", safety.label)
+  assertTrue(safety.planReady)
+  assertEquals("Open emergency plan", safety.planActionLabel)
+  assertEquals(0, safety.recordedSupplies)
+  assertTrue(safety.installedSources.isEmpty())
+  // Plan state belongs to Safety only, never to other domains.
+  assertEquals(null, states.first { it.domain == PreparednessDomain.WATER }.emergencyPlanStatus)
+ }
+
+ @Test fun safetyPartialPlanShowsExactCountMissingFieldsAndContinueAction() {
+  val plan = EmergencyPlan(meetingPlace = "Community hall", localContact = "Alex 0400 000 000")
+  val supplies = listOf(SupplyItem("Documents", 1.0, "items", SupplyCategory.DOCUMENTS))
+  val safety = preparednessStates(supplies, listOf("Emergency Preparedness Handbook"), plan)
+   .first { it.domain == PreparednessDomain.SAFETY }
+  assertEquals(
+   "Emergency plan started · 2 of 4 recorded · Still to record: Out-of-area contact, Medical or access needs" +
+    " · Supplies recorded · knowledge installed",
+   safety.label
+  )
+  assertFalse(safety.planReady)
+  assertEquals("Continue emergency plan", safety.planActionLabel)
+  assertEquals(listOf("Out-of-area contact", "Medical or access needs"), safety.emergencyPlanStatus?.missing)
+  assertEquals(2, safety.emergencyPlanStatus?.recordedFields)
+ }
+
+ @Test fun safetyEmptyOrNotesOnlyPlanAndSuppliesOrPacksAloneNeverClaimReady() {
+  val supplies = listOf(SupplyItem("Documents", 1.0, "items", SupplyCategory.DOCUMENTS))
+  val packs = listOf("Emergency Preparedness Handbook")
+  // Notes are optional and never count as a core field.
+  val notesOnly = preparednessStates(emptyList(), emptyList(), EmergencyPlan(evacuationNotes = "Northern route"))
+   .first { it.domain == PreparednessDomain.SAFETY }
+  assertEquals("No emergency plan yet", notesOnly.label)
+  assertFalse(notesOnly.planReady)
+  assertEquals(0, notesOnly.emergencyPlanStatus?.recordedFields)
+  assertEquals("Create emergency plan", notesOnly.planActionLabel)
+
+  val emptyWithSignals = preparednessStates(supplies, packs, EmergencyPlan())
+   .first { it.domain == PreparednessDomain.SAFETY }
+  assertEquals("No emergency plan yet · Supplies recorded · knowledge installed", emptyWithSignals.label)
+  assertFalse(emptyWithSignals.planReady)
+  assertFalse(emptyWithSignals.label.contains("Emergency plan ready"))
+
+  // Without a supplied plan, supplies/packs keep their old useful label but never mark ready.
+  val legacy = preparednessStates(supplies, packs).first { it.domain == PreparednessDomain.SAFETY }
+  assertEquals("Supplies recorded · knowledge installed", legacy.label)
+  assertFalse(legacy.planReady)
+  assertEquals(null, legacy.planActionLabel)
+ }
+
  @Test fun savedSourcesDeduplicateCapAndFilter() {
   var list = emptyList<SavedSource>()
   list = addSavedSource(list, SavedSource("Water", "WHO", "Clean water…", 100))

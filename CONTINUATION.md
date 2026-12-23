@@ -1,3 +1,18 @@
+# Phase 1D — Preparedness Safety domain reflects the saved household plan (2026-12-23)
+
+Starting HEAD: `d28faa745a723c1a4441bee789b5ff35578f37b5` on `dev/phase1d`; fetched `origin/dev/phase1d` matched at start and the working tree was clean.
+
+- IMPLEMENTED: the Preparedness Safety domain now receives the actual locally loaded emergency plan and uses `EmergencyPlanRules.status()` to show no plan, partial core-field count plus exact missing fields, or ready (4 of 4). It offers Create / Continue / Open emergency plan actions. Only Safety receives plan status; supply and installed-knowledge signals remain useful but cannot make the plan ready. Optional evacuation notes do not count toward the four required fields.
+- PRESERVED: existing additive `readiness` keys and synchronous `commit()` persistence; plan remains user-entered and device-local. No archive, source, download, model, RULESET, provenance or offline behavior changed.
+- DOCUMENTED: `docs/READINESS_MAP.md` now describes Safety-domain status/action behavior.
+- REGRESSION COVERAGE: `FieldDeskTest` covers complete plan without supplies or packs, partial count and missing fields/action, and empty or notes-only plans where supplies/packs alone cannot imply readiness. `EmergencyPlanTest` continues to cover core status and normalization.
+- MODEL PIPELINE: SubQ Savant 1.4 Free (`opencode-go/subq-savant-1.4-free`) reviewed the selected journey; focused tests passed. Muse Ember 1.1 (`opencode-go/muse-ember-1.1`) implemented the bounded slice. DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`) reviewed the actual diff and reran focused checks; no production defect found. MiniMax M3.1 Flash (`opencode-go/minimax-m3.1-flash`) completed the read-only scout. Hy4 Flash Free (`opencode/hy4-flash-free`) was unavailable because the runtime required OpenCode Go; no Hy4 Go substitution was made.
+- TESTED (builder host): `/tmp/ark-tools/gradle-8.10.2/bin/gradle :app:testDebugUnitTest --no-daemon -Pandroid.aapt2FromMavenOverride=/tmp/ark-tools/android-sdk/build-tools/35.0.0/aapt2` — BUILD SUCCESSFUL; 51 test classes, 332 tests, 0 failures, 0 errors, 1 pre-existing skipped test. Focused `FieldDeskTest` + `EmergencyPlanTest` also passed. `git diff --check` clean.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,287,944 bytes, SHA-256 `0c158e161ca23e8112826b8a97dbf4c94be267b5b20b8e979e69eecfc5cc9196`. `:app:assembleDebug` succeeded using the pinned host Gradle install because this repository has no Gradle wrapper.
+- SELF-VERIFIED: actual diff inspected; test for a complete plan was corrected to pass no installed packs, matching its assertion; confirmed existing supply-only/pack-only behavior remains non-ready and verified the built APK exists. This is not physical-device verification.
+- INDEPENDENTLY AUDITED: NO. PHYSICALLY DEVICE-VERIFIED: NO. No emulator smoke was run in this slice.
+- NEXT: make the saved household plan readable from the in-emergency surface without opening editable fields, as identified by the read-only scout; keep user data private and omit blank values.
+
 # Phase 1D — Functional alpha convergence: UI shell, emergency plan, catalogue and smoke scroll fix (2026-12-23)
 
 Starting HEAD: `d0dcf0fe0035c4aca7f86436566899eb5b582ceb` on `dev/phase1d` (live `origin/dev/phase1d` verified identical before changes; session-start working tree clean). A concurrent session had begun UI/emergency-plan edits in the same working tree during this run; those edits were preserved, reviewed, completed and verified rather than discarded.

@@ -148,10 +148,27 @@ data class PreparednessDomainState(
  val domain: PreparednessDomain,
  val recordedSupplies: Int,
  val installedSources: List<String>,
- val label: String
-)
+ val label: String,
+ // Safety only: the caller-supplied saved-plan status. Supplies and
+ // installed packs alone never populate this, so they can never imply
+ // the plan is ready.
+ val emergencyPlanStatus: EmergencyPlanStatus? = null
+) {
+ val planReady: Boolean get() = emergencyPlanStatus?.ready == true
+ /** Direct continue/open action for the Safety domain, or null when no plan state was supplied. */
+ val planActionLabel: String? get() = when {
+  emergencyPlanStatus == null -> null
+  emergencyPlanStatus.ready -> "Open emergency plan"
+  emergencyPlanStatus.recordedFields > 0 -> "Continue emergency plan"
+  else -> "Create emergency plan"
+ }
+}
 
-fun preparednessStates(supplies: List<SupplyItem>, installedPackNames: List<String>): List<PreparednessDomainState> =
+fun preparednessStates(
+ supplies: List<SupplyItem>,
+ installedPackNames: List<String>,
+ emergencyPlan: EmergencyPlan? = null
+): List<PreparednessDomainState> =
  PreparednessDomain.entries.map { domain ->
   val recorded = if (domain.supplyCategory == null) 0
    else supplies.count { it.category == domain.supplyCategory }
@@ -159,13 +176,31 @@ fun preparednessStates(supplies: List<SupplyItem>, installedPackNames: List<Stri
    val n = name.lowercase()
    domain.packKeywords.any { n.contains(it) }
   }
-  val label = when {
+  val suppliesKnowledgeLabel = when {
    recorded > 0 && sources.isNotEmpty() -> "Supplies recorded · knowledge installed"
    recorded > 0 -> "Supplies recorded · no matching knowledge pack"
    sources.isNotEmpty() -> "Knowledge installed · supplies not recorded"
-   else -> "Not recorded yet"
+   else -> null
   }
-  PreparednessDomainState(domain, recorded, sources, label)
+  // Only Safety reflects the saved emergency plan, via the existing core-field
+  // rules (optional evacuation notes never count). The supplies/knowledge
+  // segment is kept alongside so those signals stay useful without ever
+  // implying plan readiness.
+  val planStatus = if (domain == PreparednessDomain.SAFETY) {
+   emergencyPlan?.let { EmergencyPlanRules.status(it) }
+  } else null
+  val label = if (planStatus == null) {
+   suppliesKnowledgeLabel ?: "Not recorded yet"
+  } else {
+   val planLabel = when {
+    planStatus.ready -> "Emergency plan ready · ${planStatus.recordedFields} of ${planStatus.totalFields} recorded"
+    planStatus.recordedFields > 0 -> "Emergency plan started · ${planStatus.recordedFields} of ${planStatus.totalFields} recorded" +
+     " · Still to record: " + planStatus.missing.joinToString(", ")
+    else -> "No emergency plan yet"
+   }
+   listOfNotNull(planLabel, suppliesKnowledgeLabel).joinToString(" · ")
+  }
+  PreparednessDomainState(domain, recorded, sources, label, planStatus)
  }
 
 data class SavedSource(val title: String, val source: String, val text: String, val savedAt: Long)

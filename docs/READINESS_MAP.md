@@ -11,3 +11,5 @@ The engine runs locally, takes no location automatically and does not infer pers
 ## Household emergency plan (Phase 1D alpha)
 
 ARK now provides an offline household emergency plan editor under Preparedness, Emergency and Home. The user records a meeting place, out-of-area contact, local emergency contact, medical or access needs and optional evacuation notes. These fields are user-entered continuity state stored only on this device in additive `readiness` preference keys using a synchronous commit so they survive restart. ARK never fills in contacts or a meeting place, never claims the plan is ready while core fields are blank, and never includes the plan in downloads or shared packages. Purity and honest-status rules are covered by `EmergencyPlanTest`.
+
+The Preparedness Safety domain also reflects the saved plan's real core-field status and links directly to create, continue or open it. Supplies and installed knowledge remain separate signals and cannot make an emergency plan appear ready; optional evacuation notes do not count toward the four core fields.
