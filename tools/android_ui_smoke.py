@@ -36,10 +36,26 @@ def shell(*args):
 
 
 def hierarchy():
-    shell("uiautomator", "dump", "/data/local/tmp/ark-smoke.xml")
-    data = adb("exec-out", "cat", "/data/local/tmp/ark-smoke.xml")
-    (RESULTS / "last-screen.xml").write_bytes(data)
-    return ET.fromstring(data)
+    last_error = None
+    # UIAutomator can return a truncated document while Android is redrawing.
+    # Retry the dump so a transport race does not become a product failure.
+    for _ in range(5):
+        try:
+            shell("uiautomator", "dump", "/data/local/tmp/ark-smoke.xml")
+            data = adb("exec-out", "cat", "/data/local/tmp/ark-smoke.xml")
+            start = data.find(b"<?xml")
+            if start >= 0:
+                data = data[start:]
+            end = data.find(b"</hierarchy>")
+            if end >= 0:
+                data = data[:end + len(b"</hierarchy>")]
+            root = ET.fromstring(data)
+            (RESULTS / "last-screen.xml").write_bytes(data)
+            return root
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            last_error = error
+            time.sleep(0.25)
+    raise last_error
 
 
 def nodes(root, label, *, selected=None, clickable=None, package=PACKAGE, prefix=False):
@@ -342,7 +358,7 @@ def exercise():
     find("Australia", scroll=True)
     find("Emergency · call 000")
     screenshot("09e-user-profile-restored")
-    tap("Open my supplies", scroll=True, clickable=True)
+    tap("Open saved supplies", scroll=True, clickable=True)
     find("No supplies yet")
     tap("Browse common supplies", clickable=True)
     find("Search common supplies")
@@ -639,12 +655,12 @@ def model_lifecycle():
     start()
     tab("Ask ARK")
     tap("Set up offline AI", clickable=True, scroll=True)
-    find("No model installed")
+    find("Offline model status: No model installed")
     tap("Model actions", clickable=True, scroll=True)
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
     back()
-    find("No model installed", scroll=True)
+    find("Offline model status: No model installed", scroll=True)
     tap("Model actions", clickable=True, scroll=True)
     tap("Import model file", clickable=True)
     find("Show roots", package=None)
@@ -657,7 +673,7 @@ def model_lifecycle():
     else:
         raise AssertionError("Unsupported model format exposed an Import model action")
     tap("Cancel import and keep the current model unchanged", package=None, clickable=True)
-    find("No model installed", scroll=True)
+    find("Offline model status: No model installed", scroll=True)
     screenshot("15-model-import-rejected")
     shell("am", "force-stop", PACKAGE)
     stub_damaged_model()
@@ -700,7 +716,7 @@ def state_restore():
     find("Readiness overview")
     swipe(up=True)
     swipe(up=True)
-    tap("Open my supplies", scroll=True, clickable=True)
+    tap("Open saved supplies", scroll=True, clickable=True)
     find("Water", scroll=True)
     find("12 L", prefix=True, scroll=True)
     screenshot("21-state-restored-supplies")
@@ -747,3 +763,4 @@ print("Android smoke suite: " + ARGS.suite, flush=True)
 results = [run_test(name, test) for name, test in suite_tests]
 if not all(results):
     raise SystemExit("Android smoke suite failed: " + ARGS.suite)
+
