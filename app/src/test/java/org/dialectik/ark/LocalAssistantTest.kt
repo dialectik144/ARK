@@ -21,6 +21,8 @@ class LocalAssistantTest {
  @Test fun questionTokensDropFillerAndKeepDistinctMeaningfulTerms() {
   assertEquals(listOf("water","store"),QuestionRetriever.tokens("How much water should I store?"))
   assertEquals(listOf("boil","water","advisory"),QuestionRetriever.tokens("boil water advisory"))
+  assertEquals(listOf("istanbul"),QuestionRetriever.tokens("İSTANBUL"))
+  assertEquals(listOf("οσ"),QuestionRetriever.tokens("ΟΣ"))
   assertTrue(QuestionRetriever.tokens("What is it?").isEmpty())
  }
 

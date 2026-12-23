@@ -2092,13 +2092,13 @@ class MainActivity : AppCompatActivity() {
    return
   }
   val aiHeading = ui.card(body, "Offline AI", "Metadata present \u00b7 full SHA-256 verified before each use \u00b7 "+formatBytes(model.bytes)+" \u00b7 "+model.originalName+" \u00b7 SHA-256 "+model.sha256.take(12)+"…")
-  aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title. Drafts can be wrong and are not checked against source claims."))
+   aiHeading.addView(ui.label("The local model drafts responses from article excerpts found by title or path and, when an index is available, article text. Drafts can be wrong and are not checked against source claims."))
   modelPreference()?.let { aiHeading.addView(ui.label("Selected priority: " + modelPreferenceLabel(it) + " (choice made in offline setup).", ArkUi.TextRole.MUTED)) }
   val question = ui.field("Ask a question", lastDraftQuestion)
   body.addView(question)
   if (ready.isNotEmpty()) {
    body.addView(ui.label("Suggested from your library", ArkUi.TextRole.SECTION))
-   val suggest = ui.card(body, "Start with a pack", "Ask about an installed pack \u2014 ARK retrieves excerpts by matching article titles.")
+   val suggest = ui.card(body, "Start with a pack", "Ask about an installed pack \u2014 ARK retrieves excerpts by article title or path, and by article text when an article-text index is present.")
    ready.take(4).forEach { pack ->
     suggest.addView(ui.button("Ask about " + pack.optString("name").take(56)) {
      question.setText(pack.optString("name")); question.setSelection(question.text.length)
@@ -2162,7 +2162,7 @@ class MainActivity : AppCompatActivity() {
   val text = ui.answerBlock(card,draft.answer)
   text.setPadding(0,0,0,0)
   if (draft.retrieval.excerpts.isEmpty()) {
-   val note = if (draft.retrieval.unavailable.isEmpty()) "No library article titles matched this question, so this draft uses model knowledge only."
+    val note = if (draft.retrieval.unavailable.isEmpty()) "No library excerpts matched this question, so this draft uses model knowledge only."
     else "No matching library excerpts could be read, so this draft uses model knowledge only."
    card.addView(ui.label(note,ArkUi.TextRole.MUTED))
   } else {
@@ -2170,6 +2170,7 @@ class MainActivity : AppCompatActivity() {
    draft.retrieval.excerpts.forEach { excerpt ->
     val excerptCard = ui.card(card,excerpt.articleTitle.ifBlank { excerpt.source.documentId },excerpt.source.packageId)
     val preview = excerpt.text.takeUnicodeScalars(420)
+     if (excerpt.foundViaBodyIndex) excerptCard.addView(ui.label("Found via article-text index; the excerpt below is read from the article itself.", ArkUi.TextRole.MUTED))
     excerptCard.addView(ui.label(if (preview.length<excerpt.text.length) preview+"…" else preview))
     excerptCard.addView(ui.button("View source") {
      showDetails("Source details",sourceDetails(excerpt.source)+"\n\n"+excerpt.text)
@@ -2186,7 +2187,14 @@ class MainActivity : AppCompatActivity() {
     })
    }
   }
-  if (draft.retrieval.unavailable.isNotEmpty()) {
+  val bodyStatuses = draft.retrieval.archiveBodyIndexStatuses
+    if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.UNAVAILABLE }) {
+     card.addView(ui.label("Article-text index unavailable for some packs; title/path excerpts are unaffected.", ArkUi.TextRole.MUTED))
+    }
+    if (bodyStatuses.any { it.second == QuestionBodyIndexStatus.TRUNCATED }) {
+     card.addView(ui.label("Article-text index results truncated at the per-pack limit; more matches may exist beyond the shown prefix.", ArkUi.TextRole.MUTED))
+    }
+   if (draft.retrieval.unavailable.isNotEmpty()) {
    card.addView(ui.button("Show unreadable packs") { showDetails("Unreadable packs",draft.retrieval.unavailable.joinToString("\n")) })
   }
  }
@@ -2766,7 +2774,7 @@ class MainActivity : AppCompatActivity() {
     val retrieval = QuestionRetriever.retrieve(question,archives.mapIndexed { index,archive ->
      QuestionArchive(archive.optString("name","Archive "+(index+1))) { fullQuery,terms ->
       withInstalledArchive(archive) { source,header,packageId ->
-       QuestionRetriever.searchArchive(source,header,packageId,source.fingerprint.sha256,fullQuery,terms,3,::titleListingProgress)
+       QuestionRetriever.searchArchive(source,header,packageId,source.fingerprint.sha256,fullQuery,terms,3,::titleListingProgress,boundArchive=source,bodyIndexRoot=filesDir)
       }
      }
     })
