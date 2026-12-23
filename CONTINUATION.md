@@ -1,3 +1,55 @@
+# Repository context alignment — 2026-12-24
+
+This checkpoint records a documentation-only reconciliation across the repository. No production code,
+tests or APK were changed in this pass.
+
+## What was aligned
+
+- `README.md` is now the compact onboarding entry point with the North Star, connected system journey,
+  document authority order, current implementation boundary and development rules.
+- `docs/ARK_PRODUCT_BIBLE.md` now states the connected knowledge/intelligence/action product contract,
+  resolves the Wikipedia/specialist/regional catalogue distinction and makes source authority explicit.
+- `docs/ARCHITECTURE_NORTH_STAR.md` now maps its conceptual layers to the five operational planes and
+  points implementation decisions to the canonical mechanics contract.
+- `docs/PHASE_1D_ACCEPTANCE.md` now distinguishes the documented host/APK checkpoint from the
+  still-unproven smoke, update, model-acquisition and physical-device gates.
+- `docs/PRODUCT_EXPERIENCE.md` now records the reference-app quality bar: Survival: Offline Field
+  Guide, Kiwix, Survival Manual and PocketPal AI, without copying their branding, assets or code.
+- `docs/LOCAL_INTELLIGENCE.md` and `docs/PROVENANCE_AND_INTELLIGENCE.md` now state that candidate
+  indexing is not semantic evidence and that local model output is not source authority.
+- `docs/SOURCE_CATALOGUE.md` now defines a survival-first relevance policy; generic time-sensitive
+  feeds such as food recalls are optional, not the default offline corpus.
+- `docs/READINESS_MAP.md` now defines the explicit handoff from installed evidence to user-confirmed
+  preparedness action.
+- `AGENTS.md` and `docs/DEVELOPMENT_CONTROL.md` now route every agent to one mechanics owner, one
+  roadmap owner and one live-evidence owner, preventing competing specifications.
+- `docs/ARK_MECHANICS_SPEC.md`, `docs/ARK_ROADMAP.md` and `docs/ARK_CONTEXT_INDEX.md` remain the
+  canonical detailed mechanics, sequence and navigation references updated earlier in this run.
+
+## Evidence boundary
+
+The latest documented production-code baseline is
+`3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`. Later commits in this documentation pass are
+documentation-only. The latest documented host result is 495 tests with one pre-existing skip and a
+successful debug APK build, but Phase 1D is not green until the acceptance contract's exact-SHA smoke,
+stable-signature update, offline-model, model-authority and Motorola Edge 60 Fusion gates have evidence.
+
+## Next implementation slice
+
+After Phase 1D acceptance is genuinely closed, implement exactly one grounded knowledge-to-action
+vertical slice through existing production boundaries:
+
+`verified installed source → deterministic retrieval → bounded local draft → visible citation/Reader
+entry → user-confirmed preparedness action → updated readiness state`
+
+Do not start with arbitrary scenario-specific handlers, broad catalogue expansion, cloud dependence,
+fake verification, unsupported checked answers or a cosmetic card reskin.
+
+The latest pre-checkpoint documentation commit was `6ab2db48c690792f79d695b437e4c7ee9d9220be`;
+the commit containing this checkpoint is the new source of truth for the branch head.
+
+---
+
 # Canonical mechanics reconciliation (documentation-only, 2026-12-24)
 
 - BASELINE: remote branch dev/phase1d at 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf.
