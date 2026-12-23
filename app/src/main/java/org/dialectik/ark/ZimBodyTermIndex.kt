@@ -355,7 +355,8 @@ internal object ZimBodyTermIndexStore {
         bound: BoundZimArchive,
         packageId: String,
         limits: ZimBodyIndexLimits = ZimBodyIndexLimits(),
-        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        onProgress: (ZimBodyScanProgress) -> Unit = {}
     ): ZimBodyIndexBuildResult {
         val source = bound
         val header = try {
@@ -398,7 +399,7 @@ internal object ZimBodyTermIndexStore {
         var documents = 0L
         val scanSummary: ZimBodyScanSummary
         try {
-            scanSummary = ZimBodyScan.scan(source, header, packageId, sha256, budget) { read ->
+            scanSummary = ZimBodyScan.scan(source, header, packageId, sha256, budget, onProgress) { read ->
                 if (read.sourceRef.packageId != packageId || read.sourceRef.revision != sha256) {
                     throw IllegalStateException("Body scan delivered a different archive identity.")
                 }

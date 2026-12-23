@@ -2,6 +2,7 @@ package org.dialectik.ark
 
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -308,6 +309,70 @@ class ZimBodyTermIndexTest {
         assertEquals(
             ZimBodyIndexLookup.Hits(listOf("second")),
             ZimBodyTermIndexStore.lookup(root, "kiwix.test", secondBound.fingerprint.sha256, secondBound.fingerprint.bytes, "beta")
+        )
+    }
+
+    @Test fun buildProgressIsMonotonicBoundedAndOtherArchiveReplacesCacheIdentity() {
+        val first = fixture("first" to "alpha")
+        val second = fixture("second" to "beta", "third" to "beta gamma")
+        val firstBound = boundFor(first.data)
+        val secondBound = boundFor(second.data)
+        val root = storage.newFolder("progress-replacement")
+        published(build(root, firstBound))
+
+        val snapshots = mutableListOf<ZimBodyScanProgress>()
+        val result = published(build(root, secondBound, onProgress = { snapshots.add(it) }))
+        assertTrue(snapshots.isNotEmpty())
+        assertTrue(snapshots.size <= snapshots.last().totalEntries.toInt())
+        for (index in 1 until snapshots.size) {
+            val previous = snapshots[index - 1]
+            val current = snapshots[index]
+            assertTrue(current.entriesScanned >= previous.entriesScanned)
+            assertTrue(current.contentBlobsVisited >= previous.contentBlobsVisited)
+            assertTrue(current.compressedBytesCharged >= previous.compressedBytesCharged)
+            assertTrue(current.decompressedBytesCharged >= previous.decompressedBytesCharged)
+        }
+        val last = snapshots.last()
+        assertEquals(result.scanSummary.entriesScanned, last.entriesScanned)
+        assertEquals(result.scanSummary.contentBlobsVisited, last.contentBlobsVisited)
+        assertEquals(result.scanSummary.compressedBytesCharged, last.compressedBytesCharged)
+        assertEquals(result.scanSummary.decompressedBytesCharged, last.decompressedBytesCharged)
+
+        // The single cache now binds only the second archive; the first is stale.
+        assertEquals(
+            ZimBodyIndexUnavailableReason.KEY_MISMATCH,
+            (ZimBodyTermIndexStore.load(
+                root, "kiwix.test", firstBound.fingerprint.sha256, firstBound.fingerprint.bytes
+            ) as ZimBodyIndexLoadResult.Unavailable).reason
+        )
+        assertEquals(
+            ZimBodyIndexLookup.Hits(listOf("second", "third")),
+            ZimBodyTermIndexStore.lookup(root, "kiwix.test", secondBound.fingerprint.sha256, secondBound.fingerprint.bytes, "beta")
+        )
+    }
+
+    @Test fun progressCallbackCancellationPreservesPreviousCompleteIndex() {
+        val fixture = fixture("hello" to "hello world", "water" to "water world")
+        val bound = boundFor(fixture.data)
+        val root = storage.newFolder("progress-cancelled-rebuild")
+        published(build(root, bound))
+        val before = indexFile(root).readBytes()
+
+        val cancelled = AtomicBoolean(false)
+        val snapshots = mutableListOf<ZimBodyScanProgress>()
+        val result = build(
+            root, bound,
+            isCancelled = { cancelled.get() },
+            onProgress = { snapshots.add(it); cancelled.set(true) }
+        )
+        assertEquals(
+            ZimBodyIndexBuildResult.Unavailable(ZimBodyIndexUnavailableReason.CANCELLED), result
+        )
+        assertTrue(snapshots.isNotEmpty())
+        assertTrue(before.contentEquals(indexFile(root).readBytes()))
+        assertEquals(
+            ZimBodyIndexLookup.Hits(listOf("hello")),
+            ZimBodyTermIndexStore.lookup(root, "kiwix.test", bound.fingerprint.sha256, bound.fingerprint.bytes, "hello")
         )
     }
 
@@ -636,9 +701,10 @@ class ZimBodyTermIndexTest {
         bound: BoundZimArchive,
         packageId: String = "kiwix.test",
         limits: ZimBodyIndexLimits = ZimBodyIndexLimits(),
-        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        onProgress: (ZimBodyScanProgress) -> Unit = {}
     ): ZimBodyIndexBuildResult = ZimBodyTermIndexStore.buildAndPublish(
-        root, bound, packageId, limits, isCancelled
+        root, bound, packageId, limits, isCancelled, onProgress
     )
 
     private fun source(data: ByteArray) = RandomAccessSource { position, destination ->

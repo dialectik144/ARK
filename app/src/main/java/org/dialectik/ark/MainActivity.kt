@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity() {
  private var directoryCategory: KnowledgeTopic? = null
  private var supplyQuery = ""
  @Volatile private var cancelVerification = false
+ @Volatile private var bodyTermIndexToken: java.util.concurrent.atomic.AtomicBoolean? = null
  private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
   if (uri != null && !busy) inspect(uri)
  }
@@ -1052,6 +1053,12 @@ class MainActivity : AppCompatActivity() {
   fun act(action: () -> Unit) { dialog.dismiss(); if (!busy) action() }
   if (state == PackAccessState.READY)
    container.addView(ui.button("Open reader", primary = true) { act { openReader(archive) } })
+  if (BodyTermIndexBuildPresenter.isEligible(state)) {
+   container.addView(ui.label(BodyTermIndexBuildPresenter.DISCLOSURE, ArkUi.TextRole.MUTED))
+   container.addView(ui.button(BodyTermIndexBuildPresenter.ACTION_LABEL) { act { buildBodyTermIndex(archive) } })
+  } else {
+   container.addView(ui.label(BodyTermIndexBuildPresenter.NOT_ELIGIBLE_TEXT, ArkUi.TextRole.MUTED))
+  }
   container.addView(ui.button("Check access") { act { checkAccess(archive) } })
   container.addView(ui.button("Browse entries") { act { previewEntries(archive) } })
   container.addView(ui.button("View original source") { act { readFirstEntry(archive, originalOnly = true) } })
@@ -3160,22 +3167,30 @@ class MainActivity : AppCompatActivity() {
    ?.takeIf { archive.optBoolean("managed",false) && it.isFile }
   val openUri=if(local!=null) Uri.fromFile(local) else uri
   val fingerprint=ArchiveFingerprint(bytes,hash)
-  return SafRandomAccessSource(contentResolver,openUri).use { source ->
-   withVerifiedArchive(filesDir,source,fingerprint,::archiveScanProgress) { bound ->
-    read(bound,bound.header,packageId)
+   return SafRandomAccessSource(contentResolver,openUri).use { source ->
+    val activeBodyIndexToken = bodyTermIndexToken
+    withVerifiedArchive(filesDir,source,fingerprint,{ position,total ->
+     archiveScanProgress(position,total,activeBodyIndexToken)
+    }) { bound ->
+     read(bound,bound.header,packageId)
+    }
    }
   }
- }
 
- private var lastArchiveProgressAt=0L
- private fun archiveScanProgress(position:Long,total:Long):Boolean {
-  val now=android.os.SystemClock.elapsedRealtime()
-  if(position>0 && now-lastArchiveProgressAt<500) return !Thread.currentThread().isInterrupted
-  lastArchiveProgressAt=now
-  runOnUiThread {
-   if(!isDestroyed) status.text="Verifying knowledge content: "+formatBytes(position)+
-    (if(total>0) " of "+formatBytes(total) else "")+"…"
-  }
+  private var lastArchiveProgressAt=0L
+  private fun archiveScanProgress(
+   position:Long,
+   total:Long,
+   activeBodyIndexToken:java.util.concurrent.atomic.AtomicBoolean?=null
+  ):Boolean {
+   if (activeBodyIndexToken?.get()==true || bodyTermIndexToken?.get()==true) return false
+   val now=android.os.SystemClock.elapsedRealtime()
+   if(position>0 && now-lastArchiveProgressAt<500) return !Thread.currentThread().isInterrupted
+   lastArchiveProgressAt=now
+   runOnUiThread {
+    if(!isDestroyed && activeBodyIndexToken?.get()!=true) status.text="Verifying knowledge content: "+formatBytes(position)+
+     (if(total>0) " of "+formatBytes(total) else "")+"…"
+   }
   return !Thread.currentThread().isInterrupted
  }
  private var lastListingProgressAt=0L
@@ -3185,6 +3200,77 @@ class MainActivity : AppCompatActivity() {
   lastListingProgressAt=now
   runOnUiThread {
    if(!isDestroyed) status.text="Reading title index: "+formatBytes(read)+" decompressed…"
+  }
+ }
+ private fun buildBodyTermIndex(archive: JSONObject) {
+  if (busy) return
+  busy = true
+  val token = java.util.concurrent.atomic.AtomicBoolean(false)
+  bodyTermIndexToken = token
+  status.text = "Building body-term index\u2026"
+  val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+   .setTitle(BodyTermIndexBuildPresenter.ACTION_LABEL)
+   .setMessage(BodyTermIndexBuildPresenter.DISCLOSURE + "\n\nStarting\u2026")
+   .setCancelable(false).setNegativeButton("Cancel", null).create()
+  dialog.show()
+  dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener { button ->
+   token.set(true)
+   status.text = "Cancellation requested\u2026"
+   dialog.setMessage("Cancellation requested. Any previous complete index will be kept.")
+   button.isEnabled = false
+  }
+  worker.execute {
+   var lastProgressAt = 0L
+   val result = runCatching {
+    withInstalledArchive(archive) { bound, _, packageId ->
+     ZimBodyTermIndexStore.buildAndPublish(
+      filesDir, bound, packageId,
+      isCancelled = { token.get() || Thread.currentThread().isInterrupted },
+      onProgress = { progress ->
+       val now = android.os.SystemClock.elapsedRealtime()
+       if (now - lastProgressAt >= 500) {
+        lastProgressAt = now
+        val text = BodyTermIndexBuildPresenter.progressText(progress) { formatBytes(it) }
+        runOnUiThread {
+         if (!isDestroyed && !token.get() && dialog.isShowing) {
+          status.text = text
+          dialog.setMessage(text)
+         }
+        }
+       }
+      }
+     )
+    }
+   }
+   runOnUiThread {
+    if (!isDestroyed) {
+     dialog.dismiss()
+     if (bodyTermIndexToken === token) bodyTermIndexToken = null
+     busy = false
+     val unavailable = result.getOrNull() as? ZimBodyIndexBuildResult.Unavailable
+     val published = result.getOrNull() as? ZimBodyIndexBuildResult.Published
+     val outcome = BodyTermIndexBuildPresenter.outcome(result, token.get())
+     val details = when {
+      published != null ->
+       "Scanned " + published.scanSummary.entriesScanned + " entries and " +
+        published.scanSummary.contentBlobsVisited + " articles (" +
+        formatBytes(published.scanSummary.decompressedBytesCharged) + " decompressed, " +
+        formatBytes(published.scanSummary.compressedBytesCharged) + " compressed charged). Stored " +
+        published.index.termCount + " terms and " + published.index.postingCount + " postings (" +
+        formatBytes(published.index.serializedBytes) +
+        ") as a derived term-to-path cache in app-private storage. No body text is stored. " +
+        "Building an index for another pack replaces this cache. The pack file is unchanged."
+       unavailable != null ->
+        "Reason: " + unavailable.reason +
+         (unavailable.detail?.let { " (" + it + ")" } ?: "") +
+         ". The index was not published; any previous complete index was kept. This outcome does not confirm the pack's current accessibility."
+       else ->
+        (result.exceptionOrNull()?.message ?: "The bound pack could not be opened.") +
+         " No index was confirmed published. This outcome does not confirm the pack's current accessibility; use Check access to verify it."
+     }
+     report(BodyTermIndexBuildPresenter.statusText(outcome, unavailable?.reason), details)
+    }
+   }
   }
  }
  private fun checkAccess(archive:JSONObject) {
@@ -3386,6 +3472,6 @@ class MainActivity : AppCompatActivity() {
   if(!busy && (page==ArkPage.SETUP || page==ArkPage.HOME || page==ArkPage.LIBRARY || page==ArkPage.ACQUIRE)) render()
  }
 
- override fun onDestroy() { cancelVerification=true; worker.shutdownNow(); super.onDestroy() }
+ override fun onDestroy() { cancelVerification=true; bodyTermIndexToken?.set(true); worker.shutdownNow(); super.onDestroy() }
 }
 

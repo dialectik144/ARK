@@ -115,6 +115,21 @@ data class ZimBodyScanSummary(
 )
 
 /**
+ * Bounded progress snapshot for a running [ZimBodyScan]: charged-work
+ * counters only, never entry or body content. [totalEntries] is the header's
+ * known entry count. Snapshots are monotonic non-decreasing and at most one
+ * is emitted per directory entry processed, so callback count is bounded by
+ * the entry budget the caller supplied.
+ */
+data class ZimBodyScanProgress(
+    val entriesScanned:Long,
+    val contentBlobsVisited:Long,
+    val compressedBytesCharged:Long,
+    val decompressedBytesCharged:Long,
+    val totalEntries:Long
+)
+
+/**
  * The body-reading seam for a future body index: one bounded pass over the
  * directory that delivers each content blob to [visit] exactly once, in
  * entry order, or fails deterministically. It builds and caches no index,
@@ -135,19 +150,31 @@ object ZimBodyScan {
         packageId:String,
         revision:String,
         budget:ZimBodyScanBudget,
+        onProgress:(ZimBodyScanProgress)->Unit={},
         visit:(ZimBlobRead)->Unit
     ):ZimBodyScanSummary {
+        fun progress(visited:Long)=ZimBodyScanProgress(
+            budget.entriesCharged,
+            visited,
+            budget.compressedBytesCharged,
+            budget.decompressedBytesCharged,
+            header.entries
+        )
         var visited=0L
         for(index in 0 until header.entries) {
             budget.reserveEntry()
             val entry=ZimDirectory.readEntry(source,header,index)
-            if(entry.kind!=ZimEntryKind.CONTENT) continue
+            if(entry.kind!=ZimEntryKind.CONTENT) {
+                onProgress(progress(visited))
+                continue
+            }
             val read=ZimCluster.readBlobWithProvenance(
                 source,header,entry,packageId,revision,budget=budget
             )
             budget.checkActive()
             visit(read)
             visited++
+            onProgress(progress(visited))
         }
         return ZimBodyScanSummary(
             budget.entriesCharged,

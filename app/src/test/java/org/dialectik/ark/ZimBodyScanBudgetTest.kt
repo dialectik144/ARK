@@ -225,6 +225,45 @@ class ZimBodyScanBudgetTest {
         assertEquals(1L,budget.entriesCharged)
     }
 
+    @Test fun scanProgressIsMonotonicBoundedAndMatchesSummary() {
+        val data=twoEntryArchive()
+        val snapshots=mutableListOf<ZimBodyScanProgress>()
+        val summary=ZimBodyScan.scan(
+            source(data),parsedHeader(data),"kiwix.test","sha256:test",budget(),
+            onProgress={ snapshots.add(it) }
+        ) { }
+        // At most one snapshot per directory entry, carrying charged counters only.
+        assertTrue(snapshots.size in 1..2)
+        assertEquals(2L,snapshots.last().totalEntries)
+        for (index in 1 until snapshots.size) {
+            val previous=snapshots[index-1]
+            val current=snapshots[index]
+            assertTrue(current.entriesScanned>=previous.entriesScanned)
+            assertTrue(current.contentBlobsVisited>=previous.contentBlobsVisited)
+            assertTrue(current.compressedBytesCharged>=previous.compressedBytesCharged)
+            assertTrue(current.decompressedBytesCharged>=previous.decompressedBytesCharged)
+        }
+        val last=snapshots.last()
+        assertEquals(summary.entriesScanned,last.entriesScanned)
+        assertEquals(summary.contentBlobsVisited,last.contentBlobsVisited)
+        assertEquals(summary.compressedBytesCharged,last.compressedBytesCharged)
+        assertEquals(summary.decompressedBytesCharged,last.decompressedBytesCharged)
+        assertTrue(snapshots.all { it.entriesScanned<=it.totalEntries })
+    }
+
+    @Test fun scanProgressCallbackCancellationStopsBeforeNextEntry() {
+        val data=twoEntryArchive()
+        val cancelled=AtomicBoolean(false)
+        val texts=mutableListOf<String>()
+        assertThrows(ZimBodyScanCancelledException::class.java) {
+            ZimBodyScan.scan(
+                source(data),parsedHeader(data),"kiwix.test","sha256:test",budget(cancelled=cancelled),
+                onProgress={ if(it.entriesScanned>=1L) cancelled.set(true) }
+            ) { texts.add(String(it.bytes)) }
+        }
+        assertEquals(listOf("hello"),texts)
+    }
+
     @Test fun scanThroughBoundArchivePreservesExactFingerprintSha() {
         val data=twoEntryArchive()
         val expectedSha=MessageDigest.getInstance("SHA-256").digest(data)
