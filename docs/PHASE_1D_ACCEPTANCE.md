@@ -1,7 +1,19 @@
 # Phase 1D acceptance contract
 
 Status: release gate, not a claim that the gate has passed.
-Baseline noted during curation: dev/phase1d at 4571a89ad6b703c9a9409ebdef0ae895fa7042ae. Always verify the live branch before using this snapshot.
+
+The latest documented production-code baseline during the current mechanics reconciliation is
+`3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. The branch may contain later documentation-only
+commits. Always verify the live branch and exact CI SHA before treating any result as current.
+
+## Current gate position
+
+The repository has a documented host-test/APK checkpoint, but that is not acceptance evidence by
+itself. The latest continuation record reports 495 host tests with one pre-existing skip and a
+successful debug build; exact-SHA Android smoke, stable-signature update testing, offline-model
+acquisition, and Motorola Edge 60 Fusion acceptance remain separate gates. Documentation changes
+cannot satisfy any of those gates. Keep this status visible until the named evidence exists.
+
 
 ## Evidence labels
 

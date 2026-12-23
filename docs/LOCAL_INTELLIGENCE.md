@@ -1,5 +1,17 @@
 # Optional local intelligence
 
+
+## Mechanics ownership — reconciled 2026-12-24
+
+The complete Ask ARK pipeline and model lifecycle are specified in
+[ARK_MECHANICS_SPEC.md](ARK_MECHANICS_SPEC.md). This document owns the local-intelligence boundary:
+models are optional synthesis tools, never source authority. In the current alpha, title/path
+retrieval and body-index candidates are useful discovery aids but are not semantic retrieval and do
+not by themselves justify a grounded or checked answer. A model being installed or passing a local
+integrity check also does not prove physical-device acceptance, medical correctness or source
+authority. Keep those distinctions visible in UI, tests and continuation evidence.
+
+
 ARK's deterministic core remains primary and useful without a model. A future local assistant is an opt-in synthesis layer, not a knowledge authority.
 
 ## Device fit

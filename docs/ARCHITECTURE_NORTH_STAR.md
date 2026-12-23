@@ -1,6 +1,35 @@
 # ARK Constitution / Architecture North Star v1.0
 
-Status: living architecture direction, provisionally v1.0.
+Status: living architecture direction, reconciled 2026-12-24; provisionally v1.0.
+
+## Reconciliation addendum — operational mechanics anchor
+
+This constitution remains the durable architectural direction. The cross-system implementation contract
+is now [docs/ARK_MECHANICS_SPEC.md](ARK_MECHANICS_SPEC.md); the execution sequence is
+[docs/ARK_ROADMAP.md](ARK_ROADMAP.md); and observed implementation/device evidence is owned by
+[../CONTINUATION.md](../CONTINUATION.md). Those documents must agree with this constitution, but
+they serve different purposes and should not be collapsed into another speculative architecture rewrite.
+
+The conceptual layers below map to five operational planes:
+
+| Constitutional responsibility | Operational plane | Current responsibility |
+|---|---|---|
+| Experience | Presentation | Field Desk, Preparedness, Library, Reader, Search, Ask ARK and transparent states |
+| Situation / continuity orchestration | Control + Action | profile, region, household plan, supplies, user-confirmed actions |
+| Knowledge Engine | Knowledge | catalogue, acquisition, verification, installed corpus and index |
+| Intelligence Engine | Intelligence | deterministic retrieval plus optional bounded local synthesis |
+| Trust / provenance | Cross-cutting invariant | claim origin, source identity, verification, uncertainty and RULESET boundaries |
+
+The target data flow is:
+
+`user/region context → source selection → acquisition → verification → installation → indexing → retrieval → bounded model context → labelled draft → provenance/uncertainty → user-confirmed action`
+
+This is a target contract, not a claim that every transition is complete. At the current production-code
+baseline `3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`, the body-text index is only a candidate-retrieval
+aid, local model output is unverified unless a validated authority path exists, and Phase 1D release gates
+remain authoritative. Do not refactor the architecture merely to make the diagram look complete: finish
+the release gates, then implement one evidence-to-action vertical slice through the existing boundaries.
+
 
 This document records ARK's identity and long-term architectural invariants. It guides future work; it does not override the execution contract in `AGENTS.md`, the evidence boundary in `docs/PROVENANCE_AND_INTELLIGENCE.md`, the ZIM reader boundary in `docs/NATIVE_ACCESS.md`, or development-control policy in `docs/DEVELOPMENT_CONTROL.md`. It describes responsibilities and direction, not mandatory Kotlin classes, modules or directory structure.
 

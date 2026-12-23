@@ -10,7 +10,79 @@
 - CONTRIBUTIONS: Hy4 Flash Free scout confirmed current Ask ARK retrieval/source contracts and also noted an independent bounded-attempt concern (not in this slice). SubQ Savant 1.4 Free QA reviewed no-evidence states and risks. Muse Ember 1.1 implemented the initial gate/UI/tests/docs. DeepSeek V4.1 Flash review identified the missing-index false read-failure blocker; Luna corrected it and requested a focused independent follow-up.
 - CONFIDENCE: IMPLEMENTED and TESTED; builder diff/test self-verification complete. INDEPENDENTLY AUDITED: focused DeepSeek V4.1 Flash follow-up passed the missing-index correction; two minor presentation/test-copy notes were corrected (pack action copy no longer implies a pack list below; candidate-hit outcome is displayed and the test rejects unreadability phrasing). PHYSICALLY DEVICE-VERIFIED: NO (`adb` unavailable); no emulator/physical flow claimed.
 - CHANGED FILES: `app/src/main/java/org/dialectik/ark/LocalAssistant.kt`, `MainActivity.kt`; `app/src/test/java/org/dialectik/ark/LocalAssistantTest.kt`, `QuestionBodyIndexTest.kt`; `docs/LOCAL_INTELLIGENCE.md`, `docs/ARK_MECHANICS_SPEC.md`, `docs/DEVELOPMENT_CONTROL.md`; this checkpoint.
-- NEXT: commit this evidence-backed continuation update and push both commits normally to `dev/phase1d` if credentials permit. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
+- REMOTE UPDATE: after the initial push attempt, `origin/dev/phase1d` advanced from `3f1ec91` to `037ee36e2fe94f737ab378a1280185faf63526f2` with documentation-only context/mechanics alignment commits. The incoming product contracts and routing changes are preserved below and in their owning docs; this implementation checkpoint is reconciled with them. No force-push or reset used.
+- NEXT: finish the safe merge, verify the integrated branch and push normally to `dev/phase1d`. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
+
+# Repository context alignment — 2026-12-24
+
+This checkpoint records a documentation-only reconciliation across the repository. No production code,
+tests or APK were changed in this pass.
+
+## What was aligned
+
+- `README.md` is now the compact onboarding entry point with the North Star, connected system journey,
+  document authority order, current implementation boundary and development rules.
+- `docs/ARK_PRODUCT_BIBLE.md` now states the connected knowledge/intelligence/action product contract,
+  resolves the Wikipedia/specialist/regional catalogue distinction and makes source authority explicit.
+- `docs/ARCHITECTURE_NORTH_STAR.md` now maps its conceptual layers to the five operational planes and
+  points implementation decisions to the canonical mechanics contract.
+- `docs/PHASE_1D_ACCEPTANCE.md` now distinguishes the documented host/APK checkpoint from the
+  still-unproven smoke, update, model-acquisition and physical-device gates.
+- `docs/PRODUCT_EXPERIENCE.md` now records the reference-app quality bar: Survival: Offline Field
+  Guide, Kiwix, Survival Manual and PocketPal AI, without copying their branding, assets or code.
+- `docs/LOCAL_INTELLIGENCE.md` and `docs/PROVENANCE_AND_INTELLIGENCE.md` now state that candidate
+  indexing is not semantic evidence and that local model output is not source authority.
+- `docs/SOURCE_CATALOGUE.md` now defines a survival-first relevance policy; generic time-sensitive
+  feeds such as food recalls are optional, not the default offline corpus.
+- `docs/READINESS_MAP.md` now defines the explicit handoff from installed evidence to user-confirmed
+  preparedness action.
+- `AGENTS.md` and `docs/DEVELOPMENT_CONTROL.md` now route every agent to one mechanics owner, one
+  roadmap owner and one live-evidence owner, preventing competing specifications.
+- `docs/ARK_MECHANICS_SPEC.md`, `docs/ARK_ROADMAP.md` and `docs/ARK_CONTEXT_INDEX.md` remain the
+  canonical detailed mechanics, sequence and navigation references updated earlier in this run.
+
+## Evidence boundary
+
+The latest documented production-code baseline is
+`3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`. Later commits in this documentation pass are
+documentation-only. The latest documented host result is 495 tests with one pre-existing skip and a
+successful debug APK build, but Phase 1D is not green until the acceptance contract's exact-SHA smoke,
+stable-signature update, offline-model, model-authority and Motorola Edge 60 Fusion gates have evidence.
+
+## Next implementation slice
+
+After Phase 1D acceptance is genuinely closed, implement exactly one grounded knowledge-to-action
+vertical slice through existing production boundaries:
+
+`verified installed source → deterministic retrieval → bounded local draft → visible citation/Reader
+entry → user-confirmed preparedness action → updated readiness state`
+
+Do not start with arbitrary scenario-specific handlers, broad catalogue expansion, cloud dependence,
+fake verification, unsupported checked answers or a cosmetic card reskin.
+
+The latest pre-checkpoint documentation commit was `6ab2db48c690792f79d695b437e4c7ee9d9220be`;
+the commit containing this checkpoint is the new source of truth for the branch head.
+
+---
+
+# Canonical mechanics reconciliation (documentation-only, 2026-12-24)
+
+- BASELINE: remote branch dev/phase1d at 3f1ec917b9af97dbd093ad6da5e064efdc04cfaf.
+- PURPOSE: reconcile the product north star, current implementation evidence and future mechanics into one canonical cross-system reference.
+- UPDATED: docs/ARK_MECHANICS_SPEC.md now defines the evidence/provenance graph, domain contracts, knowledge/model/index/action state machines, retrieval and bounded local-AI pipeline, profile/region relevance, failure recovery, UI mechanics and acceptance criteria.
+- CONFLICTS RESOLVED:
+  - Phase 1D release gates remain NOW; the mechanics contract does not authorise skipping exact-SHA smoke, signed update, offline-model, regression or Motorola acceptance.
+  - Wikipedia is the broad foundation, not the only source and not automatically installed or authoritative for every domain.
+  - Derived body-term indexes are bounded candidate generators; they are not source evidence, semantic retrieval or citations.
+  - Local model output remains an unverified draft unless the genuine edition-matched RULESET authority path passes.
+  - Snake-bite, outage, water, plant and similar scenarios are generic validation domains, not hardcoded product features.
+  - Export/restore remains important but is no longer treated as the only next product slice; the first post-Phase-1D slice is the reusable grounded knowledge-to-action loop.
+- UPDATED: docs/ARK_CONTEXT_INDEX.md now routes agents to the reconciled mechanics contract and records the current branch baseline.
+- UPDATED: docs/ARK_ROADMAP.md now separates release-critical Phase 1D work from the post-Phase-1D grounded knowledge-to-action sequence.
+- VERIFICATION: documentation-only change. No production code, tests or APK were modified by this update. Existing host-test and APK evidence remains as previously recorded and is not promoted to device acceptance.
+- NEXT: finish Phase 1D acceptance gates first; then implement one complete verified-source → retrieval → bounded draft → citation/Reader → user-confirmed action vertical slice.
+
+---
 
 # Explicit per-pack body-term index build trigger (uncommitted working-tree slice, 2026-12-23)
 

@@ -11,6 +11,10 @@ This is the canonical development-control policy. It coordinates existing archit
 | Current ZIM decompression architecture | `docs/NATIVE_ACCESS.md` |
 | Other subsystem architecture | relevant `docs/*.md`; historical charter only when current docs are insufficient |
 | Current verified/confidence state | `CONTINUATION.md` |
+| Cross-system product mechanics and state transitions | `docs/ARK_MECHANICS_SPEC.md` |
+| Product intent and long-term architecture | `docs/ARK_PRODUCT_BIBLE.md`; `docs/ARCHITECTURE_NORTH_STAR.md` |
+| Implementation sequence and deferred scope | `docs/ARK_ROADMAP.md` |
+| Phase 1D release gates | `docs/PHASE_1D_ACCEPTANCE.md` |
 | Development workflow, risk, verification and completion policy | this file |
 | Architectural decisions/rationale not already owned by a subsystem doc | Decision register in this file |
 | Reusable implementation/AI failure patterns | Failure corpus in this file, preferably backed by tests |
