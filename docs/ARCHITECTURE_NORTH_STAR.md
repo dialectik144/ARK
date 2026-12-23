@@ -25,7 +25,7 @@ The target data flow is:
 `user/region context → source selection → acquisition → verification → installation → indexing → retrieval → bounded model context → labelled draft → provenance/uncertainty → user-confirmed action`
 
 This is a target contract, not a claim that every transition is complete. At the current production-code
-baseline `3f1ec917d8c1c2aa97cc4e35b9a2a00c6a5f743e`, the body-text index is only a candidate-retrieval
+baseline `3f1ec917b9af97dbd093ad6da5e064efdc04cfaf`, the body-text index is only a candidate-retrieval
 aid, local model output is unverified unless a validated authority path exists, and Phase 1D release gates
 remain authoritative. Do not refactor the architecture merely to make the diagram look complete: finish
 the release gates, then implement one evidence-to-action vertical slice through the existing boundaries.
