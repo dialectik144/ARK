@@ -20,6 +20,26 @@ For product intent, complete feature behaviour, cross-feature nuances and refere
 
 The product bible describes intended behaviour and does not override production code, tests, CI or device evidence. The context index is a navigation layer, not proof that a capability is implemented.
 
+  
+## Canonical repository context
+
+Do not create a competing product bible, north star, mechanics specification or roadmap. For every
+new task, use the following compact routing:
+
+- **Intent:** `docs/ARK_PRODUCT_BIBLE.md` and `docs/ARCHITECTURE_NORTH_STAR.md`.
+- **Mechanics:** `docs/ARK_MECHANICS_SPEC.md`.
+- **Sequence:** `docs/ARK_ROADMAP.md`.
+- **Release gates:** `docs/PHASE_1D_ACCEPTANCE.md`.
+- **Subsystem truth:** the documents routed by `docs/ARK_CONTEXT_INDEX.md`.
+- **Observed truth:** `CONTINUATION.md`, current code, tests, CI and device evidence.
+
+If a product mechanic changes, update its owning subsystem document and the mechanics spec only when
+the cross-system contract changes; always update `CONTINUATION.md` with what was actually verified.
+Do not turn a documentation task into a production-code change, and do not turn a product proposal
+into an implementation claim. Unknown, partial, unavailable and unverified are valid states and must
+remain visible.
+
+
 ## Execution contract
 
 Compile natural-language intent into a bounded task: objective, affected subsystems, relevant invariants, trusted baseline, scope, risk, acceptance criteria, tests, verification depth, audit requirement, and genuinely human-only actions.
