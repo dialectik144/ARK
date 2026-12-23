@@ -1,3 +1,14 @@
+# Body-scan work budget seam (uncommitted working-tree slice, 2026-12-23)
+
+- BASELINE: `b9625d16de5aef84c3a60154b0a62c32cb38695a`, clean before this slice. Builder-implemented for parent review; not committed by this step.
+- IMPLEMENTED: pure `ZimBodyScanBudget` (max entries/compressed/decompressed bytes + cancellation, typed deterministic refusals, charges committed before work and unchanged on refusal) wired into `ZimCluster.readBlobWithProvenance` behind a default-null budget, plus `ZimBodyScan.scan`, a one-blob-at-a-time seam over a bound archive that builds/caches no index. Known cluster extents (and uncompressed decompressed size) are reserved before the body read; compressed decompression reads are capped at remaining+1 and refused before the crossing chunk is written. Decoder-internal window/dictionary exposure stays under the existing per-cluster XZ/zstd limits; budget-less Search/Reader/Ask ARK reads are unchanged.
+- TESTED: new `ZimBodyScanBudgetTest` (15 tests: pure accounting, pre-read refusal proven by counting source, zstd/XZ streamed refusal, cumulative second-read refusal, cancellation, entry-budget refusal before reading the next entry, scanner accounting, and SHA preservation through `BoundZimArchive` on a generated valid-header fixture). Main-agent final `:app:testDebugUnitTest :app:assembleDebug` passed: 57 classes, 441 tests, 0 failures, 0 errors, 1 pre-existing skipped; `git diff --check` clean.
+- SELF-VERIFIED: inspected decoder read contracts (both decoders decode into the caller-sized buffer per read), confirmed null-budget behaviour is the prior code path, and that no index, Search, Ask ARK or retrieval route changed. Documented that budget instances are single-owner and that decoder window/dictionary allocation is governed by the separate existing per-cluster caps.
+- REVIEW: Muse Ember 1.1 implemented. DeepSeek V4.1 Flash independently reviewed the actual archive budget path. No blockers found; confirmed pre-allocation reservations, per-chunk decompression refusal, accounting and default behavior. Review's focused Gradle rerun hit host AAPT2 startup failure; existing test-result XML showed `ZimBodyScanBudgetTest` 15/15 and `ZimClusterTest` 11/11. Reviewer identified the stale zstd-cap documentation, now corrected.
+- DEBUG APK: `app/build/outputs/apk/debug/app-debug.apk`, 59,365,613 bytes, SHA-256 `3456ecd0593fc7a89a1180dca1fa0db0dde7fa6e690b8152ce15ce29a031fac4`.
+- INDEPENDENTLY AUDITED: YES — focused independent review of the HIGH-risk archive budget path; no blocking findings. PHYSICALLY DEVICE-VERIFIED: NO.
+- NEXT: a future body-index builder may consume `ZimBodyScan` under a caller-chosen budget bound to packageId+SHA; do not claim body retrieval from this seam.
+
 # Installed-content related-title search (Knowledge Fabric slice 3, 2026-12-23)
 
 - BASELINE: `c5073386dfd2eac9c21b0d3e69b320d4011088b6` on `dev/phase1d`, clean/pushed before this slice.

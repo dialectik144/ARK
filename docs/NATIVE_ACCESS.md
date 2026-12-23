@@ -9,13 +9,15 @@ Current ZIM cluster handling:
 - compression 2: legacy zip, rejected explicitly;
 - compression 3: legacy bzip2, rejected explicitly;
 - compression 4: XZ/LZMA2 via XZ for Java;
-- compression 5: Zstandard via zstd-jni (native libzstd, no window-size cap; qyntrax unzstd rejected frames declaring windows above 8 MiB, which Kiwix archives use);
+- compression 5: Zstandard via zstd-jni (native libzstd, configured to reject windows above `windowLog=27` / 128 MiB; qyntrax unzstd rejected frames declaring windows above 8 MiB, which Kiwix archives use);
 - extended clusters: 8-byte blob offsets are supported (uncompressed, XZ and Zstandard);
 - unsupported/legacy compression: fail openly.
 
 Both selected decoders are Java/JVM dependencies and do not require ARK to bridge SAF file descriptors into libzim. The existing SAF RandomAccessSource remains the only archive I/O path.
 
 Compressed cluster reads are bounded before and after decompression. ARK currently rejects compressed clusters over 32 MiB and decompressed clusters over 64 MiB rather than risking uncontrolled memory growth. These are safety bounds, not ZIM format limits, and may be revised from measurements.
+
+A cumulative-seam exception exists only where a caller supplies a single-owner `ZimBodyScanBudget` to the blob-read boundary (`ZimBodyScan`): known cluster extents are reserved before the body is read, compressed decompression is refused per streamed chunk before that chunk is retained, and entry/compressed/decompressed totals plus cancellation fail deterministically. The budget does not cap decoder-internal window/dictionary memory: XZ has a 128 MiB memory limit and Zstandard a 128 MiB window-log cap, in addition to the per-cluster 32 MiB compressed / 64 MiB decompressed bounds. Budget-less reads (Search, Reader, Ask ARK) are unchanged, and no body index is built or cached yet.
 
 The last cluster is bounded by the ZIM checksum position; earlier clusters are bounded by the next cluster pointer. Reference libzim treats checksumPos as the start of the trailing 16-byte checksum, so no checksum subtraction belongs in the cluster extent.
 
