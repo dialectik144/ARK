@@ -27,13 +27,24 @@ For any new agent, contributor or future context window:
 5. [docs/ARK_PRODUCT_BIBLE.md](docs/ARK_PRODUCT_BIBLE.md) — user-facing product intent and boundaries.
 6. [docs/ARK_ROADMAP.md](docs/ARK_ROADMAP.md) — implementation sequence and deferred work.
 7. [docs/PHASE_1D_ACCEPTANCE.md](docs/PHASE_1D_ACCEPTANCE.md) — current release gate.
-8. Relevant subsystem documents named by the context index — do not ingest the whole history by default.
+8. [docs/OPENCODE_AGENT_PLAYBOOK.md](docs/OPENCODE_AGENT_PLAYBOOK.md) — adaptive four-role OpenCode workflow.
+9. Relevant subsystem documents named by the context index — do not ingest the whole history by default.
 
 When documents disagree, use this order:
 
 `current production code/tests/device evidence > CONTINUATION.md > acceptance contract > mechanics specification > subsystem contract > product bible/north star > roadmap proposals > historical documents`
 
 The mechanics specification explains what the connected system must do. It does not prove that a mechanism exists. The continuation record explains what has actually been observed. Do not create a competing bible, roadmap or mechanics document.
+
+
+## OpenCode execution
+
+OpenCode has a dedicated [agent playbook](docs/OPENCODE_AGENT_PLAYBOOK.md). It keeps future prompts
+short while preserving the important operating model: the selected main model orchestrates four
+sequential bounded roles, using two OpenCode Go agents and two free agents when available. Model names
+are preferences, not permanent dependencies; OpenCode must inspect `/models`, choose exact live IDs
+and adapt to capability, cost, speed and task fit. The main model still owns integration, trust
+decisions, tests, checkpoints and delivery.
 
 ## Current implementation anchor
 

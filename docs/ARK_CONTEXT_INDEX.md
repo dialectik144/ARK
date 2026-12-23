@@ -21,9 +21,10 @@ docs/ARK_MECHANICS_SPEC.md is the canonical cross-system translation of ARK's pr
 2. Read README.md, AGENTS.md and this index.
 3. Read the current top checkpoint in CONTINUATION.md and docs/DEVELOPMENT_CONTROL.md.
 4. Read docs/ARK_MECHANICS_SPEC.md, docs/ARK_ROADMAP.md and docs/PHASE_1D_ACCEPTANCE.md when the task changes product mechanics or phase scope.
-5. Use the routing table below to load only the documents relevant to the task.
-6. Inspect the actual production implementation and tests before changing code.
-7. Classify the result as IMPLEMENTED, TESTED, SELF-VERIFIED, INDEPENDENTLY AUDITED or PHYSICALLY DEVICE-VERIFIED. Do not silently promote one level to another.
+5. If using OpenCode, read docs/OPENCODE_AGENT_PLAYBOOK.md before launching subagents.
+6. Use the routing table below to load only the documents relevant to the task.
+7. Inspect the actual production implementation and tests before changing code.
+8. Classify the result as IMPLEMENTED, TESTED, SELF-VERIFIED, INDEPENDENTLY AUDITED or PHYSICALLY DEVICE-VERIFIED. Do not silently promote one level to another.
 
 ## Authority order
 
@@ -53,6 +54,7 @@ A product requirement remains a requirement even when it is not implemented. A d
 | Offline AI/model lifecycle | LOCAL_INTELLIGENCE.md | ModelCatalog, ModelDownloadQueue, ModelStore, Ask ARK and tests |
 | Preparedness, supplies or resource calculations | READINESS_MAP.md, PREPAREDNESS_CHECKLIST.md, RESOURCE_INVENTORY.md, RESOURCE_CALCULATOR.md | production readiness/supply code and tests |
 | UI/UX/navigation | PRODUCT_EXPERIENCE.md, ARCHITECTURE_NORTH_STAR.md | MainActivity, ArkUi, presentation code and smoke tests |
+| OpenCode orchestration and model routing | OPENCODE_AGENT_PLAYBOOK.md | live `/models` list, agent reports and the selected slice brief |
 | Android sharing/storage | APP_HANDOFF.md, NATIVE_ACCESS.md | SAF, Android intents and storage code |
 | Build, release, signing, migration or acceptance | PHASE_1D_ACCEPTANCE.md, DEVELOPMENT_CONTROL.md | build workflow, Gradle, update code, artifacts and device evidence |
 | Historical intent only | ARK_v0.2_Complete_Project_Handover.txt | current code and current docs |

@@ -12,7 +12,8 @@
 - CHANGED FILES: `app/src/main/java/org/dialectik/ark/LocalAssistant.kt`, `MainActivity.kt`; `app/src/test/java/org/dialectik/ark/LocalAssistantTest.kt`, `QuestionBodyIndexTest.kt`; `docs/LOCAL_INTELLIGENCE.md`, `docs/ARK_MECHANICS_SPEC.md`, `docs/DEVELOPMENT_CONTROL.md`; context/playbook integration in `docs/ARK_CONTEXT_INDEX.md` and `docs/OPENCODE_AGENT_PLAYBOOK.md`; this checkpoint.
 - REMOTE UPDATE: after the initial push attempt, `origin/dev/phase1d` advanced from `3f1ec91` to `037ee36e2fe94f737ab378a1280185faf63526f2` with documentation-only context/mechanics alignment commits. The incoming product contracts and routing changes are preserved below and in their owning docs; this implementation checkpoint is reconciled with them. No force-push or reset used.
 - REMOTE UPDATE: `origin/dev/phase1d` then advanced to `6e0095b` with a documentation-only agent playbook and context-index edits. The playbook is preserved; this implementation checkpoint remains the top current evidence record. No force-push or reset used.
-- NEXT: complete the safe documentation merge, verify the integrated branch and push normally to `dev/phase1d`. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
+- REMOTE UPDATE: `origin/dev/phase1d` advanced again to `dcb95e118b95e66bf162e50000e31a489cb4eb94` with documentation-only playbook/routing refinements. Those changes are integrated; no source files changed in these remote commits.
+- NEXT: commit the safe documentation merge and push normally to `dev/phase1d`. Do not conflate the independent scout’s separate per-archive body-read-attempt issue with this slice.
 
 # Repository context alignment — 2026-12-24
 
@@ -43,6 +44,8 @@ Read this top checkpoint as the current context. Entries below the separator are
   roadmap owner and one live-evidence owner, preventing competing specifications.
 - `docs/ARK_MECHANICS_SPEC.md`, `docs/ARK_ROADMAP.md` and `docs/ARK_CONTEXT_INDEX.md` remain the
   canonical detailed mechanics, sequence and navigation references updated earlier in this run.
+- `docs/OPENCODE_AGENT_PLAYBOOK.md` is the canonical adaptive subagent workflow; future prompts can
+  remain short and should name only the desired slice or outcome.
 
 ## Evidence boundary
 

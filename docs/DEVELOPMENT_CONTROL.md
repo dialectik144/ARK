@@ -19,7 +19,7 @@ This is the canonical development-control policy. It coordinates existing archit
 | Architectural decisions/rationale not already owned by a subsystem doc | Decision register in this file |
 | Reusable implementation/AI failure patterns | Failure corpus in this file, preferably backed by tests |
 | Evaluation requirements | Evaluation policy in this file plus executable tests/CI |
-| Model/reasoning-effort guidance | Model routing in this file |
+| Model/reasoning-effort guidance | Model routing in this file; OpenCode orchestration is `docs/OPENCODE_AGENT_PLAYBOOK.md` |
 | Human/device-only gates | Human-required register in this file; live status is mirrored in `CONTINUATION.md` |
 
 Do not duplicate full doctrine across files. Subsystem docs own technical truth for their subsystem; this file owns how future agents operate and where truth lives.
